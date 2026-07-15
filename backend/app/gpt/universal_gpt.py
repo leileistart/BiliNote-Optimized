@@ -15,6 +15,10 @@ from app.models.transcriber_model import TranscriptSegment
 from datetime import timedelta
 from typing import List
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class UniversalGPT(GPT):
     def __init__(self, client, model: str, temperature: float = 0.7):
@@ -207,7 +211,7 @@ class UniversalGPT(GPT):
             )
         except Exception as exc:
             if self._is_temperature_unsupported_error(exc):
-                print(f"[universal_gpt] 模型 {self.model} 不支持自定义 temperature，改用默认值重试")
+                logger.warning(f"[universal_gpt] 模型 {self.model} 不支持自定义 temperature，改用默认值重试")
                 return self.client.chat.completions.create(
                     model=self.model,
                     messages=messages,

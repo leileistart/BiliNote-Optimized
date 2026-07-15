@@ -1,3 +1,24 @@
+import os
+import shutil
+from pathlib import Path
+
+# ── Windows GPU: 在导入 ctranslate2/faster_whisper 之前注册 cuDNN DLL 路径 ──
+# nvidia-cudnn-cu12 把 DLL 装在 site-packages/nvidia/cudnn/bin/，
+# 但 Python 不会自动把这个目录加入 DLL 搜索路径，导致 ctranslate2 找不到
+# cudnn_ops64_9.dll → GPU 转写崩溃。
+# 必须同时用 os.add_dll_directory 和 PATH 两种方式注册：
+#   - add_dll_directory 是 Python 3.8+ 推荐方式
+#   - PATH 是传统方式，ctranslate2 的 C 扩展加载 DLL 时依赖它
+if os.name == "nt":
+    try:
+        import nvidia.cudnn as _cudnn
+        _cudnn_bin = os.path.join(_cudnn.__path__[0], "bin")
+        if os.path.isdir(_cudnn_bin):
+            os.add_dll_directory(_cudnn_bin)
+            os.environ["PATH"] = _cudnn_bin + os.pathsep + os.environ.get("PATH", "")
+    except (ImportError, OSError):
+        pass  # cuDNN 未安装或路径无效，后续 GPU 加载会回退 CPU
+
 from faster_whisper import WhisperModel
 
 from app.decorators.timeit import timeit
@@ -13,9 +34,6 @@ from app.utils.logger import get_logger
 from app.utils.path_helper import get_model_dir
 
 from events import transcription_finished
-from pathlib import Path
-import os
-import shutil
 
 
 '''
@@ -45,7 +63,7 @@ class WhisperTranscriber(Transcriber):
         else:
             self.device = "cuda" if self.is_cuda() else "cpu"
             if device == 'cuda' and self.device == 'cpu':
-                print('没有 cuda 使用 cpu进行计算')
+                logger.warning('没有 cuda 使用 cpu进行计算')
 
         self.compute_type = compute_type or ("float16" if self.device == "cuda" else "int8")
         self.model_size = model_size
@@ -115,13 +133,13 @@ class WhisperTranscriber(Transcriber):
     def is_cuda() -> bool:
         try:
             if is_cuda_available():
-                print(" CUDA 可用，使用 GPU")
+                logger.info(" CUDA 可用，使用 GPU")
                 return True
             elif is_torch_installed():
-                print(" 只装了 torch，但没有 CUDA，用 CPU")
+                logger.warning(" 只装了 torch，但没有 CUDA，用 CPU")
                 return False
             else:
-                print(" 还没有安装 torch，请先安装")
+                logger.warning(" 还没有安装 torch，请先安装")
                 return False
 
         except ImportError:
@@ -159,7 +177,7 @@ class WhisperTranscriber(Transcriber):
 
 
     def on_finish(self,video_path:str,result: TranscriptResult)->None:
-        print("转写完成")
+        logger.info("转写完成")
         transcription_finished.send({
             "file_path": video_path,
         })

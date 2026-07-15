@@ -26,7 +26,7 @@ export interface ChatStatusResponse {
 }
 
 export const indexTask = async (taskId: string): Promise<void> => {
-  return await request.post('/chat/index', { task_id: taskId })
+  return await request.post('/chat/index', { task_id: taskId }, { suppressToast: true })
 }
 
 export const askQuestion = async (data: {
@@ -36,7 +36,7 @@ export const askQuestion = async (data: {
   provider_id: string
   model_name: string
 }): Promise<AskResponse> => {
-  return await request.post('/chat/ask', data, { timeout: 60000 })
+  return await request.post('/chat/ask', data, { timeout: 60000, suppressToast: true })
 }
 
 export const getChatStatus = async (taskId: string): Promise<ChatStatusResponse> => {

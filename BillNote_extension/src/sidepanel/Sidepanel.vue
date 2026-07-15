@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { getTaskStatus, resolveImageUrl } from '~/logic/api'
-import { tasks, tasksReady, settingsReady, upsertTask } from '~/logic/storage'
+import { resolveImageUrl } from '~/logic/api'
+import { tasks, tasksReady, settingsReady } from '~/logic/storage'
 import type { TaskRecord } from '~/logic/types'
 import { getTaskDisplayTitle } from '~/logic/task-display'
+import { useTaskPolling } from '~/composables/useTaskPolling'
 
 type ViewMode = 'markdown' | 'mindmap' | 'chat'
 
@@ -31,41 +32,15 @@ const STAGE_LABELS: Record<string, string> = {
   FAILED: '失败',
 }
 
-let pollTimer: ReturnType<typeof setTimeout> | null = null
-
-async function poll(taskId: string) {
-  try {
-    const res = await getTaskStatus(taskId)
-    const cur = tasks.value?.find(t => t.taskId === taskId)
-    if (cur) {
-      upsertTask({
-        ...cur,
-        status: res.status,
-        message: res.message,
-        result: res.result ?? cur.result,
-        updatedAt: Date.now(),
-        title: cur.title || getTaskDisplayTitle(cur),
-      })
-    }
-    if (res.status !== 'SUCCESS' && res.status !== 'FAILED')
-      pollTimer = setTimeout(() => poll(taskId), 3000)
-  }
-  catch (e) {
-    errorMsg.value = (e as Error).message
-    pollTimer = setTimeout(() => poll(taskId), 5000)
-  }
-}
+const { startPolling, stopPolling } = useTaskPolling(errorMsg)
 
 function selectTask(id: string) {
-  if (pollTimer) {
-    clearTimeout(pollTimer)
-    pollTimer = null
-  }
+  stopPolling()
   activeTaskId.value = id
   showHistory.value = false
   const t = tasks.value?.find(x => x.taskId === id)
   if (t && t.status !== 'SUCCESS' && t.status !== 'FAILED')
-    poll(id)
+    startPolling(id)
 }
 
 function openOptions() {
@@ -148,13 +123,12 @@ onMounted(async () => {
   if (latest) {
     activeTaskId.value = latest.taskId
     if (latest.status !== 'SUCCESS' && latest.status !== 'FAILED')
-      poll(latest.taskId)
+      startPolling(latest.taskId)
   }
 })
 
 onUnmounted(() => {
-  if (pollTimer)
-    clearTimeout(pollTimer)
+  stopPolling()
 })
 </script>
 

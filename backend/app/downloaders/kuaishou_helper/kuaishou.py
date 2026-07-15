@@ -54,7 +54,7 @@ class KuaiShou:
 
     def get_temp_cookies(self):
         is_exist = cfm.get('kuaishou')
-        print(is_exist)
+        logger.debug("cookie exists: %s", is_exist)
         if is_exist:
             return is_exist
         res = requests.get(url=KUAISHOU_URL, headers=self.header, allow_redirects=True)
@@ -89,7 +89,7 @@ class KuaiShou:
         if photo_id is None:
             logger.error(f"快手视频 ID 解析失败 {url}")
         video_details = self.get_video_details(real_url, photo_id)
-        print(video_details)
+        logger.debug("video_details: %s", video_details)
         if video_details is None:
             logger.error(f"快手视频详情解析失败 {url}")
         return video_details['data']

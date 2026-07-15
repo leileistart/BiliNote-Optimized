@@ -14,10 +14,12 @@ from app.downloaders.douyin_helper.abogus import ABogus
 from app.enmus.note_enums import DownloadQuality
 from app.models.audio_model import AudioDownloadResult
 from app.services.cookie_manager import CookieConfigManager
+from app.utils.logger import get_logger
 from app.utils.path_helper import get_data_dir
 from dotenv import load_dotenv
 
 load_dotenv()
+logger = get_logger(__name__)
 DOUYIN_DOMAIN = "https://www.douyin.com"
 
 cfm=CookieConfigManager()
@@ -114,7 +116,7 @@ class DouyinDownloader(Downloader):
         super().__init__()
         self.headers_config = DouyinConfig.HEADERS.copy()
         self.headers_config["Cookie"] = cfm.get('douyin')
-        print(self.headers_config)
+        logger.debug("headers_config: %s", self.headers_config)
         self.proxies_config = DouyinConfig.PROXIES.copy()
         self.ttwid_config = DouyinConfig.TTWID.copy()
         self.ms_token_config = DouyinConfig.MS_TOKEN.copy()
@@ -182,7 +184,7 @@ class DouyinDownloader(Downloader):
 
             aweme_id = self.extract_video_id(video_url)
             kwargs = self.headers_config
-            print("@kwargs:", kwargs)
+            logger.debug("@kwargs: %s", kwargs)
             base_params = BaseRequestModel().model_dump()
             base_params["msToken"] = self.gen_real_msToken()
 
@@ -190,20 +192,20 @@ class DouyinDownloader(Downloader):
             bogus = ABogus()
             ab_value = bogus.get_value(base_params)
             a_bogus = quote(ab_value, safe='')
-            print("@a_bogus:", a_bogus)
-            print(base_params)
+            logger.debug("@a_bogus: %s", a_bogus)
+            logger.debug("base_params: %s", base_params)
             query_str = urlencode(base_params)
             full_url = f"{DOUYIN_DOMAIN}/aweme/v1/web/aweme/detail/?{query_str}&a_bogus={a_bogus}"
 
-            print("Request URL:", full_url)
+            logger.debug("Request URL: %s", full_url)
 
 
             response = requests.get(full_url, headers=kwargs)
 
-            print("Response JSON:", response.content)
+            logger.debug("Response JSON: %s", response.content)
             return response.json()
         except Exception as e:
-            print("请求失败:", e)
+            logger.error("请求失败: %s", e)
             raise ValueError("请求失败:", e)
         # print(kwargs)
 
@@ -215,7 +217,7 @@ class DouyinDownloader(Downloader):
             need_video: Optional[bool] = False
     ) -> AudioDownloadResult:
         try:
-            print(
+            logger.info(
                 f"正在下载视频: {video_url}，保存路径: {output_dir}，质量: {quality}"
             )
             if output_dir is None:
@@ -236,7 +238,7 @@ class DouyinDownloader(Downloader):
             audio_data = requests.get(url)
             with open(output_path, 'wb') as f:
                 f.write(audio_data.content)
-            print(url)
+            logger.debug("audio url: %s", url)
             tags = []
             for tag in video_data['aweme_detail']['video_tag']:
                 if tag['tag_name']:
@@ -290,7 +292,7 @@ class DouyinDownloader(Downloader):
 
             return output_path
         except Exception as e:
-            print("请求失败:", e)
+            logger.error("请求失败: %s", e)
             raise ValueError("请求失败:", e)
 
 

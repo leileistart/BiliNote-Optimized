@@ -7,6 +7,10 @@ from app.models.gpt_model import GPTSource
 from app.models.transcriber_model import TranscriptSegment
 from datetime import timedelta
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class DeepSeekGPT(GPT):
     def __init__(self):
@@ -14,7 +18,7 @@ class DeepSeekGPT(GPT):
         self.api_key = getenv("DEEP_SEEK_API_KEY")
         self.base_url = getenv("DEEP_SEEK_API_BASE_URL")
         self.model=getenv('DEEP_SEEK_MODEL')
-        print(self.model)
+        logger.debug(f"model: {self.model}")
         self.client = build_openai_client(self.api_key, self.base_url, key_label="DeepSeek 的 API Key")
         self.screenshot = False
 
@@ -40,9 +44,9 @@ class DeepSeekGPT(GPT):
             tags=tags
         )
         if self.screenshot:
-            print(":需要截图")
+            logger.debug(":需要截图")
             content += SCREENSHOT
-        print(content)
+        logger.debug(content)
         return [{"role": "user", "content": content + AI_SUM}]
 
     def summarize(self, source: GPTSource) -> str:

@@ -34,7 +34,6 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
   }), [tasks])
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (rawSearch === '') return
       setSearch(rawSearch)
     }, 300) // 300ms 防抖
 
@@ -51,8 +50,8 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
                 type="text"
                 placeholder="搜索笔记标题..."
                 className="w-full rounded border border-neutral-300 px-3 py-1 text-sm outline-none focus:border-primary"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
+                value={rawSearch}
+                onChange={e => setRawSearch(e.target.value)}
             />
           </div>
           <div className="rounded-md border border-neutral-200 bg-neutral-50 py-6 text-center">

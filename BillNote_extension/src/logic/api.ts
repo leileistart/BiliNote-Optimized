@@ -23,22 +23,35 @@ function backendUrl(): string {
   return (settings.value?.backendUrl || 'http://localhost:8483').replace(/\/$/, '')
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${backendUrl()}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
-    ...init,
-  })
-  if (!res.ok)
-    throw new Error(`HTTP ${res.status}: ${await res.text()}`)
-  const body = (await res.json()) as ApiEnvelope<T> | T
-  // 后端 ResponseWrapper 包了 {code, msg, data}；非 0 视为业务错
-  if (body && typeof body === 'object' && 'code' in body) {
-    const env = body as ApiEnvelope<T>
-    if (env.code !== 0)
-      throw new Error(env.msg || '后端返回失败')
-    return env.data
+async function request<T>(path: string, init?: RequestInit, timeoutMs = 30000): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${backendUrl()}${path}`, {
+      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+      signal: controller.signal,
+      ...init,
+    })
+    if (!res.ok)
+      throw new Error(`HTTP ${res.status}: ${await res.text()}`)
+    const body = (await res.json()) as ApiEnvelope<T> | T
+    // 后端 ResponseWrapper 包了 {code, msg, data}；非 0 视为业务错
+    if (body && typeof body === 'object' && 'code' in body) {
+      const env = body as ApiEnvelope<T>
+      if (env.code !== 0)
+        throw new Error(env.msg || '后端返回失败')
+      return env.data
+    }
+    return body as T
   }
-  return body as T
+  catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError')
+      throw new Error(`请求超时 (${timeoutMs / 1000}s): ${path}`)
+    throw e
+  }
+  finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function getProviders(): Promise<Provider[]> {
@@ -189,13 +202,27 @@ export async function getTaskStatus(taskId: string): Promise<TaskStatusResponse>
   //   成功：{code:0, data:{status, message, task_id, result?}}
   //   任务失败：{code:500, msg:'xxx', data:null}
   // 这里手动拆，把任务失败翻译成 status:'FAILED'，避免 request() 抛错让 UI 收不到状态
-  const res = await fetch(`${backendUrl()}/api/task_status/${taskId}`)
-  if (!res.ok)
-    throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as { code: number, msg: string, data: TaskStatusResponse | null }
-  if (body.code === 0 && body.data)
-    return body.data
-  return { status: 'FAILED', message: body.msg || '任务失败', task_id: taskId }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
+  try {
+    const res = await fetch(`${backendUrl()}/api/task_status/${taskId}`, {
+      signal: controller.signal,
+    })
+    if (!res.ok)
+      throw new Error(`HTTP ${res.status}`)
+    const body = (await res.json()) as { code: number, msg: string, data: TaskStatusResponse | null }
+    if (body.code === 0 && body.data)
+      return body.data
+    return { status: 'FAILED', message: body.msg || '任务失败', task_id: taskId }
+  }
+  catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError')
+      throw new Error(`请求超时 (10s): /api/task_status/${taskId}`)
+    throw e
+  }
+  finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function ping(): Promise<boolean> {

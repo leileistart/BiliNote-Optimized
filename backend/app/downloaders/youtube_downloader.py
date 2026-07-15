@@ -1,5 +1,4 @@
 import os
-import logging
 from abc import ABC
 from typing import Union, Optional, List
 
@@ -12,8 +11,9 @@ from app.models.transcriber_model import TranscriptResult
 from app.services.proxy_config_manager import ProxyConfigManager
 from app.utils.path_helper import get_data_dir
 from app.utils.url_parser import extract_video_id
+from app.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def _apply_proxy(ydl_opts: dict) -> dict:
@@ -129,7 +129,7 @@ class YoutubeDownloader(Downloader, ABC):
 
         video_id = extract_video_id(video_url, "youtube")
         fetcher = YouTubeSubtitleFetcher()
-        print(
+        logger.info(
             f"尝试获取字幕，video_id={video_id}, langs={langs}"
         )
         return fetcher.fetch_subtitles(video_id, langs)

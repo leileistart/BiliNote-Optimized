@@ -11,6 +11,10 @@ BACKEND_PORT= os.getenv("BACKEND_PORT", 8483)
 
 BACKEND_BASE_URL = f"{api_path}:{BACKEND_PORT}"
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 from typing import Optional
 def generate_screenshot(video_path: str, output_dir: str, timestamp: int, index: int) -> str:
     """
@@ -32,11 +36,11 @@ def generate_screenshot(video_path: str, output_dir: str, timestamp: int, index:
         "-y"
     ]
 
-    print("Running command:", command)
+    logger.debug(f"Running command: {command}")
     result = subprocess.run(command, capture_output=True, text=True)
 
     if result.returncode != 0:
-        print("ffmpeg failed:", result.stderr)
+        logger.error(f"ffmpeg failed: {result.stderr}")
 
     return str(output_path)
 

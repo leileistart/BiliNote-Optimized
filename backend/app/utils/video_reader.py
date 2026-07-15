@@ -22,7 +22,8 @@ class VideoReader:
                  save_quality=90,
                  font_path="fonts/arial.ttf",
                  frame_dir=None,
-                 grid_dir=None):
+                 grid_dir=None,
+                 task_id: str = None):
         self.video_path = video_path
         self.grid_size = grid_size
         self.frame_interval = frame_interval
@@ -30,9 +31,16 @@ class VideoReader:
         self.unit_width = unit_width
         self.unit_height = unit_height
         self.save_quality = save_quality
-        self.frame_dir = frame_dir or get_app_dir("output_frames")
-        self.grid_dir = grid_dir or get_app_dir("grid_output")
-        print(f"视频路径：{video_path}",self.frame_dir,self.grid_dir)
+        # task_id 隔离：每个任务使用独立子目录，避免多任务并发时互相删除帧文件
+        base_frame_dir = frame_dir or get_app_dir("output_frames")
+        base_grid_dir = grid_dir or get_app_dir("grid_output")
+        if task_id:
+            self.frame_dir = os.path.join(base_frame_dir, task_id)
+            self.grid_dir = os.path.join(base_grid_dir, task_id)
+        else:
+            self.frame_dir = base_frame_dir
+            self.grid_dir = base_grid_dir
+        logger.info(f"视频路径：{video_path} frame_dir={self.frame_dir} grid_dir={self.grid_dir}")
         self.font_path = font_path
 
     @staticmethod
@@ -147,22 +155,18 @@ class VideoReader:
     def run(self)->list[str]:
         logger.info("开始提取视频帧...")
         try:
-            # 确保目录存在
-            print(self.frame_dir,self.grid_dir)
+            # 确保目录存在（每个任务独立子目录，不会影响其他任务）
             os.makedirs(self.frame_dir, exist_ok=True)
             os.makedirs(self.grid_dir, exist_ok=True)
-            #清空帧文件夹
+            #清空本任务的帧文件夹
             for file in os.listdir(self.frame_dir):
                 if file.startswith("frame_"):
                     os.remove(os.path.join(self.frame_dir, file))
-            print(self.frame_dir,self.grid_dir)
-            #清空网格文件夹
+            #清空本任务的网格文件夹
             for file in os.listdir(self.grid_dir):
                 if file.startswith("grid_"):
                     os.remove(os.path.join(self.grid_dir, file))
-            print(self.frame_dir,self.grid_dir)
             self.extract_frames()
-            print("2#3",self.frame_dir,self.grid_dir)
             logger.info("开始拼接网格图...")
             image_paths = []
             groups = self.group_images()

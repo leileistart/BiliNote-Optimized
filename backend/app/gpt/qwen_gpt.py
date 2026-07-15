@@ -8,6 +8,10 @@ from app.models.gpt_model import GPTSource
 from app.models.transcriber_model import TranscriptSegment
 from datetime import timedelta
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class QwenGPT(GPT):
     def __init__(self):
@@ -15,7 +19,7 @@ class QwenGPT(GPT):
         self.api_key = getenv("QWEN_API_KEY")
         self.base_url = getenv("QWEN_API_BASE_URL")
         self.model=getenv('QWEN_MODEL')
-        print(self.model)
+        logger.debug(f"model: {self.model}")
         self.client = OpenAICompatibleProvider(api_key=self.api_key, base_url=self.base_url)
         self.screenshot = False
 
@@ -41,9 +45,9 @@ class QwenGPT(GPT):
             tags=tags
         )
         if self.screenshot:
-            print(":需要截图")
+            logger.debug(":需要截图")
             content += SCREENSHOT
-        print(content)
+        logger.debug(content)
         return [{"role": "user", "content": content + AI_SUM}]
     def list_models(self):
         return self.client.list_models()

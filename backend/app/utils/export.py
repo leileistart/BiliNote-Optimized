@@ -4,7 +4,11 @@ from urllib.parse import quote
 from markdown_pdf import MarkdownPdf, Section
 from dotenv import load_dotenv
 
+from app.utils.logger import get_logger
+
 load_dotenv()
+
+logger = get_logger(__name__)
 
 # 项目根路径（无论你在哪里运行）
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -20,8 +24,8 @@ STATIC_BASE = os.path.join(BASE_DIR, IMAGE_BASE_URL)
 class ExportUtils:
     def __init__(self, **kwargs):
         # 确认SAVE_PATH存在
-        print(f"保存路径: {SAVE_PATH}")
-        print(f"静态文件路径: {STATIC_BASE}")
+        logger.debug(f"保存路径: {SAVE_PATH}")
+        logger.debug(f"静态文件路径: {STATIC_BASE}")
         if not os.path.exists(SAVE_PATH):
             os.makedirs(SAVE_PATH)
 
@@ -57,7 +61,7 @@ class ExportUtils:
             return f"data:{mime_type};base64,{base64_data}"
 
         except Exception as e:
-            print(f"图片 base64 编码失败 {img_path}: {str(e)}")
+            logger.error(f"图片 base64 编码失败 {img_path}: {str(e)}")
             return None
 
     def _get_normalized_path(self, path: str) -> str:
@@ -77,7 +81,7 @@ class ExportUtils:
             alt_text = match.group(1) if match.group(1) else ""
             img_path = match.group(2).strip()
 
-            print(f"处理图片路径: {img_path}")
+            logger.debug(f"处理图片路径: {img_path}")
 
             # 处理 /static/ 开头的路径
             if img_path.startswith("/static/"):
@@ -90,13 +94,13 @@ class ExportUtils:
                 if os.path.exists(abs_path):
                     base64_uri = self._embed_image_as_base64(abs_path)
                     if base64_uri:
-                        print(f"图片转换为 base64 成功: {img_path}")
+                        logger.debug(f"图片转换为 base64 成功: {img_path}")
                         return f"![{alt_text}]({base64_uri})"
                     else:
-                        print(f"图片 base64 转换失败: {abs_path}")
+                        logger.warning(f"图片 base64 转换失败: {abs_path}")
                         return f"![{alt_text}](图片转换失败: {img_path})"
                 else:
-                    print(f"警告：图片文件不存在 {abs_path}")
+                    logger.warning(f"警告：图片文件不存在 {abs_path}")
                     return f"![{alt_text}](图片不存在: {img_path})"
 
             # 处理相对路径（相对于 STATIC_BASE）
@@ -113,16 +117,16 @@ class ExportUtils:
                     if os.path.exists(abs_path):
                         base64_uri = self._embed_image_as_base64(abs_path)
                         if base64_uri:
-                            print(f"相对路径图片转换为 base64 成功: {img_path}")
+                            logger.debug(f"相对路径图片转换为 base64 成功: {img_path}")
                             return f"![{alt_text}]({base64_uri})"
                         break
 
-                print(f"警告：图片文件未找到 {img_path}")
+                logger.warning(f"警告：图片文件未找到 {img_path}")
                 return f"![{alt_text}](图片未找到: {img_path})"
 
             # HTTP/HTTPS 和 data: 路径保持不变
             elif img_path.startswith(('http://', 'https://', 'data:')):
-                print(f"网络图片或 data URI 保持不变: {img_path[:50]}...")
+                logger.debug(f"网络图片或 data URI 保持不变: {img_path[:50]}...")
                 return match.group(0)
 
             # 其他情况保持不变
@@ -133,7 +137,7 @@ class ExportUtils:
         pattern = r'!\[([^\]]*)\]\(([^)]+)\)'
         result = re.sub(pattern, repl, content)
 
-        print("图片路径处理完成")
+        logger.debug("图片路径处理完成")
         return result
 
     def _to_pdf(self, content: str, title: str):
@@ -157,22 +161,22 @@ class ExportUtils:
             save_path = os.path.join(SAVE_PATH, f"{title}.pdf")
             pdf.save(save_path)
 
-            print(f"PDF 导出成功: {save_path}")
+            logger.info(f"PDF 导出成功: {save_path}")
             return save_path
 
         except Exception as e:
-            print(f"PDF 导出失败: {str(e)}")
-            print("尝试使用基本配置...")
+            logger.error(f"PDF 导出失败: {str(e)}")
+            logger.info("尝试使用基本配置...")
             try:
                 # 尝试最基本的配置
                 pdf = MarkdownPdf()
                 pdf.add_section(Section(content))
                 save_path = os.path.join(SAVE_PATH, f"{title}.pdf")
                 pdf.save(save_path)
-                print(f"基本配置 PDF 导出成功: {save_path}")
+                logger.info(f"基本配置 PDF 导出成功: {save_path}")
                 return save_path
             except Exception as e2:
-                print(f"基本配置也失败: {str(e2)}")
+                logger.error(f"基本配置也失败: {str(e2)}")
                 raise e2
 
     def export(self, output_format: str, title: str, content: str) -> str:
@@ -183,7 +187,7 @@ class ExportUtils:
         content = content.strip()
 
         # 处理图片路径
-        print("开始处理图片路径...")
+        logger.info("开始处理图片路径...")
         content = self._replace_static_paths_with_absolute(content)
 
         output_format = output_format.lower()
@@ -201,11 +205,11 @@ class ExportUtils:
                 supported_formats = ["pdf", "html", "word/docx", "image/png"]
                 raise ValueError(f"不支持的导出格式: {output_format}. 支持的格式: {', '.join(supported_formats)}")
 
-            print(f"导出完成: {save_path}")
+            logger.info(f"导出完成: {save_path}")
             return save_path
 
         except Exception as e:
-            print(f"导出失败: {str(e)}")
+            logger.error(f"导出失败: {str(e)}")
             raise e
 
     def get_supported_formats(self):
@@ -224,13 +228,13 @@ class ExportUtils:
         """
         调试方法：打印重要路径信息
         """
-        print("=== 路径调试信息 ===")
-        print(f"BASE_DIR: {BASE_DIR}")
-        print(f"DATA_DIR: {DATA_DIR}")
-        print(f"SAVE_PATH: {SAVE_PATH}")
-        print(f"STATIC_BASE: {STATIC_BASE}")
-        print(f"IMAGE_BASE_URL: {IMAGE_BASE_URL}")
-        print("==================")
+        logger.debug("=== 路径调试信息 ===")
+        logger.debug(f"BASE_DIR: {BASE_DIR}")
+        logger.debug(f"DATA_DIR: {DATA_DIR}")
+        logger.debug(f"SAVE_PATH: {SAVE_PATH}")
+        logger.debug(f"STATIC_BASE: {STATIC_BASE}")
+        logger.debug(f"IMAGE_BASE_URL: {IMAGE_BASE_URL}")
+        logger.debug("==================")
 
 if __name__ == '__main__':
 

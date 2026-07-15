@@ -2,6 +2,10 @@ import re
 from typing import Optional
 import requests
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 def extract_video_id(url: str, platform: str) -> Optional[str]:
     """
@@ -46,7 +50,7 @@ def resolve_bilibili_short_url(short_url: str) -> Optional[str]:
         response = requests.head(short_url, allow_redirects=True)
         return response.url
     except requests.RequestException as e:
-        print(f"Error resolving short URL: {e}")
+        logger.warning(f"Error resolving short URL: {e}")
         return None
 
 

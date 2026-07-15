@@ -6,10 +6,13 @@ from typing import Optional
 from app.downloaders.base import Downloader
 from app.enmus.note_enums import DownloadQuality
 from app.models.audio_model import AudioDownloadResult
+from app.utils.logger import get_logger
 import os
 import subprocess
 
 from app.utils.video_helper import save_cover_to_static
+
+logger = get_logger(__name__)
 
 
 class LocalDownloader(Downloader, ABC):
@@ -72,7 +75,7 @@ class LocalDownloader(Downloader, ABC):
                 try:
                     os.remove(output_path)
                 except OSError as oe:
-                    print(f"[WARN] 删除旧 mp3 失败(尝试直接覆盖): {oe}", flush=True)
+                    logger.warning(f"删除旧 mp3 失败(尝试直接覆盖): {oe}")
 
             command = [
                 'ffmpeg',
@@ -93,7 +96,7 @@ class LocalDownloader(Downloader, ABC):
             err = getattr(e, 'stderr', b'') or b''
             if isinstance(err, bytes):
                 err = err.decode('utf-8', 'ignore')
-            print(f"[ERROR] ffmpeg 提取 mp3 失败: {err[-2000:]}", flush=True)
+            logger.error(f"ffmpeg 提取 mp3 失败: {err[-2000:]}")
             raise RuntimeError(f"mp3 文件生成失败: {output_path}") from e
     def download_video(self, video_url: str, output_dir: str = None) -> str:
         """
@@ -127,12 +130,12 @@ class LocalDownloader(Downloader, ABC):
 
         file_name = os.path.basename(video_url)
         title, _ = os.path.splitext(file_name)
-        print(title, file_name,video_url)
+        logger.debug("title: %s, file_name: %s, video_url: %s", title, file_name, video_url)
         file_path=self.convert_to_mp3(video_url)
         cover_path = self.extract_cover(video_url)
         cover_url = save_cover_to_static(cover_path)
 
-        print('file——path',file_path)
+        logger.debug("file_path: %s", file_path)
         return AudioDownloadResult(
             file_path=file_path,
             title=title,

@@ -2,10 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { detectPlatform } from '~/logic/platform'
 import { settings, settingsReady, tasks, tasksReady, upsertTask } from '~/logic/storage'
-import { generateNote, getTaskStatus, resolveImageUrl } from '~/logic/api'
+import { generateNote, resolveImageUrl } from '~/logic/api'
 import { fetchBilibiliSubtitle } from '~/logic/bilibili-subtitle'
 import { NOTE_FORMATS, NOTE_STYLES, type NoteFormat, type TaskRecord } from '~/logic/types'
 import { getTaskDisplayTitle, normalizeVideoTitle } from '~/logic/task-display'
+import { useTaskPolling } from '~/composables/useTaskPolling'
 
 const tabUrl = ref<string>('')
 const tabTitle = ref<string>('')
@@ -18,7 +19,7 @@ const errorMsg = ref('')
 const activeTaskId = ref<string>('')
 const activeTask = computed<TaskRecord | undefined>(() => tasks.value?.find(t => t.taskId === activeTaskId.value))
 
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const { startPolling, stopPolling } = useTaskPolling(errorMsg)
 
 async function loadActiveTab() {
   try {
@@ -29,29 +30,6 @@ async function loadActiveTab() {
   }
   catch (e) {
     console.warn('无法读取当前 tab:', e)
-  }
-}
-
-async function poll(taskId: string) {
-  try {
-    const res = await getTaskStatus(taskId)
-    upsertTask({
-      taskId,
-      videoUrl: activeTask.value?.videoUrl ?? tabUrl.value,
-      platform: (activeTask.value?.platform ?? platform.value)!,
-      status: res.status,
-      message: res.message,
-      createdAt: activeTask.value?.createdAt ?? Date.now(),
-      updatedAt: Date.now(),
-      result: res.result ?? activeTask.value?.result,
-      title: activeTask.value?.title || normalizeVideoTitle(tabTitle.value),
-    })
-    if (res.status !== 'SUCCESS' && res.status !== 'FAILED')
-      pollTimer = setTimeout(() => poll(taskId), 3000)
-  }
-  catch (e) {
-    errorMsg.value = (e as Error).message
-    pollTimer = setTimeout(() => poll(taskId), 5000)
   }
 }
 
@@ -98,7 +76,7 @@ async function start() {
       updatedAt: Date.now(),
       title: normalizeVideoTitle(tabTitle.value),
     })
-    poll(task_id)
+    startPolling(task_id)
     // 提交后顺手把侧边栏拉起来，免得用户来回切窗口
     openSidePanel()
   }
@@ -141,7 +119,7 @@ function selectTask(id: string) {
   activeTaskId.value = id
   const t = tasks.value?.find(x => x.taskId === id)
   if (t && t.status !== 'SUCCESS' && t.status !== 'FAILED')
-    poll(id)
+    startPolling(id)
 }
 
 const activeCover = computed(() => activeTask.value?.result?.audio_meta?.cover_url as string | undefined)
@@ -160,13 +138,12 @@ onMounted(async () => {
   const running = tasks.value?.find(t => t.status !== 'SUCCESS' && t.status !== 'FAILED')
   if (running) {
     activeTaskId.value = running.taskId
-    poll(running.taskId)
+    startPolling(running.taskId)
   }
 })
 
 onUnmounted(() => {
-  if (pollTimer)
-    clearTimeout(pollTimer)
+  stopPolling()
 })
 </script>
 

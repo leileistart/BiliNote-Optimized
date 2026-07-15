@@ -8,6 +8,10 @@ from app.models.gpt_model import GPTSource
 from app.models.transcriber_model import TranscriptSegment
 from datetime import timedelta
 
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
 
 class OpenaiGPT(GPT):
     def __init__(self):
@@ -15,7 +19,7 @@ class OpenaiGPT(GPT):
         self.api_key = getenv("OPENAI_API_KEY")
         self.base_url = getenv("OPENAI_API_BASE_URL")
         self.model=getenv('OPENAI_MODEL')
-        print(self.model)
+        logger.debug(f"model: {self.model}")
         self.client = OpenAICompatibleProvider(api_key=self.api_key, base_url=self.base_url)
         self.screenshot = False
         self.link=False
@@ -42,13 +46,13 @@ class OpenaiGPT(GPT):
             tags=tags
         )
         if self.screenshot:
-            print(":需要截图")
+            logger.debug(":需要截图")
             content += SCREENSHOT
         if self.link:
-            print(":需要链接")
+            logger.debug(":需要链接")
             content += LINK
 
-        print(content)
+        logger.debug(content)
         return [{"role": "user", "content": content + AI_SUM}]
     def list_models(self):
         return self.client.list_models()
