@@ -9,7 +9,7 @@ services:
         # 国内拉不到 docker.io 时设置 BASE_REGISTRY=docker.m.daocloud.io（或其他可用镜像）
         BASE_REGISTRY: ${BASE_REGISTRY:-docker.io}
         APT_MIRROR: ${APT_MIRROR:-mirrors.tuna.tsinghua.edu.cn}
-        PIP_INDEX: ${PIP_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        PIP_INDEX: ${PIP_INDEX:-https://mirrors.aliyun.com/pypi/simple}
     env_file:
       - .env
     environment:
@@ -35,7 +35,8 @@ services:
       start_period: 15s
     # WHISPER_MODEL_SIZE 选 medium 及以上请把这里调到 8g+，
     # 否则首次模型加载时容易被 host OOM-killer 干掉。
-    mem_limit: 4g
+    # 本项目默认使用 large-v3-turbo（约 1.6GB），故直接给 8g。
+    mem_limit: 8g
 
   frontend:
     container_name: bilinote-frontend

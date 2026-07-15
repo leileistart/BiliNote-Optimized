@@ -1,29 +1,51 @@
-# BASE_REGISTRY 默认走 docker.io；国内可换 daocloud / 阿里云镜像（注意所选镜像需支持 nvidia/cuda 命名空间）
+# GPU 版后端镜像
+# ----------------------------------------------------------------------------
+# 关键修正（2026-07-15）：
+# 1) 本项目转写链路是 faster-whisper -> ctranslate2，而 ctranslate2 自身
+#    已编译并打包了 CUDA 支持，只要容器被透传了 GPU、宿主装了 NVIDIA
+#    驱动，就能直接用显卡。因此【不需要】nvidia/cuda 基础镜像，也
+#    【不需要】torch。原 Dockerfile 里 `pip install transformers[torch]` 是
+#    画蛇添足：既拉了 800MB~2GB 的 torch，又对 GPU 转写毫无帮助，
+#    还因 nvidia/cuda 镜像在容器内网络极慢（~100KB/s）导致构建卡死。
+# 2) 改用与标准版一致的 python:3.11-slim 基础镜像 + 阿里云快源，
+#    指令序列与标准版 Dockerfile 完全一致，BuildKit 可直接复用其已构建
+#    的缓存层，构建秒级完成，无需重下任何依赖。
+# 3) GPU 透传由 docker-compose.gpu.yml 的
+#    deploy.resources.reservations.devices (driver: nvidia, capabilities: [gpu])
+#    负责，不需要在镜像里预装 CUDA toolkit。
+# ----------------------------------------------------------------------------
+
 ARG BASE_REGISTRY=docker.io
-FROM ${BASE_REGISTRY}/nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+FROM ${BASE_REGISTRY}/library/python:3.11-slim
 
 ARG APT_MIRROR=mirrors.tuna.tsinghua.edu.cn
-ARG PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG PIP_INDEX=https://mirrors.aliyun.com/pypi/simple
 
 RUN rm -f /etc/apt/sources.list && \
     rm -rf /etc/apt/sources.list.d/* && \
-    echo "deb https://${APT_MIRROR}/ubuntu jammy main restricted universe multiverse" > /etc/apt/sources.list && \
-    echo "deb https://${APT_MIRROR}/ubuntu jammy-updates main restricted universe multiverse" >> /etc/apt/sources.list && \
-    echo "deb https://${APT_MIRROR}/ubuntu jammy-security main restricted universe multiverse" >> /etc/apt/sources.list && \
+    echo "deb https://${APT_MIRROR}/debian bookworm main contrib non-free non-free-firmware" > /etc/apt/sources.list && \
+    echo "deb https://${APT_MIRROR}/debian bookworm-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
+    echo "deb https://${APT_MIRROR}/debian-security bookworm-security main contrib non-free non-free-firmware" >> /etc/apt/sources.list && \
     apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg python3-pip curl && \
+    apt-get install -y --no-install-recommends ffmpeg curl && \
     rm -rf /var/lib/apt/lists/*
 
+ENV PATH="/usr/bin:${PATH}"
 ENV HF_ENDPOINT=https://hf-mirror.com
 
 WORKDIR /app
 
 # 先复制 requirements.txt 利用层缓存
 COPY ./backend/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -i ${PIP_INDEX} -r requirements.txt && \
-    pip install --no-cache-dir -i ${PIP_INDEX} 'transformers[torch]>=4.23'
+# 主源用阿里云 pypi 镜像（实测容器内约 1.2 MB/s，远快于清华/腾讯云）；
+# 个别包若阿里云缺失，自动回退官方源（--extra-index-url）。
+# --retries/--timeout 防止网络抖动中途失败。
+# --mount=type=cache 持久化 pip 下载缓存：构建中途被杀/网络断，已下 wheel
+# 不丢，重启自动复用，无需从头重下几百 MB 的大件。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --cache-dir=/root/.cache/pip -i ${PIP_INDEX} --extra-index-url https://pypi.org/simple --retries 10 --timeout 120 -r requirements.txt
 
-# 再复制应用代码
+# 再复制应用代码（频繁变动不影响 pip 缓存层）
 COPY ./backend /app
 
-CMD ["python3", "main.py"]
+CMD ["python", "main.py"]

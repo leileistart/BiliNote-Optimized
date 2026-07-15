@@ -99,7 +99,7 @@ class KuaishouTranscriber(Transcriber):
             )
             
             # 触发完成事件
-            # self.on_finish(file_path, result)
+            self.on_finish(file_path, result)
             
             return result
             

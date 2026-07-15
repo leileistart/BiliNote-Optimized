@@ -54,10 +54,18 @@ class WhisperTranscriber(Transcriber):
         try:
             self.model = self._build_model(model_size, model_dir)
         except Exception as e:
-            # 自愈：损坏 / 截断 / 半成品 cache → 删掉对应 HF cache 重下一次
-            logger.warning(f"加载 whisper-{model_size} 失败：{e}；清理 cache 后重新下载")
-            self._purge_cache(model_dir, model_size)
-            self.model = self._build_model(model_size, model_dir)
+            if self.device == "cuda":
+                # Windows 本地部署常因系统缺 cuDNN 导致 GPU 加载失败，
+                # 自动回退 CPU 以保证可用，而不是反复重试 GPU。
+                logger.warning(f"GPU 加载 whisper-{model_size} 失败：{e}；自动回退 CPU")
+                self.device = "cpu"
+                self.compute_type = "int8"
+                self.model = self._build_model(model_size, model_dir)
+            else:
+                # 自愈：损坏 / 截断 / 半成品 cache → 删掉对应 HF cache 重下一次
+                logger.warning(f"加载 whisper-{model_size} 失败：{e}；清理 cache 后重新下载")
+                self._purge_cache(model_dir, model_size)
+                self.model = self._build_model(model_size, model_dir)
 
     def _build_model(self, model_size: str, model_dir: str) -> WhisperModel:
         # resolve 把模型名映射成可加载标识：内置 size→Systran repo_id、自定义映射、
@@ -143,10 +151,11 @@ class WhisperTranscriber(Transcriber):
                 segments=segments,
                 raw=info
             )
-            # self.on_finish(file_path, result)
+            self.on_finish(file_path, result)
             return result
         except Exception as e:
-            print(f"转写失败：{e}")
+            logger.error(f"转写失败：{e}")
+            raise
 
 
     def on_finish(self,video_path:str,result: TranscriptResult)->None:

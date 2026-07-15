@@ -67,7 +67,13 @@ class LocalDownloader(Downloader, ABC):
             base, _ = os.path.splitext(input_path)
             output_path = base + ".mp3"
         try:
-        # 调用 ffmpeg 转换
+            # 先删除已存在的输出文件，避免 Windows 下 -y 覆盖被占用文件导致失败
+            if os.path.exists(output_path):
+                try:
+                    os.remove(output_path)
+                except OSError as oe:
+                    print(f"[WARN] 删除旧 mp3 失败(尝试直接覆盖): {oe}", flush=True)
+
             command = [
                 'ffmpeg',
                 '-i', input_path,
@@ -84,6 +90,10 @@ class LocalDownloader(Downloader, ABC):
 
             return output_path
         except subprocess.CalledProcessError as e:
+            err = getattr(e, 'stderr', b'') or b''
+            if isinstance(err, bytes):
+                err = err.decode('utf-8', 'ignore')
+            print(f"[ERROR] ffmpeg 提取 mp3 失败: {err[-2000:]}", flush=True)
             raise RuntimeError(f"mp3 文件生成失败: {output_path}") from e
     def download_video(self, video_url: str, output_dir: str = None) -> str:
         """

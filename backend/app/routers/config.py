@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 from app.utils.response import ResponseWrapper as R
 from app.utils.logger import get_logger
-from app.utils.path_helper import get_model_dir
+from app.utils.env_checker import is_cuda_available
 
 from app.services.cookie_manager import CookieConfigManager
 from app.services.transcriber_config_manager import TranscriberConfigManager
@@ -417,22 +417,50 @@ async def deploy_status():
     import os
 
     # CUDA 状态
+    cuda_available = False
+    torch_installed = False
+    cuda_version = None
+    gpu_name = None
+
     try:
         import torch
-        cuda_available = torch.cuda.is_available()
-        cuda_info = {
-            "available": cuda_available,
-            "torch_installed": True,
-            "version": torch.version.cuda if cuda_available else None,
-            "gpu_name": torch.cuda.get_device_name(0) if cuda_available else None,
-        }
+        torch_installed = True
+        if torch.cuda.is_available():
+            cuda_available = True
+            cuda_version = torch.version.cuda
+            gpu_name = torch.cuda.get_device_name(0)
     except Exception:
-        cuda_info = {
-            "available": False,
-            "torch_installed": False,
-            "version": None,
-            "gpu_name": None,
-        }
+        pass
+
+    # faster-whisper 真正的推理引擎是 ctranslate2。如果 torch 是 CPU 版
+    # （torch.cuda.is_available 返回 False），但 ctranslate2 能探测到 GPU，
+    # 仍应把 CUDA 标记为可用，避免监控页显示"未启用"。
+    if not cuda_available and torch_installed:
+        if is_cuda_available():
+            cuda_available = True
+            # 从 nvidia-smi 获取 GPU 名称/驱动版本
+            try:
+                import subprocess
+                smi = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=gpu_name,driver_version", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, check=True, timeout=5
+                )
+                parts = smi.stdout.strip().split(", ")
+                if parts:
+                    gpu_name = parts[0]
+                if len(parts) >= 2:
+                    cuda_version = f"Driver {parts[1]}"
+            except Exception:
+                pass
+            if not gpu_name:
+                gpu_name = "NVIDIA GPU"
+
+    cuda_info = {
+        "available": cuda_available,
+        "torch_installed": torch_installed,
+        "version": cuda_version,
+        "gpu_name": gpu_name,
+    }
 
     # Whisper 模型 / 转写器配置 + 本地下载状态
     try:

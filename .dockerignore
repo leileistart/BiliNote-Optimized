@@ -21,12 +21,20 @@ backend/bin/
 
 # 依赖和构建缓存
 node_modules/
+BillNote_frontend/node_modules
 __pycache__/
 *.py[cod]
 dist/
 build/
 *.tar
 *.egg-info/
+
+# 额外排除：不要打包虚拟环境和会话记忆文件
+backend/venv/
+.workbuddy/
+*.log
+*.bak
+
 
 # 环境文件
 .env

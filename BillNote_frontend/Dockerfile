@@ -14,12 +14,16 @@ RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 WORKDIR /app
 
-# 先复制 lockfile 利用依赖层缓存
-COPY ./BillNote_frontend/package.json ./BillNote_frontend/pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+# 国内加速：npm 包从腾讯云 npm 镜像拉
+# 注意：registry.npmmirror.com（淘宝源）在 Docker 容器内 ETIMEDOUT 不可达，已换腾讯云镜像（容器内验证可达）
+RUN pnpm config set registry https://mirrors.cloud.tencent.com/npm/
 
-# 再复制源代码并构建
+# 复制前端源码（宿主机本地的 node_modules 已在 .dockerignore 排除，
+# 避免把本地装坏过的依赖带进镜像造成 COPY 冲突）
+# 注意：package.json 中 @ant-design/x 已钉死为 2.7.0，与仓库自带 lockfile 不一致，
+# 故用 --no-frozen-lockfile 让其按当前 package.json 重新解析。
 COPY ./BillNote_frontend/ ./
+RUN pnpm install --no-frozen-lockfile
 RUN pnpm run build
 
 # --- 阶段2：使用 nginx 作为静态服务器 ---

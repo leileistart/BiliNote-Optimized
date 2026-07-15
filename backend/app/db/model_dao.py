@@ -3,7 +3,7 @@ from app.db.models.models import Model
 from app.db.models.providers import Provider
 
 
-def get_model_by_provider_and_name(provider_id: int, model_name: str):
+def get_model_by_provider_and_name(provider_id: str, model_name: str):
     db = next(get_db())
     try:
         model = db.query(Model).filter_by(provider_id=provider_id, model_name=model_name).first()
@@ -19,7 +19,7 @@ def get_model_by_provider_and_name(provider_id: int, model_name: str):
         db.close()
 
 
-def insert_model(provider_id: int, model_name: str):
+def insert_model(provider_id: str, model_name: str):
     db = next(get_db())
     try:
         model = Model(provider_id=provider_id, model_name=model_name)
@@ -36,7 +36,7 @@ def insert_model(provider_id: int, model_name: str):
         db.close()
 
 
-def get_models_by_provider(provider_id: int):
+def get_models_by_provider(provider_id: str):
     db = next(get_db())
     try:
         models = db.query(Model).filter_by(provider_id=provider_id).all()

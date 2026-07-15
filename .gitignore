@@ -327,3 +327,11 @@ cython_debug/
 # FFmpeg 构建文件（不应该提交到仓库）
 ffmpeg*/
 ffmpg*/
+
+# 本地开发临时文件 & 智能体工作目录（不应提交）
+.workbuddy/
+backend/convert_test.py
+backend/trigger.json
+
+# Windows 保留设备名文件（误生成的杂散文件，如 nul）
+nul
