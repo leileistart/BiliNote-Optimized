@@ -166,7 +166,6 @@ export const useTaskStore = create<TaskStore>()(
           return
         }
         const task = get().tasks.find(task => task.id === id)
-        console.log('retry',task)
         if (!task) return
 
         const newFormData = payload || task.formData

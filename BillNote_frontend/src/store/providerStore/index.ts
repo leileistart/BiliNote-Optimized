@@ -62,7 +62,6 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
       const res = await addProvider(payload)
       if (res.data.code === 0) {
         const item = res.data.data
-        console.log('Provider ', item)
 
         await get().fetchProviderList()
         return  item

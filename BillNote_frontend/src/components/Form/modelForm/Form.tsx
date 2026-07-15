@@ -116,7 +116,6 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
       }
       const models = await loadModelsById(id!)
       if(models){
-        console.log('🔧 模型列表:', models)
         setModels(models)
 
       }
@@ -128,10 +127,9 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
     if (!window.confirm('确定要删除这个模型吗？')) return
 
     try {
-      const res = await deleteModelById(modelId)
-      console.log('🔧 删除结果:', res)
+        const res = await deleteModelById(modelId)
 
-      toast.success('删除成功')
+        toast.success('删除成功')
 
     } catch (e) {
       toast.error('删除异常')
@@ -177,7 +175,6 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
       const res = await fetchModels(id!, { noCache: true }) // 这里稍后解释
       if (res.data.code === 0 && res.data.data.models.data.length > 0) {
         setModelOptions(res.data.data.models.data)
-        console.log('🔧 模型列表:', res.data.data)
         toast.success('模型列表加载成功 🎉')
       } else {
         toast.error('未获取到模型列表')

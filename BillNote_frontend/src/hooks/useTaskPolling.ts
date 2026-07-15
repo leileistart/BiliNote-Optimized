@@ -3,12 +3,17 @@ import { useTaskStore } from '@/store/taskStore'
 import { get_task_status } from '@/services/note.ts'
 import toast from 'react-hot-toast'
 
+// 连续轮询失败达到该次数才判定任务真正失败，避免瞬时网络抖动误杀任务
+const MAX_CONSECUTIVE_FAILURES = 3
+
 export const useTaskPolling = (interval = 3000) => {
   const tasks = useTaskStore(state => state.tasks)
   const updateTaskContent = useTaskStore(state => state.updateTaskContent)
   const removeTask = useTaskStore(state => state.removeTask)
 
   const tasksRef = useRef(tasks)
+  // 记录每个任务连续轮询失败的次数，用于容错重试
+  const failCountRef = useRef<Record<string, number>>({})
 
   // 每次 tasks 更新，把最新的 tasks 同步进去
   useEffect(() => {
@@ -27,6 +32,8 @@ export const useTaskPolling = (interval = 3000) => {
       for (const task of pendingTasks) {
         try {
           const res = await get_task_status(task.id)
+          // 成功拿到状态，重置连续失败计数
+          failCountRef.current[task.id] = 0
           const { status } = res
 
           if (status && status !== task.status) {
@@ -47,8 +54,17 @@ export const useTaskPolling = (interval = 3000) => {
             }
           }
         } catch (e) {
-          console.error('❌ 任务轮询失败：', e)
-          updateTaskContent(task.id, { status: 'FAILED' })
+          const count = (failCountRef.current[task.id] ?? 0) + 1
+          failCountRef.current[task.id] = count
+          if (count >= MAX_CONSECUTIVE_FAILURES) {
+            updateTaskContent(task.id, { status: 'FAILED' })
+            console.error(`❌ 任务 ${task.id} 连续 ${count} 次轮询失败，标记为失败：`, e)
+          } else {
+            console.warn(
+              `⚠️ 任务 ${task.id} 轮询失败（第 ${count}/${MAX_CONSECUTIVE_FAILURES} 次），下次自动重试：`,
+              e
+            )
+          }
         }
       }
     }, interval)

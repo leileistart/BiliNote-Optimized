@@ -7,25 +7,32 @@ html, body, #root {
   overflow: hidden;
 }
 
-/* 修改滚动条轨道颜色 */
+/* 滚动条跟随主题：用 CSS 变量，暗色下自动变深 */
 ::-webkit-scrollbar {
   width: 8px; /* 控制滚动条的宽度 */
+  height: 8px;
 }
 
 /* 修改滚动条的轨道颜色 */
 ::-webkit-scrollbar-track {
-  background-color: #f1f1f1; /* 轨道的背景颜色 */
+  background-color: var(--muted); /* 轨道背景，跟随主题 */
 }
 
 /* 修改滚动条的滑块颜色 */
 ::-webkit-scrollbar-thumb {
-  background-color: #888; /* 滑块的颜色 */
+  background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
   border-radius: 4px; /* 圆角 */
 }
 
 /* 当鼠标悬停时，修改滑块颜色 */
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #555; /* 悬停时的颜色 */
+  background-color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+}
+
+/* Firefox 滚动条跟随主题 */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent) var(--muted);
 }
 
 :root {
@@ -81,7 +88,7 @@ html, body, #root {
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #e6f7ff;
+  --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.488 0.243 264.376);
@@ -140,9 +147,72 @@ html, body, #root {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/50 transition-colors;
   }
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* ===== 笔记区（Markdown）跟随主题：去掉 github-markdown-light.css 的强制白底与深色文字 ===== */
+.markdown-body {
+  background-color: transparent !important;
+}
+.dark .markdown-body {
+  color-scheme: dark;
+}
+.dark .markdown-body,
+.dark .markdown-body p,
+.dark .markdown-body li,
+.dark .markdown-body td,
+.dark .markdown-body th,
+.dark .markdown-body blockquote,
+.dark .markdown-body dd,
+.dark .markdown-body dt {
+  color: var(--foreground) !important;
+}
+.dark .markdown-body h1,
+.dark .markdown-body h2,
+.dark .markdown-body h3,
+.dark .markdown-body h4,
+.dark .markdown-body h5,
+.dark .markdown-body h6 {
+  color: var(--foreground) !important;
+  border-color: var(--border) !important;
+}
+.dark .markdown-body a {
+  color: #58a6ff !important;
+}
+.dark .markdown-body code {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: var(--foreground) !important;
+}
+.dark .markdown-body pre {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+.dark .markdown-body pre code {
+  background-color: transparent !important;
+}
+.dark .markdown-body blockquote {
+  border-left-color: var(--border) !important;
+  color: var(--muted-foreground) !important;
+}
+.dark .markdown-body table tr {
+  background-color: transparent !important;
+  border-color: var(--border) !important;
+}
+.dark .markdown-body table th,
+.dark .markdown-body table td {
+  border-color: var(--border) !important;
+}
+.dark .markdown-body hr {
+  border-color: var(--border) !important;
+}
+.dark .markdown-body img,
+.dark .markdown-body video {
+  background-color: transparent !important;
+}
+.dark .markdown-body .highlight,
+.dark .markdown-body .highlight pre {
+  background-color: rgba(255, 255, 255, 0.06) !important;
 }

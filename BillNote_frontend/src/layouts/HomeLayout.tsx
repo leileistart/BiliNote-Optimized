@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom'
 import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@/components/ui/resizable'
 import { ScrollArea } from "@/components/ui/scroll-area.tsx"
 import type { ImperativePanelHandle } from 'react-resizable-panels'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import logo from '@/assets/icon.svg'
 
 interface IProps {
@@ -26,13 +27,28 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   const leftPanelRef = useRef<ImperativePanelHandle>(null)
   const middlePanelRef = useRef<ImperativePanelHandle>(null)
 
+  // 三栏布局宽度记忆：把比例存到 localStorage，刷新后恢复；折叠态(0)不持久化，避免重载后无法展开
+  const LAYOUT_KEY = 'bilinote-home-layout'
+  const [savedLayout] = useState<number[] | null>(() => {
+    try {
+      const raw = localStorage.getItem(LAYOUT_KEY)
+      return raw ? (JSON.parse(raw) as number[]) : null
+    } catch {
+      return null
+    }
+  })
+  const handleLayout = (sizes: number[]) => {
+    if (sizes.some(s => s <= 0)) return
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(sizes)) } catch { /* ignore */ }
+  }
+
   return (
     <div className="flex h-screen flex-col overflow-hidden">
-      <ResizablePanelGroup direction="horizontal" className="h-full w-full">
+      <ResizablePanelGroup direction="horizontal" className="h-full w-full" onLayout={handleLayout}>
         {/* 左边表单 */}
         <ResizablePanel
           ref={leftPanelRef}
-          defaultSize={23}
+          defaultSize={savedLayout?.[0] ?? 23}
           minSize={10}
           maxSize={35}
           collapsible
@@ -40,21 +56,22 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
           onCollapse={() => setIsLeftCollapsed(true)}
           onExpand={() => setIsLeftCollapsed(false)}
         >
-          <aside className="flex h-full flex-col overflow-hidden border-r border-neutral-200 bg-white">
+          <aside className="bg-background flex h-full flex-col overflow-hidden border-r border-border">
             <header className="flex h-16 items-center justify-between px-6">
               <div className="flex items-center gap-2">
                 <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl">
                   <img src={logo} alt="logo" className="h-full w-full object-contain" />
                 </div>
-                <div className="text-2xl font-bold text-gray-800">BiliNote</div>
+                <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
               </div>
               <div className="flex items-center gap-1">
+                <ThemeToggle />
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
                         onClick={() => leftPanelRef.current?.collapse()}
-                        className="text-muted-foreground hover:text-primary cursor-pointer rounded p-1 hover:bg-neutral-100"
+                        className="text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer rounded p-1"
                       >
                         <PanelLeftClose className="h-5 w-5" />
                       </button>
@@ -93,7 +110,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
               <TooltipTrigger asChild>
                 <button
                   onClick={() => leftPanelRef.current?.expand()}
-                  className="flex h-full w-8 shrink-0 items-center justify-center border-r border-neutral-200 bg-white hover:bg-neutral-50"
+                  className="bg-background hover:bg-accent flex h-full w-8 shrink-0 items-center justify-center border-r border-border"
                 >
                   <PanelLeftOpen className="h-4 w-4 text-muted-foreground" />
                 </button>
@@ -108,7 +125,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
         {/* 中间历史 */}
         <ResizablePanel
           ref={middlePanelRef}
-          defaultSize={16}
+          defaultSize={savedLayout?.[1] ?? 16}
           minSize={10}
           maxSize={30}
           collapsible
@@ -116,15 +133,15 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
           onCollapse={() => setIsMiddleCollapsed(true)}
           onExpand={() => setIsMiddleCollapsed(false)}
         >
-          <aside className="flex h-full flex-col overflow-hidden border-r border-neutral-200 bg-white">
-            <header className="flex h-10 shrink-0 items-center justify-between border-b border-neutral-100 px-3">
-              <span className="text-sm font-medium text-gray-600">生成历史</span>
+          <aside className="bg-background flex h-full flex-col overflow-hidden border-r border-border">
+            <header className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
+              <span className="text-sm font-medium text-gray-600 dark:text-gray-300">生成历史</span>
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       onClick={() => middlePanelRef.current?.collapse()}
-                      className="text-muted-foreground hover:text-primary cursor-pointer rounded p-1 hover:bg-neutral-100"
+                      className="text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer rounded p-1"
                     >
                       <PanelLeftClose className="h-4 w-4" />
                     </button>
@@ -150,7 +167,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
               <TooltipTrigger asChild>
                 <button
                   onClick={() => middlePanelRef.current?.expand()}
-                  className="flex h-full w-8 shrink-0 items-center justify-center border-r border-neutral-200 bg-white hover:bg-neutral-50"
+                  className="bg-background hover:bg-accent flex h-full w-8 shrink-0 items-center justify-center border-r border-border"
                 >
                   <HistoryIcon className="h-4 w-4 text-muted-foreground" />
                 </button>
@@ -163,8 +180,8 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
         )}
 
         {/* 右边预览 */}
-        <ResizablePanel defaultSize={61} minSize={30}>
-          <main className="flex h-full flex-col overflow-hidden bg-white p-6">{Preview}</main>
+        <ResizablePanel defaultSize={savedLayout?.[2] ?? 61} minSize={30}>
+          <main className="bg-background flex h-full flex-col overflow-hidden p-6">{Preview}</main>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>

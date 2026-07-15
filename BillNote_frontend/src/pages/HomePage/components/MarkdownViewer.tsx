@@ -47,6 +47,28 @@ const steps = [
   { label: '保存完成', key: 'SUCCESS' },
 ]
 
+// 将后端返回的任务状态映射到进度条步骤 key。
+// 后端会返回 PENDING/PARSING/DOWNLOADING/TRANSCRIBING/SUMMARIZING/SUCCESS/FAILED，
+// 其中 PENDING/RUNNING 不在 steps 的 key 中，直接映射为第一步，保证进度条一提交就点亮。
+const mapStatusToStepKey = (status: string): string => {
+  switch (status) {
+    case 'PENDING':
+    case 'RUNNING':
+    case 'PARSING':
+      return 'PARSING'
+    case 'DOWNLOADING':
+      return 'DOWNLOADING'
+    case 'TRANSCRIBING':
+      return 'TRANSCRIBING'
+    case 'SUMMARIZING':
+      return 'SUMMARIZING'
+    case 'SUCCESS':
+      return 'SUCCESS'
+    default:
+      return 'PARSING'
+  }
+}
+
 const remarkPlugins = [gfm, remarkMath]
 const rehypePlugins = [rehypeKatex, rehypeSlug]
 
@@ -418,7 +440,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
   if (status === 'loading') {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center space-y-4 text-neutral-500">
-        <StepBar steps={steps} currentStep={taskStatus} />
+        <StepBar steps={steps} currentStep={mapStatusToStepKey(taskStatus)} />
         <Loading className="h-5 w-5" />
         <div className="text-center text-sm">
           <p className="text-lg font-bold">正在生成笔记，请稍候…</p>
@@ -478,7 +500,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
       />
 
       {viewMode === 'map' ? (
-        <div className="flex w-full flex-1 overflow-hidden bg-white">
+        <div className="flex w-full flex-1 overflow-hidden bg-background">
           <div className={'w-full'}>
             <MarkmapEditor
               value={selectedContent}
@@ -489,7 +511,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
           </div>
         </div>
       ) : (
-        <div className="flex flex-1 overflow-hidden bg-white py-2">
+        <div className="flex flex-1 overflow-hidden bg-background py-2">
           {selectedContent && selectedContent !== 'loading' && selectedContent !== 'empty' ? (
             <>
               {showChat === 'full' && currentTask ? (

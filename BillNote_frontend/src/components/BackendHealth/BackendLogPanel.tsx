@@ -22,6 +22,15 @@ const BackendLogPanel = ({ status, exitCode, logs, health, onRestart, onCopyLogs
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight
   }, [logs])
 
+  // 支持按 Esc 关闭面板
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   async function handleRestart() {
     setRestarting(true)
     try { await onRestart() }
@@ -40,7 +49,7 @@ const BackendLogPanel = ({ status, exitCode, logs, health, onRestart, onCopyLogs
       {/* 半透明遮罩 */}
       <div className="fixed inset-0 z-[9998] bg-black/20" onClick={onClose} />
 
-      <aside className="fixed right-0 bottom-0 top-0 z-[9999] flex w-[480px] max-w-[90vw] flex-col border-l bg-white shadow-2xl">
+      <aside className="bg-background fixed right-0 bottom-0 top-0 z-[9999] flex w-[480px] max-w-[90vw] flex-col border-l border-border shadow-2xl">
         <header className="flex items-center justify-between border-b px-4 py-3">
           <div>
             <h2 className="text-base font-semibold">后端运行状态</h2>
@@ -54,7 +63,7 @@ const BackendLogPanel = ({ status, exitCode, logs, health, onRestart, onCopyLogs
                     : '运行正常'}
             </div>
           </div>
-          <button className="rounded p-1 text-gray-500 hover:bg-gray-100" onClick={onClose}>✕</button>
+          <button className="rounded p-1 text-muted-foreground hover:bg-accent" onClick={onClose}>✕</button>
         </header>
 
         <div className="flex items-center gap-2 border-b px-4 py-2">
@@ -66,7 +75,7 @@ const BackendLogPanel = ({ status, exitCode, logs, health, onRestart, onCopyLogs
             {restarting ? '重启中…' : '重启后端'}
           </button>
           <button
-            className="rounded bg-gray-100 px-3 py-1 text-sm text-gray-700 hover:bg-gray-200"
+            className="rounded bg-muted px-3 py-1 text-sm text-muted-foreground hover:bg-accent"
             onClick={handleCopy}
           >
             {copied ? '已复制 ✓' : '复制日志'}

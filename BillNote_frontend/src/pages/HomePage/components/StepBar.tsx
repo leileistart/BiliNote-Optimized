@@ -12,7 +12,10 @@ interface StepBarProps {
 }
 
 const StepBar: FC<StepBarProps> = ({ steps, currentStep }) => {
-  const currentIndex = steps.findIndex(step => step.key === currentStep)
+  const rawIndex = steps.findIndex(step => step.key === currentStep)
+  // 未知状态（如 PENDING/RUNNING 等未在 steps 中定义的键）时，默认高亮第一步，
+  // 避免 findIndex 返回 -1 导致整条进度条都不亮
+  const currentIndex = rawIndex === -1 ? 0 : rawIndex
 
   return (
     <div className="flex w-full items-center justify-between">
@@ -26,7 +29,7 @@ const StepBar: FC<StepBarProps> = ({ steps, currentStep }) => {
             <div className="relative flex flex-col items-center justify-center">
               <div
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${
-                  isActive ? 'bg-primary text-white' : 'bg-gray-300 text-gray-600'
+                  isActive ? 'bg-primary text-white' : 'bg-muted text-muted-foreground dark:bg-slate-700'
                 }`}
               >
                 {index + 1}
@@ -38,11 +41,11 @@ const StepBar: FC<StepBarProps> = ({ steps, currentStep }) => {
             </div>
 
             {/* 步骤名称 */}
-            <div className="mt-4 text-center text-xs text-gray-700">{step.label}</div>
+            <div className="mt-4 text-center text-xs text-muted-foreground">{step.label}</div>
 
             {/* 连接线 */}
 
-            <div className={`h-1 w-full ${isActive ? 'bg-primary' : 'bg-gray-300'}`}></div>
+            <div className={`h-1 w-full ${isActive ? 'bg-primary' : 'bg-muted dark:bg-slate-700'}`}></div>
           </div>
         )
       })}
