@@ -16,9 +16,7 @@ QUALITY_MAP = {
 
 class Downloader(ABC):
     def __init__(self):
-        #TODO 需要修改为可配置
-        self.quality = QUALITY_MAP.get('fast')
-        self.cache_data=getenv('DATA_DIR')
+        self.cache_data = getenv('DATA_DIR')
 
     @abstractmethod
     def download(self, video_url: str, output_dir: str = None,
@@ -32,11 +30,6 @@ class Downloader(ABC):
         :param quality: 音频质量 fast | medium | slow
         :return:返回一个 AudioDownloadResult 类
         '''
-        pass
-
-    @staticmethod
-    def download_video(self, video_url: str,
-                       output_dir: Union[str, None] = None) -> str:
         pass
 
     def download_subtitles(self, video_url: str, output_dir: str = None,

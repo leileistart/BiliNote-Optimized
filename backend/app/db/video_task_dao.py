@@ -42,8 +42,8 @@ def get_task_by_video(video_id: str, platform: str):
         db.close()
 
 
-# 删除任务
-def delete_task_by_video(video_id: str, platform: str):
+# 查询任务 ID 列表（删文件/向量索引前先拿到，便于清理）
+def get_task_ids_by_video(video_id: str, platform: str) -> list:
     db = next(get_db())
     try:
         tasks = (
@@ -51,11 +51,32 @@ def delete_task_by_video(video_id: str, platform: str):
             .filter_by(video_id=video_id, platform=platform)
             .all()
         )
+        return [t.task_id for t in tasks]
+    except Exception as e:
+        logger.error(f"Failed to get task ids by video: {e}")
+        return []
+    finally:
+        db.close()
+
+
+# 删除任务，返回删除的记录数
+def delete_task_by_video(video_id: str, platform: str) -> int:
+    db = next(get_db())
+    try:
+        tasks = (
+            db.query(VideoTask)
+            .filter_by(video_id=video_id, platform=platform)
+            .all()
+        )
+        count = len(tasks)
         for task in tasks:
             db.delete(task)
         db.commit()
         logger.info(f"Task(s) deleted for video_id: {video_id} and platform: {platform}")
+        return count
     except Exception as e:
         logger.error(f"Failed to delete task by video: {e}")
+        db.rollback()
+        return 0
     finally:
         db.close()

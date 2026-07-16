@@ -386,8 +386,8 @@ async def sys_health():
         elif ttype == "mlx-whisper":
             whisper_info["downloaded"] = _check_mlx_whisper_model_exists(size)
             whisper_info["checked"] = True
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"读取 whisper 模型信息失败，使用默认值: {e}")
 
     return R.success(data={
         "backend": "ok",
@@ -429,8 +429,8 @@ async def deploy_status():
             cuda_available = True
             cuda_version = torch.version.cuda
             gpu_name = torch.cuda.get_device_name(0)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug(f"torch CUDA 探测失败（可能未安装 torch 或仅 CPU 版）: {e}")
 
     # faster-whisper 真正的推理引擎是 ctranslate2。如果 torch 是 CPU 版
     # （torch.cuda.is_available 返回 False），但 ctranslate2 能探测到 GPU，
@@ -450,8 +450,8 @@ async def deploy_status():
                     gpu_name = parts[0]
                 if len(parts) >= 2:
                     cuda_version = f"Driver {parts[1]}"
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"nvidia-smi 探测失败（可能无 GPU 或无 nvidia-smi）: {e}")
             if not gpu_name:
                 gpu_name = "NVIDIA GPU"
 
