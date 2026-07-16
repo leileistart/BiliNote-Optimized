@@ -117,14 +117,14 @@ cd BiliNote-Optimized
 cd backend && pip install -r requirements.txt && python main.py
 
 # 前端（另开终端）
-cd BillNote_frontend && pnpm install && pnpm dev
+cd BillNote_frontend && pnpm install && pnpm dev   # 没有 pnpm 也可用 npm install / npm run dev
 ```
 
 访问 `http://localhost:3015`。
 
 ## ⚙️ 依赖说明
 
-**FFmpeg**：音频提取与转码必需。Docker 部署已内置；源码部署需自行安装（Windows 下载并加入 PATH，Mac `brew install ffmpeg`，Ubuntu `sudo apt install ffmpeg`）。
+**FFmpeg**：音频提取与转码必需。Docker 部署已内置；源码部署需自行安装（Windows 下载并加入 PATH，Mac `brew install ffmpeg`，Ubuntu `sudo apt install ffmpeg`）。装好后把 ffmpeg.exe 所在目录填入后端 `backend/.env` 的 `FFMPEG_BIN_PATH`（免改系统 PATH）。
 
 **GPU 加速（可选）**：本地 Faster-Whisper 转写支持 NVIDIA GPU。后端自动检测 CUDA，可用则走 GPU、否则回退 CPU，无需手动配置。
 
