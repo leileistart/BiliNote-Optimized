@@ -133,11 +133,11 @@ class UniversalGPT(GPT):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if data.get("source_signature") != source_signature:
-                path.unlink(missing_ok=True)
+                self._safe_unlink(path)
                 return None
             return data
         except Exception:
-            path.unlink(missing_ok=True)
+            self._safe_unlink(path)
             return None
 
     def _save_checkpoint(self, checkpoint_key: str, source_signature: str, partials: list, phase: str) -> None:
@@ -154,7 +154,14 @@ class UniversalGPT(GPT):
         tmp_path.replace(path)
 
     def _clear_checkpoint(self, checkpoint_key: str) -> None:
-        self._checkpoint_path(checkpoint_key).unlink(missing_ok=True)
+        self._safe_unlink(self._checkpoint_path(checkpoint_key))
+
+    @staticmethod
+    def _safe_unlink(path) -> None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     @staticmethod
     def _is_insufficient_quota_error(exc: Exception) -> bool:

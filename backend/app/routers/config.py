@@ -8,6 +8,7 @@ from typing import Optional
 from app.utils.response import ResponseWrapper as R
 from app.utils.logger import get_logger
 from app.utils.env_checker import is_cuda_available
+from app.utils.path_helper import get_model_dir
 
 from app.services.cookie_manager import CookieConfigManager
 from app.services.transcriber_config_manager import TranscriberConfigManager

@@ -10,14 +10,23 @@ from pathlib import Path
 #   - add_dll_directory 是 Python 3.8+ 推荐方式
 #   - PATH 是传统方式，ctranslate2 的 C 扩展加载 DLL 时依赖它
 if os.name == "nt":
+    # ctranslate2 的 CUDA 推理同时依赖 cuDNN(cudnn_ops64_9.dll)、
+    # CUDA 运行时(cudart64_12.dll)、cuBLAS(cublas64_12.dll)。
+    # 这三个 DLL 分别由 nvidia-cudnn-cu12 / nvidia-cuda-runtime-cu12 /
+    # nvidia-cublas-cu12 提供，装在 site-packages/nvidia/<pkg>/bin/ 下，
+    # Python 不会自动加入 DLL 搜索路径，必须逐个注册，否则 ctranslate2
+    # 找不到 cudnn_ops64_9.dll 会直接崩溃。
     try:
-        import nvidia.cudnn as _cudnn
-        _cudnn_bin = os.path.join(_cudnn.__path__[0], "bin")
-        if os.path.isdir(_cudnn_bin):
-            os.add_dll_directory(_cudnn_bin)
-            os.environ["PATH"] = _cudnn_bin + os.pathsep + os.environ.get("PATH", "")
+        import nvidia
+        _nvidia_root = nvidia.__path__[0]
+        for _pkg in ("cudnn", "cuda_runtime", "cublas"):
+            _pkg_path = os.path.join(_nvidia_root, _pkg)
+            _bin = os.path.join(_pkg_path, "bin")
+            if os.path.isdir(_bin):
+                os.add_dll_directory(_bin)
+                os.environ["PATH"] = _bin + os.pathsep + os.environ.get("PATH", "")
     except (ImportError, OSError):
-        pass  # cuDNN 未安装或路径无效，后续 GPU 加载会回退 CPU
+        pass  # nvidia CUDA 包未安装，后续 GPU 加载会回退 CPU
 
 from faster_whisper import WhisperModel
 

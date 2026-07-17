@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir)
 
   const apiBaseUrl = env.VITE_API_BASE_URL || 'http://127.0.0.1:8483'
+  // 代理目标去掉末尾 /api，因为代理已经按 /api 前缀匹配转发，
+  // 再带 /api 会导致 /api/api/xxx 双重前缀 404。
+  const proxyTarget = apiBaseUrl.replace(/\/api\/?$/, '') || 'http://127.0.0.1:8483'
   const port = parseInt(env.VITE_FRONTEND_PORT || '3015', 10)
   const appVersion = env.VITE_APP_VERSION || process.env.VITE_APP_VERSION || readAppVersion()
 
@@ -58,14 +61,13 @@ export default defineConfig(({ mode }) => {
       allowedHosts: true, // 允许任意域名访问
       proxy: {
         '/api': {
-          target: apiBaseUrl,
+          target: proxyTarget,
           changeOrigin: true,
-          rewrite: path => path.replace(/^\/api/, '/api'),
+          // 不做 rewrite：/api 前缀直接透传给后端（后端路由挂在 /api 下）
         },
         '/static': {
-          target: apiBaseUrl,
+          target: proxyTarget,
           changeOrigin: true,
-          rewrite: path => path.replace(/^\/static/, '/static'),
         },
       },
     },
