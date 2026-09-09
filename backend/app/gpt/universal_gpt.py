@@ -186,6 +186,11 @@ class UniversalGPT(GPT):
         if any(token in raw for token in retryable_tokens):
             return True
 
+        # OpenRouter 等免费模型在高负载或响应被截断时，会返回无法解析的 JSON；
+        # 这种错误通常是瞬时的，重试往往能解决。
+        if isinstance(exc, json.JSONDecodeError):
+            return True
+
         status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
         return status in {408, 409, 429, 500, 502, 503, 504, 524}
 
