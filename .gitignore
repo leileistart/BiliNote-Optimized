@@ -335,3 +335,8 @@ backend/trigger.json
 
 # Windows 保留设备名文件（误生成的杂散文件，如 nul）
 nul
+
+# 运行期产物（根目录配置副本 + 后端错误日志，可能含 Cookie 等敏感信息）
+/config/
+backend/run_backend.err
+*.err
