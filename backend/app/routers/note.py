@@ -158,11 +158,43 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
 @router.post('/delete_task')
 def delete_task(data: RecordRequest):
     try:
-        # TODO: 待持久化完成
-        # NoteGenerator().delete_note(video_id=data.video_id, platform=data.platform)
-        return R.success(msg='删除成功')
+        from app.db.video_task_dao import get_task_ids_by_video
+        from app.services.vector_store import VectorStoreManager
+
+        video_id = data.video_id
+        platform = data.platform
+
+        # 先取关联的 task_id（删 DB 前），才能定位并删除笔记文件与向量索引
+        task_ids = get_task_ids_by_video(video_id, platform) or []
+
+        # 1) 删除数据库记录
+        deleted = NoteGenerator().delete_note(video_id=video_id, platform=platform)
+
+        # 2) 删除笔记文件（结果 / 状态 / 字幕缓存）与向量索引
+        try:
+            vsm = VectorStoreManager()
+        except Exception as e:
+            vsm = None
+            logger.warning(f"向量存储不可用，跳过索引清理: {e}")
+        for tid in task_ids:
+            for suffix in (".json", ".status.json", "_transcript.json"):
+                file_path = os.path.join(NOTE_OUTPUT_DIR, f"{tid}{suffix}")
+                if os.path.exists(file_path):
+                    try:
+                        os.remove(file_path)
+                    except Exception as e:
+                        logger.warning(f"删除笔记文件失败 {file_path}: {e}")
+            if vsm is not None:
+                try:
+                    vsm.delete_index(tid)
+                except Exception as e:
+                    logger.warning(f"删除向量索引失败 {tid}: {e}")
+
+        msg = '删除成功' if deleted else '没有可删除的记录'
+        return R.success(msg=msg, data={"deleted": deleted, "task_ids": task_ids})
     except Exception as e:
-        return R.error(msg=e)
+        logger.error(f"删除笔记异常 (video_id={getattr(data, 'video_id', '')}): {e}", exc_info=True)
+        return R.error(msg=f"删除失败：{e}")
 
 
 @router.post("/upload")

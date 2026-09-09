@@ -145,8 +145,8 @@ class VectorStoreManager:
         # 删除旧 collection（幂等）
         try:
             self._client.delete_collection(col_name)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug(f"删除旧向量集合失败（可能本就不存在）: {col_name}, {e}")
 
         collection = self._client.create_collection(
             name=col_name,
@@ -198,8 +198,8 @@ class VectorStoreManager:
                     where={"source_type": source_type},
                 )
                 all_chunks.extend(self._parse_results(results))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(f"向量检索失败 (task_id={task_id}, source_type={source_type}): {e}")
 
         return all_chunks
 
@@ -209,8 +209,8 @@ class VectorStoreManager:
         try:
             self._client.delete_collection(col_name)
             logger.info(f"已删除向量索引: {task_id}")
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"删除向量索引失败 (task_id={task_id}): {e}")
 
     def is_indexed(self, task_id: str) -> bool:
         """检查指定任务是否已建立完整索引（含 meta 信息）。"""

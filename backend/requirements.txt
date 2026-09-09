@@ -127,3 +127,8 @@ yarl==1.19.0
 youtube-transcript-api>=1.0.0
 yt-dlp==2025.3.31
 zopfli==0.2.3.post1
+
+# 必须 <81：setuptools 81+ 已移除 pkg_resources，而 ctranslate2/faster-whisper 仍在使用，否则 import 报 No module named 'pkg_resources'
+setuptools<81
+# 显式声明向量检索/嵌入依赖（否则依赖树变动时可能漏装，导致检索不可用）
+sentence-transformers
