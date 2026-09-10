@@ -1,6 +1,7 @@
 # app/routers/note.py
 import json
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -15,6 +16,7 @@ from app.enmus.exception import NoteErrorEnum
 from app.enmus.note_enums import DownloadQuality
 from app.exceptions.note import NoteError
 from app.services.note import NoteGenerator, logger
+from app.services.task_event_bus import TaskEventBus
 from app.services.task_serial_executor import task_serial_executor
 from app.utils.response import ResponseWrapper as R
 from app.utils.url_parser import extract_video_id
@@ -266,6 +268,30 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
+    """组装给前端的任务状态 payload。
+
+    统一带上 sub / progress / events / 错误三段文案，让前端能渲染
+    「当前在做什么 + 进度多少 + 实时日志 + 失败原因（中文人话）」。
+    """
+    payload = {
+        "status": status,
+        "task_id": task_id,
+        "sub": status_content.get("sub"),
+        "progress": status_content.get("progress"),
+        "message": status_content.get("message", ""),
+        "events": status_content.get("events", []),
+        "updated_at": status_content.get("updated_at"),
+    }
+    # 错误信息（仅失败时存在）：code 供前端做 i18n，title/detail/suggestion 是直接能显示的中文
+    if status_content.get("code"):
+        payload["code"] = status_content["code"]
+        payload["title"] = status_content.get("title") or "任务失败"
+        payload["detail"] = status_content.get("detail") or ""
+        payload["suggestion"] = status_content.get("suggestion") or ""
+    return payload
+
+
 @router.get("/task_status/{task_id}")
 def get_task_status(task_id: str):
     status_path = os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.status.json")
@@ -284,12 +310,9 @@ def get_task_status(task_id: str):
             if os.path.exists(result_path):
                 with open(result_path, "r", encoding="utf-8") as rf:
                     result_content = json.load(rf)
-                return R.success({
-                    "status": status,
-                    "result": result_content,
-                    "message": message,
-                    "task_id": task_id
-                })
+                payload = _task_payload(status_content, task_id, status)
+                payload["result"] = result_content
+                return R.success(payload)
             else:
                 # 理论上不会出现，保险处理
                 return R.success({
@@ -299,14 +322,30 @@ def get_task_status(task_id: str):
                 })
 
         if status == TaskStatus.FAILED.value:
-            return R.error(message or "任务失败", code=500)
+            # 关键：失败**不能**走 R.error！
+            # 前端 axios 拦截器对 code !== 0 的响应会直接 toast.error(res.msg)，
+            # 而 msg 是原始英文异常，用户根本看不懂；同时 Promise.reject 会让
+            # 轮询拿不到 data，失败原因彻底丢失。
+            # 改成 success + status=FAILED，把中文三段文案放进 data 让前端渲染。
+            payload = _task_payload(status_content, task_id, status)
+            if not payload.get("code"):
+                # 老版本状态文件（没有 code 字段）兜底，按 message 内容猜一个分类
+                from app.services.note import NoteGenerator
+                payload["code"] = NoteGenerator._classify_exception(Exception(message)).value
+                from app.enmus.error_code import TaskErrorCode
+                try:
+                    title, detail, suggestion = TaskErrorCode.description(
+                        TaskErrorCode(payload["code"])
+                    )
+                except ValueError:
+                    title, detail, suggestion = TaskErrorCode.description(TaskErrorCode.UNKNOWN)
+                payload["title"] = title
+                payload["detail"] = detail
+                payload["suggestion"] = suggestion
+            return R.success(payload)
 
         # 处理中状态
-        return R.success({
-            "status": status,
-            "message": message,
-            "task_id": task_id
-        })
+        return R.success(_task_payload(status_content, task_id, status))
 
     # 没有状态文件，但有结果
     if os.path.exists(result_path):
@@ -324,6 +363,77 @@ def get_task_status(task_id: str):
         "message": "任务排队中",
         "task_id": task_id
     })
+
+
+@router.get("/task_stream/{task_id}")
+def task_stream(task_id: str):
+    """SSE 端点：把任务的流式笔记内容实时推给前端。
+
+    与 /task_status/{id} 的分工（双通道并存，互不依赖）：
+      - 本端点只推**增量事件**（chunk 文字片段 / end 结束信号）
+      - /task_status 保持不动，仍是权威状态源（阶段、进度、错误、最终结果）
+      - 前端优先连 SSE；连不上或出错自动降级回轮询，功能零损失
+
+    这样设计的好处是：即使 SSE 这套彻底失效，退化结果也只是"没有实时文字流"，
+    现有的进度展示完全不受影响，不会比改造前更差。
+    """
+    status_path = os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.status.json")
+
+    def sse_frame(event: dict) -> str:
+        """按 SSE 规范封装一帧：data 行 + 空行结束。"""
+        return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    def event_gen():
+        try:
+            # 情况 1：任务不存在（可能是无效的 task_id）
+            if not os.path.exists(status_path):
+                yield sse_frame({
+                    "type": "error",
+                    "task_id": task_id,
+                    "data": {"message": "任务不存在"},
+                    "ts": time.time(),
+                })
+                return
+
+            # 情况 2：任务已结束（比如用户刷新页面后才连上来）。
+            # 直接给结束信号，前端收到后会去 /task_status 拉完整结果。
+            try:
+                with open(status_path, "r", encoding="utf-8") as f:
+                    content = json.load(f)
+            except Exception:
+                content = {}
+            status = content.get("status")
+            if status in (TaskStatus.SUCCESS.value, TaskStatus.FAILED.value):
+                yield sse_frame({
+                    "type": "end",
+                    "task_id": task_id,
+                    "data": {"status": status},
+                    "ts": time.time(),
+                })
+                return
+
+            # 情况 3：任务进行中，走事件总线实时流式推送（纯内存，不碰磁盘）
+            for event in TaskEventBus.subscribe(task_id):
+                yield sse_frame(event)
+        except GeneratorExit:
+            # 客户端主动断开，正常退出，不算错误
+            logger.info(f"SSE 客户端断开 (task_id={task_id})")
+        except Exception as e:
+            logger.error(f"SSE 推送异常 (task_id={task_id})：{e}", exc_info=True)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            # 有备无患：若将来前面挂了 nginx 反代，这一行能阻止它缓冲流式响应
+            "X-Accel-Buffering": "no",
+            # 关键：main.py 全局挂了 GZipMiddleware，它会把响应攒起来压缩再发，
+            # 流式数据会被憋成一坨、失去实时性。显式声明 identity 后中间件会直接透传。
+            "Content-Encoding": "identity",
+        },
+    )
 
 
 @router.get("/image_proxy")

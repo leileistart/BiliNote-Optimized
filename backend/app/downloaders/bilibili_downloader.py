@@ -52,8 +52,13 @@ class BilibiliDownloader(Downloader, ABC):
         video_url: str,
         output_dir: Union[str, None] = None,
         quality: DownloadQuality = "fast",
-        need_video:Optional[bool]=False
+        need_video:Optional[bool]=False,
+        skip_download: bool = False
     ) -> AudioDownloadResult:
+        # skip_download=True：只解析元信息、不落盘文件。
+        # 用于「已经拿到平台字幕」的场景 —— 省掉整段音视频下载，几十秒变几秒。
+        # 基类 Downloader.download 声明了这个参数，这里必须实现，
+        # 否则 NoteGenerator 传 skip_download 会直接 TypeError。
         if output_dir is None:
             output_dir = get_data_dir()
         if not output_dir:
@@ -66,6 +71,8 @@ class BilibiliDownloader(Downloader, ABC):
             'format': 'bestaudio[ext=m4a]/bestaudio/best',
             'outtmpl': output_path,
             'http_headers': {'Referer': 'https://www.bilibili.com'},
+            # B站是国内站，强制直连：绕开系统代理（梯子抖动会导致 SSL EOF）
+            'proxy': '',
             'postprocessors': [
                 {
                     'key': 'FFmpegExtractAudio',
@@ -79,13 +86,18 @@ class BilibiliDownloader(Downloader, ABC):
         if self._cookiefile:
             ydl_opts['cookiefile'] = self._cookiefile
 
+        if skip_download:
+            # 只解析不下载，就不需要转码后处理（留着会让 yt-dlp 找不到文件而告警）
+            ydl_opts.pop('postprocessors', None)
+
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(video_url, download=True)
+            info = ydl.extract_info(video_url, download=not skip_download)
             video_id = info.get("id")
             title = info.get("title")
             duration = info.get("duration", 0)
             cover_url = info.get("thumbnail")
-            audio_path = os.path.join(output_dir, f"{video_id}.mp3")
+            # 没下载就没有音频文件，file_path 留空（有字幕时后续不会用到它）
+            audio_path = "" if skip_download else os.path.join(output_dir, f"{video_id}.mp3")
 
         return AudioDownloadResult(
             file_path=audio_path,
@@ -125,6 +137,8 @@ class BilibiliDownloader(Downloader, ABC):
             'format': 'bv*[ext=mp4]/bestvideo+bestaudio/best',
             'outtmpl': output_path,
             'http_headers': {'Referer': 'https://www.bilibili.com'},
+            # B站是国内站，强制直连：绕开系统代理（梯子抖动会导致 SSL EOF）
+            'proxy': '',
             'noplaylist': True,
             'quiet': False,
             'merge_output_format': 'mp4',  # 确保合并成 mp4

@@ -212,14 +212,20 @@ class UniversalGPT(GPT):
             or "only the default" in raw
         )
 
-    def _do_create(self, messages: list):
+    def _do_create(self, messages: list, stream: bool = False):
         """单次调用。如果模型拒绝自定义 temperature，就地去掉该参数再试一次
-        （不消耗外层的重试次数预算），仍失败则把异常抛给外层重试逻辑。"""
+        （不消耗外层的重试次数预算），仍失败则把异常抛给外层重试逻辑。
+
+        :param stream: True 时返回可迭代的 Stream 对象而非完整响应。
+            注意 stream=True 时 HTTP 层错误要等到迭代时才抛出，不会在这里被捕获，
+            因此流式调用方需要自己处理迭代期间的异常。
+        """
         try:
             return self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 temperature=self.temperature,
+                stream=stream,
             )
         except Exception as exc:
             if self._is_temperature_unsupported_error(exc):
@@ -227,8 +233,48 @@ class UniversalGPT(GPT):
                 return self.client.chat.completions.create(
                     model=self.model,
                     messages=messages,
+                    stream=stream,
                 )
             raise
+
+    def _stream_once(self, messages: list, on_chunk) -> str:
+        """执行一次流式请求：逐块回调 on_chunk，同时拼出完整内容返回。
+
+        回调异常被吞掉并记录，绝不让前端的一个渲染错误打断后端生成。
+        """
+        buf: list[str] = []
+        stream = self._do_create(messages, stream=True)
+        for event in stream:
+            try:
+                delta = event.choices[0].delta.content
+            except (AttributeError, IndexError, TypeError):
+                continue
+            if not delta:
+                continue
+            buf.append(delta)
+            if on_chunk:
+                try:
+                    on_chunk(delta)
+                except Exception as cb_exc:
+                    logger.warning(f"[universal_gpt] on_chunk 回调异常（已忽略）：{cb_exc}")
+        return "".join(buf).strip()
+
+    def _chat_completion_create_stream(self, messages: list, on_chunk) -> str:
+        """流式版 chat completion。
+
+        与同步版的差异：只尝试一次流式。若失败且错误可重试，则退回同步重试，
+        且重试期间**不再回调**——否则同一段文字会被重复推给前端，出现"写了两遍"。
+        """
+        try:
+            return self._stream_once(messages, on_chunk)
+        except Exception as exc:
+            if not self._is_retryable_error(exc):
+                raise
+            logger.warning(
+                f"[universal_gpt] 流式调用失败，退回同步重试：{type(exc).__name__}: {exc}"
+            )
+            response = self._chat_completion_create(messages)
+            return response.choices[0].message.content.strip()
 
     def _chat_completion_create(self, messages: list):
         last_exc = None
@@ -282,7 +328,16 @@ class UniversalGPT(GPT):
 
         return current_partials[0]
 
-    def summarize(self, source: GPTSource) -> str:
+    def summarize(self, source: GPTSource, on_chunk=None) -> str:
+        """生成笔记。
+
+        :param on_chunk: 可选的流式回调，签名 (text: str) -> None。
+            传入时走流式调用，模型每产出一段文字就回调一次，用于实时推给前端；
+            不传时完全走原有的同步逻辑，行为与改造前完全一致（零回归风险）。
+
+            注意：多分段合并（_merge_partials）阶段不做流式回调——
+            那段是把各分段笔记再整理一遍，逐字推给前端会让用户看到内容"推翻重写"。
+        """
         self.screenshot = source.screenshot
         self.link = source.link
         source.segment = self.ensure_segments_type(source.segment)
@@ -335,13 +390,17 @@ class UniversalGPT(GPT):
                 extras=source.extras
             )
             try:
-                response = self._chat_completion_create(messages)
+                if on_chunk:
+                    response_text = self._chat_completion_create_stream(messages, on_chunk)
+                else:
+                    response = self._chat_completion_create(messages)
+                    response_text = response.choices[0].message.content.strip()
             except Exception as exc:
                 if checkpoint_key and source_signature:
                     self._save_checkpoint(checkpoint_key, source_signature, partials, "summarize")
                 raise
 
-            partials.append(response.choices[0].message.content.strip())
+            partials.append(response_text)
             if checkpoint_key and source_signature:
                 self._save_checkpoint(checkpoint_key, source_signature, partials, "summarize")
 

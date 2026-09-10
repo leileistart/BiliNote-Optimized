@@ -155,13 +155,21 @@ class WhisperTranscriber(Transcriber):
             return False
 
     @timeit
-    def transcript(self, file_path: str) -> TranscriptResult:
+    def transcript(self, file_path: str, on_progress=None) -> TranscriptResult:
+        """转写音频，支持进度回调。
+
+        :param file_path: 音频文件路径
+        :param on_progress: 可选回调，签名 (percent: int, current_sec: float, total_sec: float)
+                            percent 为 0-100 的整数。仅在百分比变化时调用，避免刷屏。
+        """
         try:
 
             segments_raw, info = self.model.transcribe(file_path)
+            duration = getattr(info, "duration", 0) or 0
 
             segments = []
             full_text = ""
+            last_pct = -1
 
             for seg in segments_raw:
                 text = seg.text.strip()
@@ -171,6 +179,19 @@ class WhisperTranscriber(Transcriber):
                     end=seg.end,
                     text=text
                 ))
+
+                # 进度回调：按「已转录时长 / 音频总时长」估算百分比
+                if on_progress and duration > 0:
+                    pct = max(0, min(100, int((seg.end or 0) / duration * 100)))
+                    if pct != last_pct:
+                        last_pct = pct
+                        try:
+                            on_progress(pct, seg.end or 0, duration)
+                        except TypeError:
+                            # 兼容只接受 percent 的回调
+                            on_progress(pct)
+                        except Exception as e:
+                            logger.debug(f"转写进度回调异常（忽略）：{e}")
 
             result= TranscriptResult(
                 language=info.language,

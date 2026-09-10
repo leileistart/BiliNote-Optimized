@@ -1,9 +1,12 @@
 import json
 import logging
 import os
+import threading
+import time
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Tuple, Union, Any
+from typing import List, Optional, Tuple, Union, Any, Callable
 
 from fastapi import HTTPException
 from pydantic import HttpUrl
@@ -16,6 +19,7 @@ from app.downloaders.local_downloader import LocalDownloader
 from app.downloaders.youtube_downloader import YoutubeDownloader
 from app.db.video_task_dao import delete_task_by_video, insert_video_task
 from app.enmus.exception import NoteErrorEnum, ProviderErrorEnum
+from app.enmus.error_code import TaskErrorCode
 from app.enmus.task_status_enums import TaskStatus
 from app.enmus.note_enums import DownloadQuality
 from app.exceptions.note import NoteError
@@ -29,6 +33,7 @@ from app.models.notes_model import AudioDownloadResult, NoteResult
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.services.constant import SUPPORT_PLATFORM_MAP
 from app.services.provider import ProviderService
+from app.services.task_event_bus import TaskEventBus
 from app.transcriber.base import Transcriber
 from app.transcriber.transcriber_provider import get_transcriber, _transcribers
 from app.utils.note_helper import replace_content_markers, prepend_source_link
@@ -54,9 +59,145 @@ IMAGE_OUTPUT_DIR = os.getenv("OUT_DIR", "./static/screenshots")
 # 图片基础 URL（用于生成 Markdown 中的图片链接，需前端静态目录对应）
 IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL", "/static/screenshots")
 
+# 流式输出落盘节流间隔（秒）。
+# 流式内容以 append 模式写入 {task_id}.stream.md，只写增量，
+# 所以间隔长短**不改变总写入量**（总量恒等于笔记大小），只影响写入次数。
+# 关键：这个值不影响前端看到的流畅度——实时推送走内存事件队列，与落盘完全解耦。
+# 想更护盘就调大（如 5），想更频繁就调小（如 1）。
+STREAM_FLUSH_SECONDS = float(os.getenv("STREAM_FLUSH_SECONDS", "2"))
+
 # 日志配置
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+
+def _now_iso() -> str:
+    """返回本地时区的 ISO8601 时间戳（前端 JS Date 可解析）。"""
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _supports_skip_download(downloader) -> bool:
+    """判断下载器是否支持 skip_download（只取元信息不下载）。
+
+    基类 Downloader.download 声明了这个参数，但不是每个子类都实现了
+    （如抖音 / 快手 / 本地下载器）。直接传会 TypeError，所以调用前先探测。
+    """
+    import inspect
+    try:
+        return "skip_download" in inspect.signature(downloader.download).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _supports_stream(gpt) -> bool:
+    """判断 GPT 实现是否支持流式回调 on_chunk。
+
+    项目里 GPT 有多个实现（UniversalGPT / QwenGPT 等），只有 UniversalGPT
+    加了 on_chunk 参数。探测不到就退回同步调用，功能完全不受影响。
+    """
+    import inspect
+    try:
+        return "on_chunk" in inspect.signature(gpt.summarize).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _fmt_dur(seconds: float) -> str:
+    """把秒数格式化成「4分12秒」这种中文口语，用于进度文案。"""
+    try:
+        total = int(seconds or 0)
+    except (TypeError, ValueError):
+        return "未知"
+    minutes, sec = divmod(total, 60)
+    if minutes <= 0:
+        return f"{sec}秒"
+    return f"{minutes}分{sec:02d}秒"
+
+
+def _create_stream_sink(
+    task_id: Optional[str],
+    stream_file: Optional[Path],
+    flush_interval: float = STREAM_FLUSH_SECONDS,
+):
+    """构造流式输出的"下沉器"：模型每吐出一段文字，就分两路处理。
+
+    双轨设计（护盘与体验解耦，这是本方案的要点）：
+      轨道一（实时）：立刻 publish 到内存事件总线 → SSE 推给前端，全程不碰磁盘
+      轨道二（落盘）：先在内存里攒着，每隔 flush_interval 秒以 **append 模式**写一次
+
+    append 模式是关键：每次只把新增的几十字节接到文件末尾，而不是把
+    "到目前为止的全部内容"重写一遍。所以总写入量恒定约等于笔记本身大小，
+    不会随任务变长而平方级膨胀。
+
+    :return: (on_chunk, flush)
+        on_chunk(text) —— 传给 gpt.summarize 的流式回调
+        flush()        —— 强制把缓冲区写盘（任务结束或异常时调用，尽量不丢内容）
+    """
+    state = {"buf": [], "last_flush": time.time(), "written": 0}
+    lock = threading.RLock()
+
+    def _flush_locked():
+        if not state["buf"]:
+            return
+        data = "".join(state["buf"])
+        state["buf"].clear()
+        state["last_flush"] = time.time()
+        if not stream_file:
+            return
+        try:
+            with stream_file.open("a", encoding="utf-8") as f:
+                f.write(data)
+            state["written"] += len(data)
+        except Exception as e:
+            logger.error(f"流式内容落盘失败 (task_id={task_id})：{e}")
+
+    def on_chunk(text: str):
+        if not text:
+            return
+        # 轨道一：实时推给前端（纯内存，零磁盘写入）
+        if task_id:
+            TaskEventBus.publish_chunk(task_id, text)
+        # 轨道二：缓冲 + 节流落盘
+        with lock:
+            state["buf"].append(text)
+            if time.time() - state["last_flush"] >= flush_interval:
+                _flush_locked()
+
+    def flush():
+        with lock:
+            _flush_locked()
+
+    return on_chunk, flush
+
+
+# 阶段内子状态常量（前端按这些字符串渲染具体描述 / 实时日志图标）
+SUB = {
+    # PARSING
+    "URL_VALIDATING": "URL 校验中",
+    "TRANSCRIBER_READY_CHECK": "转写引擎就绪检查",
+    "PLATFORM_PARSED": "平台信息已解析",
+    # DOWNLOADING
+    "SUBTITLE_TRYING": "尝试抓取平台字幕",
+    "SUBTITLE_GOT": "已抓到字幕，跳过音频下载",
+    "SUBTITLE_MISSING": "视频无字幕，将下载音频转录",
+    "VIDEO_FETCHING": "下载视频中",
+    "VIDEO_DONE": "视频下载完成",
+    "AUDIO_FETCHING": "下载音频中",
+    "AUDIO_DONE": "音频下载完成",
+    # TRANSCRIBING
+    "MODEL_LOADING": "加载转写模型",
+    "TRANSCRIBING": "音频转录中",
+    "TRANSCRIBE_DONE": "转录完成",
+    # SUMMARIZING
+    "LLM_CALLING": "调用 LLM 生成笔记",
+    "LLM_MERGING": "合并分段笔记",
+    "SUMMARIZE_DONE": "总结完成",
+    # SAVING
+    "WRITING_FILES": "写入笔记文件",
+    "WRITING_DB": "写入数据库",
+    "INDEXING_VECTOR": "构建向量索引",
+    "SAVING_DONE": "保存完成",
+}
 
 
 class NoteGenerator:
@@ -122,12 +263,26 @@ class NoteGenerator:
 
         try:
             logger.info(f"开始生成笔记 (task_id={task_id})")
-            self._update_status(task_id, TaskStatus.PARSING)
+            self._update_status(task_id, TaskStatus.PARSING, sub="URL_VALIDATING")
 
             # 获取下载器与 GPT 实例
-
-            downloader = self._get_downloader(platform)
+            try:
+                downloader = self._get_downloader(platform)
+            except NoteError:
+                raise
+            except Exception as e:
+                # 把下载器实例化失败归类到平台不支持
+                logger.error(f"下载器实例化失败：{e}")
+                self._update_status(
+                    task_id, TaskStatus.PARSING,
+                    sub="URL_VALIDATING",
+                    code=TaskErrorCode.PLATFORM_NOT_SUPPORTED,
+                    message=str(e),
+                )
+                raise
             gpt = self._get_gpt(model_name, provider_id)
+            self._emit_event(task_id, "progress", TaskStatus.PARSING.value, sub="PLATFORM_PARSED",
+                             message=f"已识别平台：{platform}，开始处理")
 
             # 缓存文件路径
             audio_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_audio.json"
@@ -154,10 +309,16 @@ class NoteGenerator:
             # 缓存没有，尝试获取平台字幕
             if transcript is None:
                 logger.info("尝试获取平台字幕（优先于音频下载）...")
+                self._update_status(task_id, TaskStatus.PARSING, sub="SUBTITLE_TRYING")
                 try:
                     transcript = downloader.download_subtitles(video_url)
                     if transcript and transcript.segments:
                         logger.info(f"成功获取平台字幕，共 {len(transcript.segments)} 段")
+                        self._emit_event(
+                            task_id, "success", TaskStatus.PARSING.value,
+                            sub="SUBTITLE_GOT",
+                            message=f"已抓到平台字幕（{len(transcript.segments)} 段），跳过音频下载",
+                        )
                         transcript_cache_file.write_text(
                             json.dumps(asdict(transcript), ensure_ascii=False, indent=2),
                             encoding="utf-8",
@@ -165,14 +326,37 @@ class NoteGenerator:
                     else:
                         transcript = None
                         logger.info("平台无可用字幕，将下载音频后转写")
+                        self._emit_event(
+                            task_id, "info", TaskStatus.DOWNLOADING.value,
+                            sub="SUBTITLE_MISSING",
+                            code=TaskErrorCode.SUBTITLE_UNAVAILABLE,
+                            message="原视频没有字幕文件，将下载音频后用 Whisper 转录",
+                        )
                 except Exception as e:
                     logger.warning(f"获取平台字幕失败: {e}，将下载音频后转写")
+                    self._emit_event(
+                        task_id, "warning", TaskStatus.DOWNLOADING.value,
+                        sub="SUBTITLE_MISSING",
+                        code=TaskErrorCode.SUBTITLE_DOWNLOAD_FAILED,
+                        message=f"字幕获取失败（{type(e).__name__}），已自动切换 Whisper",
+                    )
                     transcript = None
 
             # 2. 下载音频/视频
             # 有字幕时只提取元信息，不下载音视频文件（除非需要截图/视频理解）
             has_transcript = transcript is not None
             need_full_download = not has_transcript or screenshot or video_understanding
+
+            if need_full_download:
+                _media_label = "视频" if (screenshot or video_understanding) else "音频"
+                _start_msg = f"开始下载{_media_label}"
+            else:
+                _start_msg = "已有字幕，仅获取视频标题等基本信息（不下载文件）"
+            self._emit_event(
+                task_id, "info", TaskStatus.DOWNLOADING.value,
+                sub="AUDIO_FETCHING",
+                message=_start_msg,
+            )
             audio_meta = self._download_media(
                 downloader=downloader,
                 video_url=video_url,
@@ -226,17 +410,34 @@ class NoteGenerator:
             markdown = prepend_source_link(markdown, str(video_url))
 
             # 5. 保存记录到数据库
-            self._update_status(task_id, TaskStatus.SAVING)
-            self._save_metadata(video_id=audio_meta.video_id, platform=platform, task_id=task_id)
+            self._update_status(task_id, TaskStatus.SUMMARIZING, sub="SUMMARIZE_DONE")
+            self._update_status(task_id, TaskStatus.SAVING, sub="WRITING_FILES",
+                                message=f"笔记已生成（{len(markdown)} 字符），开始保存")
+            self._update_status(task_id, TaskStatus.SAVING, sub="WRITING_DB")
+            try:
+                self._save_metadata(video_id=audio_meta.video_id, platform=platform, task_id=task_id)
+            except Exception as e:
+                logger.error(f"保存任务记录失败（不影响笔记产出）: {e}")
+                self._emit_event(
+                    task_id, "warning", TaskStatus.SAVING.value,
+                    sub="WRITING_DB",
+                    code=TaskErrorCode.DATABASE_ERROR,
+                    message=f"写入数据库失败，但笔记文件已保存：{e}",
+                )
 
             # 6. 完成
-            self._update_status(task_id, TaskStatus.SUCCESS)
+            self._update_status(task_id, TaskStatus.SUCCESS, sub="SAVING_DONE",
+                                message="笔记生成成功")
+            # 通知 SSE 订阅方：任务结束，可以关闭连接去拉最终结果了
+            TaskEventBus.finish(task_id, TaskStatus.SUCCESS.value)
             logger.info(f"笔记生成成功 (task_id={task_id})")
             return NoteResult(markdown=markdown, transcript=transcript, audio_meta=audio_meta)
 
         except Exception as exc:
             logger.error(f"生成笔记流程异常 (task_id={task_id})：{exc}", exc_info=True)
-            self._update_status(task_id, TaskStatus.FAILED, message=str(exc))
+            code = self._classify_exception(exc)
+            self._update_status(task_id, TaskStatus.FAILED, message=str(exc), code=code)
+            TaskEventBus.finish(task_id, TaskStatus.FAILED.value)
             return None
 
     @staticmethod
@@ -308,23 +509,103 @@ class NoteGenerator:
         logger.info(f"使用下载器：{downloader_cls.__class__}")
         return instance
 
-    def _update_status(self, task_id: Optional[str], status: Union[str, TaskStatus], message: Optional[str] = None):
-        """
-        创建或更新 {task_id}.status.json，记录当前任务状态
+    def _update_status(
+        self,
+        task_id: Optional[str],
+        status: Union[str, TaskStatus],
+        message: Optional[str] = None,
+        code: Optional[TaskErrorCode] = None,
+        sub: Optional[str] = None,
+        progress: Optional[int] = None,
+        append_event: bool = True,
+    ):
+        """创建或更新 {task_id}.status.json。
 
-        :param task_id: 任务唯一 ID
-        :param status: TaskStatus 枚举或自定义状态字符串
-        :param message: 可选消息，用于记录失败原因等
+        字段：
+        - status: 大状态（PARSING / DOWNLOADING / TRANSCRIBING / SUMMARIZING / SAVING / SUCCESS / FAILED）
+        - sub: 阶段内子状态（如 SUBTITLE_TRYING / AUDIO_FETCHING），前端按 SUB 映射成中文
+        - progress: 0-100，当前大状态内的进度（可空）
+        - code / title / detail / suggestion: 错误码 + 三段友好文案（仅失败时存在）
+        - message: 原始 str(exc)，保留供调试
+        - events: 事件追加流（最多保留最近 200 条），前端渲染实时日志面板
+        - updated_at: ISO 时间戳
         """
         if not task_id:
             return
 
         NOTE_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         status_file = NOTE_OUTPUT_DIR / f"{task_id}.status.json"
-        logger.info(f"写入状态文件: {status_file} 当前状态: {status}")
-        data = {"status": status.value if isinstance(status, TaskStatus) else status}
+        status_value = status.value if isinstance(status, TaskStatus) else status
+        logger.info(f"写入状态文件: {status_file} 当前状态: {status_value} sub={sub} progress={progress}")
+
+        # 读取已有 status.json，保留 events 列表
+        events: List[dict] = []
+        if status_file.exists():
+            try:
+                existing = json.loads(status_file.read_text(encoding="utf-8"))
+                if isinstance(existing.get("events"), list):
+                    events = existing["events"]
+            except Exception:
+                events = []
+
+        now = _now_iso()
+        data: dict = {
+            "status": status_value,
+            "events": events,
+            "updated_at": now,
+        }
+        if sub is not None:
+            data["sub"] = sub
+        if progress is not None:
+            data["progress"] = max(0, min(100, int(progress)))
         if message:
             data["message"] = message
+        if code is not None:
+            data["code"] = code.value
+            title, detail, suggestion = TaskErrorCode.description(code)
+            data["title"] = title
+            data["detail"] = detail
+            data["suggestion"] = suggestion
+
+        if append_event:
+            raw_message = None
+            if code is not None:
+                # 出错时日志也显示中文，原始英文异常单独放 raw 字段备查
+                _title, _detail, _sug = TaskErrorCode.description(code)
+                event_message = f"{_title}：{_detail}"
+                raw_message = message
+            else:
+                event_message = message
+                if not event_message:
+                    if sub and sub in SUB:
+                        event_message = SUB[sub]
+                    else:
+                        event_message = f"进入 {status_value} 阶段" + (f" / {sub}" if sub else "")
+            event: dict = {
+                "ts": now,
+                "level": "error" if code is not None else "progress",
+                "phase": status_value,
+                "sub": sub,
+                "code": code.value if code else None,
+                "message": event_message,
+            }
+            if raw_message:
+                event["raw"] = raw_message
+
+            # 去重：同一个异常常被内层 _handle_exception 和外层 generate 各写一次，
+            # 日志里会出现两条一模一样的，前端看着像"失败了两次"。
+            last_event = events[-1] if events else None
+            is_duplicate = bool(
+                last_event
+                and last_event.get("level") == event["level"]
+                and last_event.get("code") == event["code"]
+                and last_event.get("message") == event["message"]
+            )
+            if not is_duplicate:
+                events.append(event)
+
+        # 最多保留 200 条
+        data["events"] = events[-200:]
 
         try:
             # First create a temporary file
@@ -347,6 +628,141 @@ class NoteGenerator:
             except Exception as fe:
                 logger.error(f"回写错误状态文件也失败 (task_id={task_id}): {fe}")
 
+    def _emit_event(
+        self,
+        task_id: Optional[str],
+        level: str,
+        phase: str,
+        sub: Optional[str] = None,
+        message: Optional[str] = None,
+        code: Optional[TaskErrorCode] = None,
+        progress: Optional[int] = None,
+    ):
+        """只追加一条事件，不切换大状态。用于"字幕获取失败，自动切到 Whisper"这种细颗粒日志。"""
+        if not task_id:
+            return
+
+        NOTE_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        status_file = NOTE_OUTPUT_DIR / f"{task_id}.status.json"
+
+        events: List[dict] = []
+        current_sub = sub
+        current_progress = progress
+        if status_file.exists():
+            try:
+                existing = json.loads(status_file.read_text(encoding="utf-8"))
+                if isinstance(existing.get("events"), list):
+                    events = existing["events"]
+                # 不覆盖既有 sub / progress，只在未传时保留
+                if current_sub is None:
+                    current_sub = existing.get("sub")
+                if current_progress is None:
+                    current_progress = existing.get("progress")
+            except Exception:
+                pass
+
+        now = _now_iso()
+        raw_message = None
+        if code is not None:
+            _title, _detail, _sug = TaskErrorCode.description(code)
+            event_message = message or f"{_title}：{_detail}"
+            if message:
+                raw_message = message
+        else:
+            event_message = message
+            if not event_message and sub and sub in SUB:
+                event_message = SUB[sub]
+        event: dict = {
+            "ts": now,
+            "level": level,
+            "phase": phase,
+            "sub": current_sub,
+            "code": code.value if code else None,
+            "message": event_message or "",
+        }
+        if raw_message:
+            event["raw"] = raw_message
+        events.append(event)
+
+        # 重写整个文件以保持原子性
+        data: dict = {
+            "status": phase,
+            "events": events[-200:],
+            "updated_at": now,
+        }
+        if current_sub is not None:
+            data["sub"] = current_sub
+        if current_progress is not None:
+            data["progress"] = max(0, min(100, int(current_progress)))
+        if code is not None:
+            data["code"] = code.value
+            title, detail, suggestion = TaskErrorCode.description(code)
+            data["title"] = title
+            data["detail"] = detail
+            data["suggestion"] = suggestion
+
+        try:
+            temp_file = status_file.with_suffix('.tmp')
+            with temp_file.open('w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            temp_file.replace(status_file)
+        except Exception as e:
+            logger.error(f"追加事件失败 (task_id={task_id})：{e}")
+
+    @staticmethod
+    def _classify_exception(exc: BaseException) -> TaskErrorCode:
+        """根据异常类型 / 字符串内容映射到 TaskErrorCode，用于错误三段文案。"""
+        raw = str(exc).lower()
+
+        # 网络层
+        if isinstance(exc, TimeoutError) or any(t in raw for t in ("timed out", "timeout", "read timed out")):
+            return TaskErrorCode.NETWORK_TIMEOUT
+        if any(t in raw for t in (
+            "connectionerror", "connection refused", "connection reset",
+            "name or service not known", "getaddrinfo failed", "ssl:",
+            "remotedisconnected", "aborted",
+        )):
+            return TaskErrorCode.NETWORK_UNREACHABLE
+
+        # LLM：限流 / 鉴权 / 模型不存在 / 配额 / 格式
+        if "error code: 429" in raw or "rate limit" in raw or "tpm limit" in raw or "rpm limit" in raw:
+            return TaskErrorCode.LLM_RATE_LIMITED
+        if "error code: 401" in raw or "error code: 403" in raw or "invalid_api_key" in raw:
+            return TaskErrorCode.LLM_AUTH_FAILED
+        if "error code: 404" in raw or "model_not_found" in raw or "no endpoints" in raw:
+            return TaskErrorCode.LLM_MODEL_UNAVAILABLE
+
+        # 视频本身不存在 / 已删除 / 私密 / 地区限制
+        # 放在 LLM 404 判断之后，避免把 "model_not_found" 误判成"视频丢了"
+        if any(t in raw for t in (
+            "unable to download webpage", "video unavailable", "http error 404",
+            "稿件不存在", "视频不存在", "视频已失效", "private video",
+            "this video is not available", "video has been removed",
+        )):
+            return TaskErrorCode.VIDEO_NOT_FOUND
+        if "insufficient_user_quota" in raw or "预扣费额度失败" in raw or "insufficient quota" in raw or "you exceeded your current quota" in raw:
+            return TaskErrorCode.LLM_QUOTA_EXCEEDED
+        if "temperature" in raw and ("does not support" in raw or "unsupported_value" in raw or "only the default" in raw):
+            return TaskErrorCode.LLM_TEMPERATURE_UNSUPPORTED
+        # LLM 返回了非 JSON / 被截断的内容（OpenRouter 免费模型高负载时常见）
+        if any(t in raw for t in (
+            "jsondecodeerror", "expecting value", "unexpected token",
+            "bad_response_status_code", "response_content",
+        )):
+            return TaskErrorCode.LLM_INVALID_RESPONSE
+
+        # 转写
+        if isinstance(exc, FileNotFoundError) and "model" in raw:
+            return TaskErrorCode.WHISPER_MODEL_NOT_READY
+
+        # 系统层：先用字符串判（普通 Exception 也带这些文案），再回退到异常类型
+        if any(t in raw for t in ("no space left", "errno 28", "disk full", "not enough space")):
+            return TaskErrorCode.DISK_IO_ERROR
+        if isinstance(exc, (OSError, IOError, PermissionError)):
+            return TaskErrorCode.DISK_IO_ERROR
+
+        return TaskErrorCode.UNKNOWN
+
     def _handle_exception(self, task_id, exc):
         logger.error(f"任务异常 (task_id={task_id})", exc_info=True)
         error_message = getattr(exc, 'detail', str(exc))
@@ -355,7 +771,8 @@ class NoteGenerator:
                 error_message = json.dumps(error_message, ensure_ascii=False)
             except Exception:
                 error_message = str(error_message)
-        self._update_status(task_id, TaskStatus.FAILED, message=error_message)
+        code = self._classify_exception(exc)
+        self._update_status(task_id, TaskStatus.FAILED, message=str(error_message), code=code)
 
     def _download_media(
         self,
@@ -391,13 +808,16 @@ class NoteGenerator:
         :return: AudioDownloadResult 对象
         """
         task_id = audio_cache_file.stem.split("_")[0]
-        self._update_status(task_id, status_phase)
+        self._update_status(task_id, status_phase, sub="AUDIO_FETCHING",
+                            message="正在准备下载资源")
 
         # 已有缓存，尝试加载
         if audio_cache_file.exists():
             logger.info(f"检测到音频缓存 ({audio_cache_file})，直接读取")
             try:
                 data = json.loads(audio_cache_file.read_text(encoding="utf-8"))
+                self._emit_event(task_id, "info", status_phase.value, sub="AUDIO_DONE",
+                                 message="命中本地音频缓存，跳过下载")
                 return AudioDownloadResult(**data)
             except Exception as e:
                 logger.warning(f"读取音频缓存失败，将重新下载：{e}")
@@ -406,21 +826,33 @@ class NoteGenerator:
         if skip_download:
             logger.info("已有字幕，仅提取视频元信息（不下载音视频）")
             try:
-                audio = downloader.download(
+                dl_kwargs: dict = dict(
                     video_url=video_url,
                     quality=quality,
                     output_dir=output_path,
                     need_video=False,
-                    skip_download=True,
                 )
+                if _supports_skip_download(downloader):
+                    dl_kwargs["skip_download"] = True
+                else:
+                    # 该平台下载器没实现 skip_download，只能完整下载（不影响结果，只是慢一点）
+                    logger.warning(
+                        f"{type(downloader).__name__} 不支持 skip_download，将退回完整下载"
+                    )
+                audio = downloader.download(**dl_kwargs)
                 audio_cache_file.write_text(
                     json.dumps(asdict(audio), ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
                 logger.info(f"元信息提取完成 ({audio_cache_file})")
+                self._emit_event(task_id, "success", status_phase.value, sub="AUDIO_DONE",
+                                 message=f"元信息提取完成：{audio.title}")
                 return audio
             except Exception as exc:
                 logger.warning(f"元信息提取失败，将尝试完整下载: {exc}")
+                self._emit_event(task_id, "warning", status_phase.value, sub="AUDIO_FETCHING",
+                                 code=TaskErrorCode.AUDIO_DOWNLOAD_FAILED,
+                                 message=f"元信息提取失败，将尝试完整下载：{exc}")
 
         # 判断是否需要下载视频
         need_video = screenshot or video_understanding
@@ -431,9 +863,13 @@ class NoteGenerator:
         if need_video:
             try:
                 logger.info("开始下载视频")
+                self._emit_event(task_id, "progress", status_phase.value, sub="VIDEO_FETCHING",
+                                 message="下载视频中（用于截图 / 视频理解）")
                 video_path_str = downloader.download_video(video_url)
                 self.video_path = Path(video_path_str)
                 logger.info(f"视频下载完成：{self.video_path}")
+                self._emit_event(task_id, "success", status_phase.value, sub="VIDEO_DONE",
+                                 message=f"视频下载完成：{self.video_path.name}")
 
                 if grid_size:
                     self.video_img_urls = VideoReader(
@@ -445,6 +881,8 @@ class NoteGenerator:
                         save_quality=80,
                         task_id=task_id,
                     ).run()
+                    self._emit_event(task_id, "info", status_phase.value, sub="VIDEO_DONE",
+                                     message=f"已生成 {len(self.video_img_urls)} 张缩略图")
                 else:
                     logger.info("未指定 grid_size，跳过缩略图生成")
             except Exception as exc:
@@ -455,6 +893,9 @@ class NoteGenerator:
         # 下载音频
         try:
             logger.info("开始下载音频")
+            _quality_label = quality.value if hasattr(quality, "value") else str(quality)
+            self._emit_event(task_id, "progress", status_phase.value, sub="AUDIO_FETCHING",
+                             message=f"下载音频中（质量：{_quality_label}）")
             audio = downloader.download(
                 video_url=video_url,
                 quality=quality,
@@ -463,6 +904,8 @@ class NoteGenerator:
             )
             audio_cache_file.write_text(json.dumps(asdict(audio), ensure_ascii=False, indent=2), encoding="utf-8")
             logger.info(f"音频下载并缓存成功 ({audio_cache_file})")
+            self._emit_event(task_id, "success", status_phase.value, sub="AUDIO_DONE",
+                             message=f"音频下载完成：{audio.title}")
             return audio
         except Exception as exc:
             logger.error(f"音频下载失败：{exc}")
@@ -498,6 +941,9 @@ class NoteGenerator:
             try:
                 data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
                 segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
+                src = (data.get("raw") or {}).get("source") or "本地缓存"
+                self._emit_event(task_id, "info", status_phase.value, sub="TRANSCRIPT_DONE",
+                                 message=f"命中文字缓存（{len(segments)} 段，来源：{src}），跳过转录")
                 return TranscriptResult(language=data.get("language"), full_text=data["full_text"], segments=segments)
             except Exception as e:
                 logger.warning(f"加载转写缓存失败，将重新获取：{e}")
@@ -555,11 +1001,42 @@ class NoteGenerator:
                 logger.warning(f"加载转写缓存失败，将重新转写：{e}")
 
         # 调用转写器
+        self._emit_event(task_id, "progress", status_phase.value, sub="MODEL_LOADING",
+                         message=f"加载转写模型 {self.model_size}（首次会慢一些）")
         try:
             logger.info("开始转写音频")
-            transcript = self.transcriber.transcript(file_path=audio_file)
+
+            # 进度回调：实时更新 progress 字段，每 10% 追加一条日志事件（避免刷屏）
+            state = {"last_logged": -10}
+
+            def _on_progress(pct: int, current_sec: float = 0, total_sec: float = 0):
+                self._update_status(
+                    task_id, status_phase, sub="TRANSCRIBING", progress=pct, append_event=False
+                )
+                if pct - state["last_logged"] >= 10 or pct >= 100:
+                    state["last_logged"] = pct
+                    msg = f"转录中… {pct}%"
+                    if total_sec > 0:
+                        msg += f"（已处理 {_fmt_dur(current_sec)} / 共 {_fmt_dur(total_sec)}）"
+                    self._emit_event(
+                        task_id, "progress", status_phase.value,
+                        sub="TRANSCRIBING", message=msg, progress=pct,
+                    )
+
+            try:
+                transcript = self.transcriber.transcript(file_path=audio_file, on_progress=_on_progress)
+            except TypeError:
+                # 该转写器（bcut / groq / kuaishou 等）不支持进度回调，退回普通调用
+                logger.info("当前转写器不支持进度回调，使用普通调用")
+                transcript = self.transcriber.transcript(file_path=audio_file)
+
             transcript_cache_file.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=2), encoding="utf-8")
             logger.info(f"转写并缓存成功 ({transcript_cache_file})")
+            self._emit_event(
+                task_id, "success", status_phase.value, sub="TRANSCRIBE_DONE",
+                message=f"转录完成，共 {len(transcript.segments) if transcript and transcript.segments else 0} 段",
+                progress=100,
+            )
             return transcript
         except Exception as exc:
             logger.error(f"音频转写失败：{exc}")
@@ -593,8 +1070,10 @@ class NoteGenerator:
         :param extras: GPT 额外参数
         :return: 生成的 Markdown 字符串
         """
-        task_id = markdown_cache_file.stem
-        self._update_status(task_id, TaskStatus.SUMMARIZING)
+        # markdown_cache_file 形如 {task_id}_markdown.md，stem 是 "{task_id}_markdown"，
+        # 必须去掉后缀才是真正的 task_id（否则状态会写到 _markdown.status.json 去）
+        task_id = markdown_cache_file.stem.replace("_markdown", "")
+        self._update_status(task_id, TaskStatus.SUMMARIZING, sub="LLM_CALLING")
 
         source = GPTSource(
             title=audio_meta.title,
@@ -609,12 +1088,44 @@ class NoteGenerator:
             checkpoint_key=task_id,
         )
 
+        model_name_display = getattr(gpt, "model", None) or "LLM"
+
+        # 流式输出准备：正文实时推前端（内存），同时 append 方式节流落盘
+        stream_file = NOTE_OUTPUT_DIR / f"{task_id}.stream.md"
         try:
-            markdown = gpt.summarize(source)
+            stream_file.unlink(missing_ok=True)  # 重试时清掉旧的，避免内容叠加
+        except OSError:
+            pass
+        on_chunk, flush_stream = _create_stream_sink(task_id, stream_file)
+        stream_enabled = _supports_stream(gpt)
+        if stream_enabled:
+            self._emit_event(
+                task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
+                message=f"调用模型 {model_name_display} 生成笔记（内容会实时显示）",
+            )
+        else:
+            self._emit_event(
+                task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
+                message=f"调用模型 {model_name_display} 生成笔记（长视频可能需要几分钟）",
+            )
+
+        try:
+            markdown = gpt.summarize(source, on_chunk=on_chunk) if stream_enabled else gpt.summarize(source)
+            flush_stream()
             markdown_cache_file.write_text(markdown, encoding="utf-8")
             logger.info(f"GPT 总结并缓存成功 ({markdown_cache_file})")
+            self._emit_event(
+                task_id, "success", TaskStatus.SUMMARIZING.value, sub="SUMMARIZE_DONE",
+                message=f"笔记生成完成（{len(markdown or '')} 字符）",
+            )
+            # 成功：清理临时流式文件（失败时保留，方便排查断点）
+            try:
+                stream_file.unlink(missing_ok=True)
+            except OSError:
+                pass
             return markdown
         except Exception as exc:
+            flush_stream()  # 尽量保住已经生成的内容
             logger.error(f"GPT 总结失败：{exc}")
             self._handle_exception(task_id, exc)
             raise
