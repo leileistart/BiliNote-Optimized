@@ -1,12 +1,10 @@
 import { useState, useEffect, useRef, useMemo, memo, FC } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { Button } from '@/components/ui/button.tsx'
 import { Copy, Download, ArrowRight, Play, ExternalLink } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import Error from '@/components/Lottie/error.tsx'
-import Loading from '@/components/Lottie/Loading.tsx'
 import Idle from '@/components/Lottie/Idle.tsx'
-import StepBar from '@/pages/HomePage/components/StepBar.tsx'
+import TaskProgress from '@/pages/HomePage/components/TaskProgress.tsx'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { atomDark as codeStyle } from 'react-syntax-highlighter/dist/esm/styles/prism'
 import Zoom from 'react-medium-image-zoom'
@@ -39,35 +37,8 @@ interface MarkdownViewerProps {
   status: 'idle' | 'loading' | 'success' | 'failed'
 }
 
-const steps = [
-  { label: '解析链接', key: 'PARSING' },
-  { label: '下载音频', key: 'DOWNLOADING' },
-  { label: '转写文字', key: 'TRANSCRIBING' },
-  { label: '总结内容', key: 'SUMMARIZING' },
-  { label: '保存完成', key: 'SUCCESS' },
-]
-
-// 将后端返回的任务状态映射到进度条步骤 key。
-// 后端会返回 PENDING/PARSING/DOWNLOADING/TRANSCRIBING/SUMMARIZING/SUCCESS/FAILED，
-// 其中 PENDING/RUNNING 不在 steps 的 key 中，直接映射为第一步，保证进度条一提交就点亮。
-const mapStatusToStepKey = (status: string): string => {
-  switch (status) {
-    case 'PENDING':
-    case 'RUNNING':
-    case 'PARSING':
-      return 'PARSING'
-    case 'DOWNLOADING':
-      return 'DOWNLOADING'
-    case 'TRANSCRIBING':
-      return 'TRANSCRIBING'
-    case 'SUMMARIZING':
-      return 'SUMMARIZING'
-    case 'SUCCESS':
-      return 'SUCCESS'
-    default:
-      return 'PARSING'
-  }
-}
+// 进度展示（步骤条 / 当前在干嘛 / 执行日志 / 失败一行说明 / 重试）
+// 已抽到 TaskProgress 组件，这里不再重复定义 steps 与状态映射。
 
 const remarkPlugins = [gfm, remarkMath]
 const rehypePlugins = [rehypeKatex, rehypeSlug]
@@ -347,7 +318,6 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
   const getCurrentTask = useTaskStore.getState().getCurrentTask
   const currentTask = useTaskStore(state => state.getCurrentTask())
   const taskStatus = currentTask?.status || 'PENDING'
-  const retryTask = useTaskStore.getState().retryTask
   const isMultiVersion = Array.isArray(currentTask?.markdown)
   const [showTranscribe, setShowTranscribe] = useState(false)
   const [showChat, setShowChat] = useState<false | 'half' | 'full'>(false)
@@ -437,15 +407,11 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
     document.body.removeChild(link)
   }
 
-  if (status === 'loading') {
+  if (status === 'loading' && currentTask) {
+    // 细颗粒进度：5 步进度条 + "现在在干嘛"（含百分比）+ 折叠执行日志
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center space-y-4 text-neutral-500">
-        <StepBar steps={steps} currentStep={mapStatusToStepKey(taskStatus)} />
-        <Loading className="h-5 w-5" />
-        <div className="text-center text-sm">
-          <p className="text-lg font-bold">正在生成笔记，请稍候…</p>
-          <p className="mt-2 text-xs text-neutral-500">这可能需要几秒钟时间，取决于视频长度</p>
-        </div>
+      <div className="flex h-screen w-full flex-col items-center justify-center p-6 text-neutral-500">
+        <TaskProgress task={currentTask} />
       </div>
     )
   }
@@ -463,17 +429,12 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
   }
 
   if (status === 'failed' && !isMultiVersion) {
+    // 失败：一行中文说明（出了什么事 + 该怎么办）+ 重试按钮 + 可展开日志
+    // 不再显示"请检查后台或稍后再试"这种等于没说的话
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center gap-4 space-y-3">
+      <div className="flex h-screen w-full flex-col items-center justify-center gap-3 p-6 text-neutral-500">
         <Error />
-        <div className="text-center">
-          <p className="text-lg font-bold text-red-500">笔记生成失败</p>
-          <p className="mt-2 mb-2 text-xs text-red-400">请检查后台或稍后再试</p>
-
-          <Button onClick={() => retryTask(currentTask.id)} size="lg">
-            重试
-          </Button>
-        </div>
+        {currentTask && <TaskProgress task={currentTask} />}
       </div>
     )
   }

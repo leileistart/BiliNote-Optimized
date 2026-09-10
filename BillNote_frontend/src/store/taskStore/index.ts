@@ -6,7 +6,27 @@ import toast from 'react-hot-toast'
 import { get, set, del } from 'idb-keyval'
 
 
-export type TaskStatus = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED'
+export type TaskStatus =
+  | 'PENDING'
+  | 'RUNNING'
+  // 后端真实返回的细分阶段
+  | 'PARSING'
+  | 'DOWNLOADING'
+  | 'TRANSCRIBING'
+  | 'SUMMARIZING'
+  | 'SAVING'
+  | 'SUCCESS'
+  | 'FAILED'
+
+/** 后端推送的实时日志事件（对应 backen app/services/note.py 的 events 数组） */
+export interface TaskEvent {
+  ts: string
+  level: 'progress' | 'info' | 'success' | 'warning' | 'error'
+  phase: string
+  sub?: string | null
+  code?: string | null
+  message: string
+}
 
 export interface AudioMeta {
   cover_url: string
@@ -46,6 +66,22 @@ export interface Task {
   audioMeta: AudioMeta
   createdAt: string
   platform: string
+  /** 阶段内子状态（如 SUBTITLE_TRYING / AUDIO_FETCHING），用于显示"现在在干嘛" */
+  sub?: string | null
+  /** 当前阶段进度 0-100（如 Whisper 转录百分比） */
+  progress?: number | null
+  /** 失败原因：错误码 + 中文三段文案（对应后端 TaskErrorCode） */
+  code?: string | null
+  errorTitle?: string | null
+  errorDetail?: string | null
+  errorSuggestion?: string | null
+  /** 实时日志事件流 */
+  events?: TaskEvent[]
+  /** 流式输出：模型已经吐出来的笔记正文（在前端持续累积）。
+   *  只活在内存里、不写本地存储（见下方 persist 的 partialize）——
+   *  它每秒会更新十几次，持久化会把 IndexedDB 写爆。
+   *  任务成功后由完整 markdown 取代。 */
+  streamText?: string
   formData: {
     video_url: string
     link: undefined | boolean
@@ -62,6 +98,10 @@ interface TaskStore {
   currentTaskId: string | null
   addPendingTask: (taskId: string, platform: string, formData: any) => void
   updateTaskContent: (id: string, data: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
+  /** 追加一段流式文字（调用方已做节流，不要直接高频调用） */
+  appendStreamText: (id: string, text: string) => void
+  /** 清空流式文字（重试 / 任务重新开始时用） */
+  clearStreamText: (id: string) => void
   removeTask: (id: string) => void
   clearTasks: () => void
   setCurrentTask: (taskId: string | null) => void
@@ -155,6 +195,20 @@ export const useTaskStore = create<TaskStore>()(
           })),
 
 
+      appendStreamText: (id, text) =>
+        set(state => ({
+          tasks: state.tasks.map(task =>
+            task.id === id ? { ...task, streamText: (task.streamText || '') + text } : task
+          ),
+        })),
+
+      clearStreamText: id =>
+        set(state => ({
+          tasks: state.tasks.map(task =>
+            task.id === id ? { ...task, streamText: '' } : task
+          ),
+        })),
+
       getCurrentTask: () => {
         const currentTaskId = get().currentTaskId
         return get().tasks.find(task => task.id === currentTaskId) || null
@@ -227,6 +281,15 @@ export const useTaskStore = create<TaskStore>()(
     }),
     {
       name: 'task-storage',
+      // streamText 是每秒更新十几次的流式文字，必须排除出持久化，
+      // 否则模型每吐一个字就要写一次 IndexedDB，会把浏览器存储拖垮。
+      partialize: state => ({
+        ...state,
+        tasks: state.tasks.map(task => {
+          const { streamText: _streamText, ...rest } = task
+          return rest
+        }),
+      }),
       storage: createJSONStorage(() => ({
         getItem: async (name: string): Promise<string | null> => {
           const value = await get(name)

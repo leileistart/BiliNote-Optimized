@@ -42,6 +42,7 @@ export const delete_task = async ({ video_id, platform }) => {
 }
 
 export const get_task_status = async (task_id: string) => {
-  // 拦截器已处理错误 toast，这里直接透传
-  return await request.get('/task_status/' + task_id)
+  // 用 suppressToast：任务失败/进行中属于"预期内"的状态，不该由拦截器弹 toast
+  // （尤其不能弹后端的原始英文异常）。错误展示统一交给进度面板的一行中文提示。
+  return await request.get('/task_status/' + task_id, { suppressToast: true })
 }
