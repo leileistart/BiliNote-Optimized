@@ -1,5 +1,7 @@
 """简报 webhook 推送测试：全部 mock，不发真实网络请求。"""
 
+from datetime import datetime
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -11,11 +13,13 @@ from app.db.models import knowledge as knowledge_models  # noqa: F401  确保建
 from app.routers import knowledge as knowledge_router
 from app.services import knowledge_webhook
 from app.services.knowledge_config_manager import KnowledgeConfigManager
+from app.services.knowledge_scheduler import KnowledgeScheduler
 from app.services.knowledge_webhook import (
     build_briefing_payload,
     build_test_payload,
     extract_briefing_points,
     notify_briefing,
+    notify_if_generated,
     send_test_message,
 )
 
@@ -383,3 +387,164 @@ def test_send_test_message_uses_saved_url(db, posts):
 
     assert outcome["pushed"] is True
     assert posts[0]["url"] == "https://saved.example.com/hook"
+
+
+# ---------------- 定时调度：与手动生成共用推送逻辑 ----------------
+
+
+class SchedulerConfig:
+    """同时充当调度器配置与 webhook 配置，避免用例里到处传 db。"""
+
+    def __init__(self, **overrides):
+        self.config = {
+            "enabled": True,
+            "daily_brief_time": "21:30",
+            "weekly_review_time": "20:00",
+            "weekly_review_day": 6,
+            "webhook_enabled": True,
+            "webhook_url": "https://hook.example.com/bot",
+        }
+        self.config.update(overrides)
+
+    def get_config(self, db=None):
+        return dict(self.config)
+
+
+class FakeSchedulerBriefing:
+    def __init__(self, path, status="success"):
+        self.path = path
+        self.status = status
+        self.calls = []
+
+    def _result(self, kind, target):
+        return {
+            "document_id": f"briefing:{kind}:{target.isoformat()}",
+            "type": kind,
+            "date": target.isoformat(),
+            "week": "2026-W10" if kind == "weekly" else "",
+            "status": self.status,
+            "message": "生成成功",
+            "file_path": str(self.path),
+            "path": str(self.path),
+            "document_count": 3,
+            "error": "",
+        }
+
+    def generate_daily(self, target, db=None):
+        self.calls.append(("daily", target))
+        return self._result("daily", target)
+
+    def generate_weekly(self, target, db=None):
+        self.calls.append(("weekly", target))
+        return self._result("weekly", target)
+
+
+def make_scheduler(service, monkeypatch, **overrides):
+    config = SchedulerConfig(**overrides)
+    # notify_briefing 内部通过模块级 knowledge_config_manager 读配置
+    monkeypatch.setattr(knowledge_webhook, "knowledge_config_manager", config)
+    return KnowledgeScheduler(
+        config_manager=config, tick_seconds=60, briefing_service=service
+    )
+
+
+def test_scheduler_daily_brief_pushes_webhook(monkeypatch, posts, tmp_path):
+    path = tmp_path / "2026-03-05.md"
+    path.write_text(DAILY_MARKDOWN, encoding="utf-8")
+    scheduler = make_scheduler(FakeSchedulerBriefing(path), monkeypatch)
+
+    result = scheduler._run_daily_brief(datetime(2026, 3, 5, 21, 30))
+
+    assert result["status"] == "success"
+    assert result["webhook"]["pushed"] is True
+    assert len(posts) == 1
+    payload = posts[0]["payload"]
+    assert payload["event"] == "knowledge.briefing"
+    assert payload["briefing_type"] == "daily"
+    assert payload["date"] == "2026-03-05"
+    assert len(payload["points"]) == 3
+    assert payload["file_path"] == str(path)
+
+
+def test_scheduler_tick_triggers_daily_webhook(monkeypatch, posts, tmp_path):
+    path = tmp_path / "2026-03-05.md"
+    path.write_text(DAILY_MARKDOWN, encoding="utf-8")
+    scheduler = make_scheduler(FakeSchedulerBriefing(path), monkeypatch)
+
+    ticked = scheduler.tick(now=datetime(2026, 3, 5, 21, 30))
+
+    assert ticked["daily_brief"] is True
+    assert len(posts) == 1
+    assert scheduler.state()["last_daily_brief_at"] == "2026-03-05T21:30:00"
+
+
+def test_scheduler_weekly_review_pushes_webhook(monkeypatch, posts, tmp_path):
+    path = tmp_path / "2026-W10.md"
+    path.write_text(WEEKLY_MARKDOWN, encoding="utf-8")
+    scheduler = make_scheduler(FakeSchedulerBriefing(path), monkeypatch)
+
+    result = scheduler._run_weekly_review(datetime(2026, 3, 8, 20, 0))
+
+    assert result["webhook"]["pushed"] is True
+    payload = posts[0]["payload"]
+    assert payload["briefing_type"] == "weekly"
+    assert "每周回顾 · 2026-W10" in payload["title"]
+    assert payload["points"] == ["收集到输出的流水线"]
+
+
+def test_scheduler_skips_webhook_when_disabled(monkeypatch, posts, tmp_path):
+    path = tmp_path / "2026-03-05.md"
+    path.write_text(DAILY_MARKDOWN, encoding="utf-8")
+    scheduler = make_scheduler(
+        FakeSchedulerBriefing(path), monkeypatch, webhook_enabled=False
+    )
+
+    result = scheduler._run_daily_brief(datetime(2026, 3, 5, 21, 30))
+
+    # 简报照常生成，只是不推送
+    assert result["status"] == "success"
+    assert result["webhook"]["pushed"] is False
+    assert "未启用" in result["webhook"]["reason"]
+    assert posts == []
+
+
+def test_scheduler_webhook_failure_does_not_break_briefing(monkeypatch, tmp_path):
+    path = tmp_path / "2026-03-05.md"
+    path.write_text(DAILY_MARKDOWN, encoding="utf-8")
+    scheduler = make_scheduler(FakeSchedulerBriefing(path), monkeypatch)
+
+    def _boom(url, payload, timeout):
+        raise RuntimeError("webhook 挂了")
+
+    monkeypatch.setattr(knowledge_webhook, "_post_json", _boom)
+
+    ticked = scheduler.tick(now=datetime(2026, 3, 5, 21, 30))
+
+    # 跑在调度线程里的任务不能因为推送失败被判定为「简报失败」
+    assert ticked["daily_brief"] is True
+    assert scheduler.state()["last_error"] == ""
+    assert scheduler.state()["last_daily_brief_at"] == "2026-03-05T21:30:00"
+
+
+def test_scheduler_does_not_push_when_briefing_skipped(monkeypatch, posts, tmp_path):
+    scheduler = make_scheduler(
+        FakeSchedulerBriefing(tmp_path / "x.md", status="skipped"), monkeypatch
+    )
+
+    result = scheduler._run_daily_brief(datetime(2026, 3, 5, 21, 30))
+
+    assert result["webhook"]["pushed"] is False
+    assert "跳过推送" in result["webhook"]["reason"]
+    assert posts == []
+
+
+@pytest.mark.parametrize("status", ["skipped", "failed"])
+def test_notify_if_generated_only_pushes_for_generated_status(status, posts):
+    outcome = notify_if_generated(
+        {"type": "daily", "date": "2026-03-05", "status": status}, db=None
+    )
+
+    assert outcome["pushed"] is False
+    assert "跳过推送" in outcome["reason"]
+    assert posts == []
+
