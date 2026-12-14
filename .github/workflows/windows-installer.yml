@@ -3,7 +3,7 @@ name: Windows Installer
 # 构建 Windows 安装包（NSIS 每用户安装，无需管理员）。
 # 触发方式：
 #   1. 手动：Actions → Windows Installer → Run workflow（可勾选是否随包 FFmpeg / 是否额外出 MSI）
-#   2. tag：push 形如 v2.4.4 的 tag 时自动构建
+#   2. tag：push 形如 installer-v2.4.4 的 tag 时自动构建（刻意不用 v* 前缀，避免触发 main.yml 的 Release job）
 #
 # 产物：Actions 运行页底部 Artifacts → BiliNote-<version>-windows-x64
 #   - BiliNote_<version>_x64-setup.exe   NSIS 安装包（推荐给用户，装到 %LOCALAPPDATA%\BiliNote）
@@ -23,7 +23,7 @@ on:
         default: false
   push:
     tags:
-      - 'v*'
+      - 'installer-v*'
 
 permissions:
   contents: read
@@ -157,13 +157,14 @@ jobs:
           "FFmpeg 随包：$bundled" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
+      # tag 前缀是 installer-v（不是 v），这里按前缀截断，installer-v2.4.4 -> 2.4.4
       - name: 12 tag 构建时同步版本号
         id: version_sync
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/installer-v')
         working-directory: BillNote_frontend
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#installer-v}"
           echo "Injecting version $VERSION into tauri.conf.json"
           node -e "const f='src-tauri/tauri.conf.json'; const fs=require('fs'); const j=JSON.parse(fs.readFileSync(f,'utf8')); j.version=process.argv[1]; fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');" "$VERSION"
 
