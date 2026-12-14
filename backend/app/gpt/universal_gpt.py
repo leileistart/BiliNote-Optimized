@@ -292,6 +292,30 @@ class UniversalGPT(GPT):
             raise last_exc
         raise RuntimeError("chat completion failed without exception")
 
+    def complete_text(
+        self,
+        messages: list,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> str:
+        """纯文本补全接口，供长视频分层摘要流水线使用。
+
+        复用现有的重试、限流退避与 temperature 兼容逻辑；允许按质量档位
+        临时切换模型 / 温度，调用结束后恢复原配置。
+        """
+        original_model = self.model
+        original_temperature = self.temperature
+        try:
+            if model:
+                self.model = model
+            if temperature is not None:
+                self.temperature = temperature
+            response = self._chat_completion_create(messages)
+            return response.choices[0].message.content.strip()
+        finally:
+            self.model = original_model
+            self.temperature = original_temperature
+
     def _merge_partials(self, partials: list, checkpoint_key: str | None, source_signature: str | None) -> str:
         def build_messages(texts, *_args, **_kwargs):
             return self._build_merge_messages(texts)

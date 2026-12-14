@@ -1,0 +1,525 @@
+"""长视频分层摘要端到端编排。
+
+步骤：
+  1. 章节规划（时间 + 话题 + 停顿，程序生成，5~15 章）
+  2. 章节要点卡（逐章结构化 JSON，支持按请求字节预算分片）
+  3. 全局主线归并（3~7 条）
+  4. 成稿前置文案（一句话结论 / 看点 / 可执行清单）
+  5. 七段式组装（正文按章节生成，时间戳由程序回填）
+  6. 质量校验（提纲覆盖、章节完整性、七段结构、时间戳回填）
+
+断点续跑：
+  - 提纲、每章要点卡、主线、文案、正文都落在 artifacts 目录
+  - 默认复用已成功产物；rerun_failed=True 时只重跑失败/缺失章节
+  - force=True 时全部重跑
+"""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+from typing import Any, Callable, Optional
+
+from app.services.long_video.artifacts import ArtifactStore
+from app.services.long_video.assembler import (
+    build_chapter_block,
+    build_leading_sections,
+    build_trailing_sections,
+    missing_sections,
+)
+from app.services.long_video.budget import split_text_by_budget
+from app.services.long_video.planner import plan_chapters, validate_outline
+from app.services.long_video.prompts import (
+    body_messages,
+    card_messages,
+    compose_messages,
+    threads_messages,
+)
+from app.services.long_video.quality import QualityProfile
+from app.services.long_video.structured import (
+    StructuredOutputError,
+    fallback_card,
+    fallback_compose,
+    fallback_threads,
+    merge_cards,
+    parse_chapter_card,
+    parse_compose,
+    parse_threads,
+)
+from app.services.long_video.text_utils import format_range, sanitize_model_timestamps
+from app.services.long_video.types import (
+    STAGE_ASSEMBLE,
+    STAGE_BODY,
+    STAGE_CARDS,
+    STAGE_COMPOSE,
+    STAGE_OUTLINE,
+    STAGE_QA,
+    STAGE_THREADS,
+    ChapterCard,
+    ComposeResult,
+    OutlinePlan,
+    PipelineResult,
+    Thread,
+)
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+_EPS = 0.01
+DEFAULT_MAX_REQUEST_BYTES = 45 * 1024 * 1024
+
+
+def _seg_start(segment: Any) -> float:
+    if isinstance(segment, dict):
+        return float(segment.get("start", 0) or 0)
+    return float(getattr(segment, "start", 0) or 0)
+
+
+def _seg_end(segment: Any) -> float:
+    if isinstance(segment, dict):
+        return float(segment.get("end", 0) or 0)
+    return float(getattr(segment, "end", 0) or 0)
+
+
+def _seg_text(segment: Any) -> str:
+    if isinstance(segment, dict):
+        return str(segment.get("text", "") or "")
+    return str(getattr(segment, "text", "") or "")
+
+
+class LongVideoNotePipeline:
+    def __init__(
+        self,
+        llm: Any,
+        store: ArtifactStore,
+        profile: QualityProfile,
+        *,
+        title: str = "",
+        max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTES,
+        force: bool = False,
+        rerun_failed: bool = True,
+        include_content_markers: bool = False,
+        on_chunk: Optional[Callable[[str], None]] = None,
+        on_stage: Optional[Callable[[str, str, Optional[int]], None]] = None,
+    ):
+        self.llm = llm
+        self.store = store
+        self.profile = profile
+        self.title = title or "视频笔记"
+        self.max_request_bytes = int(max_request_bytes or DEFAULT_MAX_REQUEST_BYTES)
+        self.force = bool(force)
+        self.rerun_failed = bool(rerun_failed)
+        self.include_content_markers = bool(include_content_markers)
+        self.on_chunk = on_chunk
+        self.on_stage = on_stage
+        self.llm_calls = 0
+        self.call_log: list[str] = []
+
+    # ---------------- 主流程 ----------------
+
+    def run(self, transcript: Any, duration: float = 0.0) -> PipelineResult:
+        segments = list(getattr(transcript, "segments", None) or [])
+        if not segments:
+            raise ValueError("转写结果没有 segments，无法执行长视频分层摘要")
+
+        self._segments_snapshot = segments
+        resolved_duration = max(
+            float(duration or 0),
+            max(_seg_end(seg) for seg in segments),
+            max(_seg_start(seg) for seg in segments),
+        )
+        signature = self._signature(segments, resolved_duration)
+
+        self._stage(STAGE_OUTLINE, "规划章节结构（时间 + 话题 + 停顿）", 2)
+        plan = self._load_or_plan(segments, resolved_duration, signature)
+        self.store.save_transcript(transcript, signature)
+        self.store.save_outline(plan)
+
+        cards, failed, resumed, regenerated = self._build_cards(plan, segments)
+
+        self._stage(STAGE_THREADS, "归并全局主线", 65)
+        threads = self._build_threads(cards, signature)
+
+        self._stage(STAGE_COMPOSE, "生成一句话结论、看点与可执行清单", 70)
+        compose = self._build_compose(plan, cards, threads, signature)
+
+        self.store.ensure_bodies_signature(signature)
+        markdown = self._assemble_and_stream(plan, cards, threads, compose, signature)
+
+        self._stage(STAGE_QA, "校验覆盖率、七段结构与时间戳回填", 96)
+        qa = self._build_qa(plan, cards, threads, markdown, failed, resumed, regenerated)
+        self.store.save_qa(qa)
+        self.store.save_note(markdown)
+        self.store.update_manifest(
+            status="success" if qa.get("passed") else "partial",
+            signature=signature,
+            quality_tier=self.profile.tier.value,
+            quality_label=self.profile.label,
+            chapter_count=len(plan.chapters),
+            failed_chapters=failed,
+            llm_calls=self.llm_calls,
+            call_log=self.call_log,
+            artifacts_dir=str(self.store.root),
+        )
+
+        return PipelineResult(
+            markdown=markdown,
+            outline=plan,
+            cards=cards,
+            threads=threads,
+            compose=compose,
+            quality_tier=self.profile.tier,
+            artifacts_dir=str(self.store.root),
+            coverage=qa,
+            failed_chapters=failed,
+            resumed_chapters=resumed,
+            regenerated_chapters=regenerated,
+            llm_calls=self.llm_calls,
+        )
+
+    # ---------------- 阶段 1：提纲 ----------------
+
+    def _signature(self, segments: list[Any], duration: float) -> str:
+        payload = {
+            "version": 1,
+            "tier": self.profile.tier.value,
+            "duration": round(float(duration), 3),
+            "title": self.title,
+            "segments": [
+                {"start": round(_seg_start(seg), 3), "end": round(_seg_end(seg), 3), "text": _seg_text(seg)}
+                for seg in segments
+            ],
+        }
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _load_or_plan(self, segments: list[Any], duration: float, signature: str) -> OutlinePlan:
+        if not self.force:
+            cached = self.store.load_outline(signature)
+            if cached is not None:
+                report = validate_outline(cached, segments)
+                if report["valid"]:
+                    self._stage(STAGE_OUTLINE, "复用已保存的章节提纲", 4)
+                    return cached
+
+        plan = plan_chapters(segments, duration, self.profile)
+        plan.signature = signature
+        return plan
+
+    # ---------------- 阶段 2：章节要点卡 ----------------
+
+    def _card_matches_outline(self, card: ChapterCard, outline) -> bool:
+        return (
+            card.index == outline.index
+            and abs(card.start - outline.start) <= _EPS
+            and abs(card.end - outline.end) <= _EPS
+        )
+
+    def _build_cards(
+        self, plan: OutlinePlan, segments: list[Any]
+    ) -> tuple[list[ChapterCard], list[int], list[int], list[int]]:
+        cards: list[ChapterCard] = []
+        failed: list[int] = []
+        resumed: list[int] = []
+        regenerated: list[int] = []
+        total = max(1, len(plan.chapters))
+
+        for position, chapter in enumerate(plan.chapters, start=1):
+            existing = None if self.force else self.store.load_card(chapter.index)
+            if existing is not None and not self._card_matches_outline(existing, chapter):
+                existing = None
+
+            if existing is not None and existing.status == "ok":
+                cards.append(existing)
+                resumed.append(chapter.index)
+                self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章要点卡", 5 + int(55 * position / total))
+                continue
+            if existing is not None and existing.status != "ok" and not self.rerun_failed:
+                cards.append(existing)
+                resumed.append(chapter.index)
+                failed.append(chapter.index)
+                self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章兜底要点卡", 5 + int(55 * position / total))
+                continue
+
+            chapter_text = self._chapter_text(chapter, segments)
+            try:
+                if not chapter_text.strip():
+                    raise StructuredOutputError("章节没有可用转写文本")
+                card = self._generate_card(chapter, chapter_text)
+                regenerated.append(chapter.index)
+            except Exception as exc:  # 单章失败不阻断整条流水线
+                logger.warning(f"[long_video] 第 {chapter.index} 章要点卡生成失败：{exc}")
+                card = fallback_card(chapter, chapter_text, str(exc))
+                failed.append(chapter.index)
+
+            self.store.save_card(card)
+            cards.append(card)
+            progress = 5 + int(55 * position / total)
+            if card.status == "ok":
+                self._stage(STAGE_CARDS, f"第 {chapter.index}/{len(plan.chapters)} 章要点卡完成：{card.title}", progress)
+            else:
+                self._stage(STAGE_CARDS, f"第 {chapter.index} 章要点生成失败，已使用转写兜底", progress)
+
+        return cards, failed, resumed, regenerated
+
+    def _chapter_text(self, chapter, segments: list[Any]) -> str:
+        if 0 <= chapter.segment_start <= chapter.segment_end < len(segments):
+            selected = segments[chapter.segment_start : chapter.segment_end + 1]
+        else:
+            selected = [
+                segment
+                for segment in segments
+                if chapter.start - _EPS
+                <= ((_seg_start(segment) + _seg_end(segment)) / 2)
+                < chapter.end - _EPS
+            ]
+        return "\n".join(_seg_text(segment).strip() for segment in selected if _seg_text(segment).strip())
+
+    def _generate_card(self, chapter, chapter_text: str) -> ChapterCard:
+        def builder(part_text: str, *_args, **_kwargs) -> list[dict[str, str]]:
+            return card_messages(self.title, chapter, part_text, self.profile)
+
+        parts = split_text_by_budget(chapter_text, builder, self.max_request_bytes)
+        partials: list[ChapterCard] = []
+        for idx, part in enumerate(parts, start=1):
+            messages = card_messages(
+                self.title, chapter, part, self.profile, part_index=idx, part_total=len(parts)
+            )
+            raw = self._call(messages, kind=f"card:{chapter.index}", temperature=0.25)
+            partials.append(parse_chapter_card(raw, chapter))
+        return merge_cards(partials, chapter)
+
+    # ---------------- 阶段 3：全局主线 ----------------
+
+    def _build_threads(self, cards: list[ChapterCard], signature: str) -> list[Thread]:
+        cached = None if self.force else self.store.load_threads(signature)
+        if cached is not None:
+            if cached["status"] == "ok" or not self.rerun_failed:
+                return cached["threads"]
+
+        if not cards:
+            return []
+
+        try:
+            raw = self._call(
+                threads_messages(self.title, cards), kind="threads", temperature=0.3
+            )
+            threads = parse_threads(raw, [card.index for card in cards])
+            if len(cards) >= 3 and not 3 <= len(threads) <= 7:
+                raise StructuredOutputError(f"全局主线数量 {len(threads)} 不在 3~7 之间")
+            status = "ok"
+        except Exception as exc:
+            logger.warning(f"[long_video] 全局主线归并失败，使用确定性兜底：{exc}")
+            threads = fallback_threads(cards)
+            status = "fallback"
+
+        self.store.save_threads(threads, signature, status=status)
+        return threads
+
+    # ---------------- 阶段 4：全局文案 ----------------
+
+    def _build_compose(
+        self, plan: OutlinePlan, cards: list[ChapterCard], threads: list[Thread], signature: str
+    ) -> ComposeResult:
+        cached = None if self.force else self.store.load_composition(signature)
+
+        if self.profile.compose_mode == "none":
+            if cached is not None:
+                return cached["composition"]
+            compose = fallback_compose(cards, threads)
+            self.store.save_composition(compose, signature, status="deterministic")
+            return compose
+
+        if cached is not None and cached["status"] == "ok":
+            return cached["composition"]
+        if cached is not None and cached["status"] != "ok" and not self.rerun_failed:
+            return cached["composition"]
+
+        try:
+            raw = self._call(
+                compose_messages(self.title, cards, threads), kind="compose", temperature=0.3
+            )
+            compose = parse_compose(raw)
+            status = "ok"
+        except Exception as exc:
+            logger.warning(f"[long_video] 成稿文案生成失败，使用确定性兜底：{exc}")
+            compose = fallback_compose(cards, threads)
+            status = "fallback"
+
+        self.store.save_composition(compose, signature, status=status)
+        return compose
+
+    # ---------------- 阶段 5：组装 + 流式 ----------------
+
+    def _assemble_and_stream(
+        self,
+        plan: OutlinePlan,
+        cards: list[ChapterCard],
+        threads: list[Thread],
+        compose: ComposeResult,
+        signature: str,
+    ) -> str:
+        self._stage(STAGE_ASSEMBLE, "按七段式组装成稿（时间戳程序回填）", 93)
+        card_by_index = {card.index: card for card in cards}
+        blocks: list[str] = []
+
+        leading = build_leading_sections(
+            title=self.title,
+            plan=plan,
+            cards=cards,
+            threads=threads,
+            compose=compose,
+            quality_label=self.profile.label,
+            include_content_markers=self.include_content_markers,
+        )
+        for block in leading:
+            blocks.append(block)
+            self._emit(block)
+
+        body_header = "## 正文\n\n"
+        blocks.append(body_header)
+        self._emit(body_header)
+
+        total = max(1, len(plan.chapters))
+        for position, chapter in enumerate(plan.chapters, start=1):
+            card = card_by_index.get(chapter.index)
+            body = ""
+            if (
+                self.profile.body_mode == "llm"
+                and card is not None
+                and card.status == "ok"
+            ):
+                body = self._load_or_generate_body(chapter, card, signature)
+                self._stage(
+                    STAGE_BODY,
+                    f"撰写正文 {position}/{len(plan.chapters)}：{chapter.title}",
+                    75 + int(15 * position / total),
+                )
+            block = build_chapter_block(
+                chapter=chapter,
+                card=card,
+                body=body,
+                include_content_markers=self.include_content_markers,
+            )
+            blocks.append(block)
+            self._emit(block)
+
+        trailing = build_trailing_sections(
+            plan=plan,
+            cards=cards,
+            compose=compose,
+            include_content_markers=self.include_content_markers,
+        )
+        for block in trailing:
+            blocks.append(block)
+            self._emit(block)
+
+        return "".join(blocks).strip() + "\n"
+
+    def _load_or_generate_body(self, chapter, card: ChapterCard, signature: str) -> str:
+        if not self.force:
+            cached = self.store.load_body(chapter.index)
+            if cached.strip():
+                return cached
+        try:
+            raw = self._call(
+                body_messages(self.title, chapter, card, self.profile),
+                kind=f"body:{chapter.index}",
+                temperature=0.5,
+            )
+            body = sanitize_model_timestamps(raw)
+            self.store.save_body(chapter.index, body)
+            return body
+        except Exception as exc:
+            logger.warning(f"[long_video] 第 {chapter.index} 章正文生成失败，回退到要点列表：{exc}")
+            return ""
+
+    # ---------------- 阶段 6：质量校验 ----------------
+
+    def _build_qa(
+        self,
+        plan: OutlinePlan,
+        cards: list[ChapterCard],
+        threads: list[Thread],
+        markdown: str,
+        failed: list[int],
+        resumed: list[int],
+        regenerated: list[int],
+    ) -> dict[str, Any]:
+        segments = self._segments_snapshot
+        outline_report = validate_outline(plan, segments)
+        missing = missing_sections(markdown)
+        ranges_present = all(
+            format_range(chapter.start, chapter.end) in markdown for chapter in plan.chapters
+        )
+        ok_cards = sum(1 for card in cards if card.status == "ok")
+        threads_ok = len(cards) < 3 or 3 <= len(threads) <= 7
+        passed = (
+            outline_report["valid"]
+            and not missing
+            and ranges_present
+            and not failed
+            and threads_ok
+        )
+        return {
+            "version": 1,
+            "quality_tier": self.profile.tier.value,
+            "quality_label": self.profile.label,
+            "passed": passed,
+            "outline": outline_report,
+            "cards": {
+                "expected": len(plan.chapters),
+                "ok": ok_cards,
+                "failed": failed,
+                "resumed": resumed,
+                "regenerated": regenerated,
+            },
+            "threads": {"count": len(threads), "within_3_7": threads_ok},
+            "note": {
+                "missing_sections": missing,
+                "chapter_ranges_present": ranges_present,
+                "seven_sections": 7 - len(missing),
+                "program_timestamps_backfilled": ranges_present,
+            },
+            "llm_calls": self.llm_calls,
+        }
+
+    # ---------------- LLM 调用 / 推送 ----------------
+
+    def _call(self, messages: list[dict[str, Any]], kind: str, temperature: float = 0.3) -> str:
+        self.llm_calls += 1
+        self.call_log.append(kind)
+        model = self.profile.resolve_model(getattr(self.llm, "model_name", None))
+
+        kwargs: dict[str, Any] = {}
+        try:
+            parameters = inspect.signature(self.llm.complete).parameters
+            accepts_any = any(
+                param.kind == inspect.Parameter.VAR_KEYWORD for param in parameters.values()
+            )
+            if accepts_any or "model" in parameters:
+                kwargs["model"] = model
+            if accepts_any or "temperature" in parameters:
+                kwargs["temperature"] = temperature
+        except (TypeError, ValueError):
+            pass
+
+        result = self.llm.complete(messages, **kwargs)
+        return str(result or "").strip()
+
+    def _emit(self, text: str) -> None:
+        if not text or self.on_chunk is None:
+            return
+        try:
+            self.on_chunk(text)
+        except Exception as exc:
+            logger.warning(f"[long_video] on_chunk 回调异常（已忽略）：{exc}")
+
+    def _stage(self, stage: str, message: str, progress: Optional[int] = None) -> None:
+        if self.on_stage is None:
+            return
+        try:
+            self.on_stage(stage, message, progress)
+        except Exception as exc:
+            logger.warning(f"[long_video] on_stage 回调异常（已忽略）：{exc}")
