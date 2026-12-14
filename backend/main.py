@@ -65,7 +65,21 @@ async def lifespan(app: FastAPI):
         logger.exception("[startup FAILED] 后端启动期异常，详见堆栈；容器会退出并由 restart 策略决定是否重试")
         raise
 
+    # 知识库调度器（每日简报 / 每周回顾占位）属于可选能力：
+    # 启动失败只记日志，绝不能让主服务起不来。
+    try:
+        from app.services.knowledge_scheduler import knowledge_scheduler
+        knowledge_scheduler.start()
+    except Exception:
+        logger.exception("[startup] 知识库调度器启动失败（不影响主服务）")
+
     yield
+
+    try:
+        from app.services.knowledge_scheduler import knowledge_scheduler
+        knowledge_scheduler.stop()
+    except Exception:
+        logger.warning("[shutdown] 知识库调度器停止失败", exc_info=True)
 
 app = create_app(lifespan=lifespan)
 
