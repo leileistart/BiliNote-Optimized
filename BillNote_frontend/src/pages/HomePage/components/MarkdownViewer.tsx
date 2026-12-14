@@ -23,6 +23,7 @@ import TranscriptViewer from '@/pages/HomePage/components/transcriptViewer.tsx'
 import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent.tsx'
 import ChatPanel from '@/pages/HomePage/components/ChatPanel.tsx'
 import VideoBanner from '@/pages/HomePage/components/VideoBanner.tsx'
+import type { NoteViewTask } from '@/types/workspace'
 
 interface VersionNote {
   ver_id: string
@@ -33,8 +34,10 @@ interface VersionNote {
 }
 
 interface MarkdownViewerProps {
-  content: string | VersionNote[]
+  content?: string | VersionNote[]
   status: 'idle' | 'loading' | 'success' | 'failed'
+  /** 传入时展示外部任务/文档（笔记库详情页），不传则沿用生成页的当前任务 */
+  task?: NoteViewTask
 }
 
 // 进度展示（步骤条 / 当前在干嘛 / 执行日志 / 失败一行说明 / 重试）
@@ -49,44 +52,30 @@ const rehypePlugins = [rehypeKatex, rehypeSlug]
  */
 function createMarkdownComponents(baseURL: string) {
   return {
-    h1: ({ children, ...props }: any) => (
-      <h1
-        className="text-primary my-6 scroll-m-20 text-3xl font-extrabold tracking-tight lg:text-4xl"
-        {...props}
-      >
+    h1: ({ children }: any) => (
+      <h1 className="text-primary my-6 scroll-m-20 text-3xl font-extrabold tracking-tight lg:text-4xl">
         {children}
       </h1>
     ),
-    h2: ({ children, ...props }: any) => (
-      <h2
-        className="text-primary mt-10 mb-4 scroll-m-20 border-b pb-2 text-2xl font-semibold tracking-tight first:mt-0"
-        {...props}
-      >
+    h2: ({ children }: any) => (
+      <h2 className="text-primary mt-10 mb-4 scroll-m-20 border-b pb-2 text-2xl font-semibold tracking-tight first:mt-0">
         {children}
       </h2>
     ),
-    h3: ({ children, ...props }: any) => (
-      <h3
-        className="text-primary mt-8 mb-4 scroll-m-20 text-xl font-semibold tracking-tight"
-        {...props}
-      >
+    h3: ({ children }: any) => (
+      <h3 className="text-primary mt-8 mb-4 scroll-m-20 text-xl font-semibold tracking-tight">
         {children}
       </h3>
     ),
-    h4: ({ children, ...props }: any) => (
-      <h4
-        className="text-primary mt-6 mb-2 scroll-m-20 text-lg font-semibold tracking-tight"
-        {...props}
-      >
+    h4: ({ children }: any) => (
+      <h4 className="text-primary mt-6 mb-2 scroll-m-20 text-lg font-semibold tracking-tight">
         {children}
       </h4>
     ),
-    p: ({ children, ...props }: any) => (
-      <p className="leading-7 [&:not(:first-child)]:mt-6" {...props}>
-        {children}
-      </p>
+    p: ({ children }: any) => (
+      <p className="leading-7 [&:not(:first-child)]:mt-6">{children}</p>
     ),
-    a: ({ href, children, ...props }: any) => {
+    a: ({ href, children }: any) => {
       const isOriginLink =
         typeof children[0] === 'string' &&
         (children[0] as string).startsWith('原片 @')
@@ -102,7 +91,6 @@ function createMarkdownComponents(baseURL: string) {
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100"
-              {...props}
             >
               <Play className="h-3.5 w-3.5" />
               <span>原片（{timeText}）</span>
@@ -149,7 +137,6 @@ function createMarkdownComponents(baseURL: string) {
             href={href}
             onClick={handleAnchorClick}
             className="text-primary hover:text-primary/80 inline-flex items-center gap-0.5 font-medium underline underline-offset-4"
-            {...props}
           >
             {children}
           </a>
@@ -162,7 +149,6 @@ function createMarkdownComponents(baseURL: string) {
           target="_blank"
           rel="noopener noreferrer"
           className="text-primary hover:text-primary/80 inline-flex items-center gap-0.5 font-medium underline underline-offset-4"
-          {...props}
         >
           {children}
           {href?.startsWith('http') && (
@@ -190,12 +176,12 @@ function createMarkdownComponents(baseURL: string) {
         </div>
       )
     },
-    strong: ({ children, ...props }: any) => (
-      <strong className="text-primary font-bold" {...props}>
+    strong: ({ children }: any) => (
+      <strong className="text-primary font-bold">
         {children}
       </strong>
     ),
-    li: ({ children, ...props }: any) => {
+    li: ({ children }: any) => {
       const rawText = String(children)
       const isFakeHeading = /^(\*\*.+\*\*)$/.test(rawText.trim())
 
@@ -206,30 +192,27 @@ function createMarkdownComponents(baseURL: string) {
       }
 
       return (
-        <li className="my-1" {...props}>
+        <li className="my-1">
           {children}
         </li>
       )
     },
-    ul: ({ children, ...props }: any) => (
-      <ul className="my-6 ml-6 list-disc [&>li]:mt-2" {...props}>
+    ul: ({ children }: any) => (
+      <ul className="my-6 ml-6 list-disc [&>li]:mt-2">
         {children}
       </ul>
     ),
-    ol: ({ children, ...props }: any) => (
-      <ol className="my-6 ml-6 list-decimal [&>li]:mt-2" {...props}>
+    ol: ({ children }: any) => (
+      <ol className="my-6 ml-6 list-decimal [&>li]:mt-2">
         {children}
       </ol>
     ),
-    blockquote: ({ children, ...props }: any) => (
-      <blockquote
-        className="border-primary/20 text-muted-foreground mt-6 border-l-4 pl-4 italic"
-        {...props}
-      >
+    blockquote: ({ children }: any) => (
+      <blockquote className="border-primary/20 text-muted-foreground mt-6 border-l-4 pl-4 italic">
         {children}
       </blockquote>
     ),
-    code: ({ inline, className, children, ...props }: any) => {
+    code: ({ inline, className, children }: any) => {
       const match = /language-(\w+)/.exec(className || '')
       const codeContent = String(children).replace(/\n$/, '')
 
@@ -260,7 +243,6 @@ function createMarkdownComponents(baseURL: string) {
                 background: 'transparent',
                 fontSize: '0.9rem',
               }}
-              {...props}
             >
               {codeContent}
             </SyntaxHighlighter>
@@ -269,44 +251,36 @@ function createMarkdownComponents(baseURL: string) {
       }
 
       return (
-        <code
-          className="bg-muted relative rounded px-[0.3rem] py-[0.2rem] font-mono text-sm"
-          {...props}
-        >
+        <code className="bg-muted relative rounded px-[0.3rem] py-[0.2rem] font-mono text-sm">
           {children}
         </code>
       )
     },
-    table: ({ children, ...props }: any) => (
+    table: ({ children }: any) => (
       <div className="my-6 w-full overflow-y-auto">
-        <table className="w-full border-collapse text-sm" {...props}>
+        <table className="w-full border-collapse text-sm">
           {children}
         </table>
       </div>
     ),
-    th: ({ children, ...props }: any) => (
-      <th
-        className="border-muted-foreground/20 border px-4 py-2 text-left font-medium [&[align=center]]:text-center [&[align=right]]:text-right"
-        {...props}
-      >
+    tr: ({ children }: any) => <tr>{children}</tr>,
+    th: ({ children }: any) => (
+      <th className="border-muted-foreground/20 border px-4 py-2 text-left font-medium [&[align=center]]:text-center [&[align=right]]:text-right">
         {children}
       </th>
     ),
-    td: ({ children, ...props }: any) => (
-      <td
-        className="border-muted-foreground/20 border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right"
-        {...props}
-      >
+    td: ({ children }: any) => (
+      <td className="border-muted-foreground/20 border px-4 py-2 text-left [&[align=center]]:text-center [&[align=right]]:text-right">
         {children}
       </td>
     ),
-    hr: ({ ...props }: any) => (
-      <hr className="border-muted-foreground/20 my-8" {...props} />
+    hr: () => (
+      <hr className="border-muted-foreground/20 my-8" />
     ),
   }
 }
 
-const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
+const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
   const [copied, setCopied] = useState(false)
   const [currentVerId, setCurrentVerId] = useState<string>('')
   const [selectedContent, setSelectedContent] = useState<string>('')
@@ -315,8 +289,8 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
   const [createTime, setCreateTime] = useState<string>('')
   // 确保baseURL没有尾部斜杠
   const baseURL = (String(import.meta.env.VITE_API_BASE_URL || '').replace('/api','') || '').replace(/\/$/, '')
-  const getCurrentTask = useTaskStore.getState().getCurrentTask
-  const currentTask = useTaskStore(state => state.getCurrentTask())
+  const storeTask = useTaskStore(state => state.getCurrentTask())
+  const currentTask = task || storeTask
   const taskStatus = currentTask?.status || 'PENDING'
   const isMultiVersion = Array.isArray(currentTask?.markdown)
   const [showTranscribe, setShowTranscribe] = useState(false)
@@ -336,7 +310,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
       setModelName(currentTask.formData.model_name)
       setStyle(currentTask.formData.style)
       setCreateTime(currentTask.createdAt)
-      setSelectedContent(currentTask?.markdown)
+      setSelectedContent(typeof currentTask.markdown === 'string' ? currentTask.markdown : '')
     } else {
       const latestVersion = [...currentTask.markdown].sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -396,8 +370,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
     },
   }
   const handleDownload = () => {
-    const task = getCurrentTask()
-    const name = task?.audioMeta.title || 'note'
+    const name = currentTask?.audioMeta.title || 'note'
     const blob = new Blob([selectedContent], { type: 'text/markdown;charset=utf-8' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
@@ -410,15 +383,15 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
   if (status === 'loading' && currentTask) {
     // 细颗粒进度：5 步进度条 + "现在在干嘛"（含百分比）+ 折叠执行日志
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center p-6 text-neutral-500">
-        <TaskProgress task={currentTask} />
+      <div className="flex h-full w-full flex-col items-center justify-center p-6 text-neutral-500">
+        <TaskProgress task={currentTask as any} />
       </div>
     )
   }
 
   if (status === 'idle') {
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center space-y-3 text-neutral-500">
+      <div className="flex h-full w-full flex-col items-center justify-center space-y-3 text-neutral-500">
         <Idle />
         <div className="text-center">
           <p className="text-lg font-bold">输入视频链接并点击"生成笔记"</p>
@@ -432,17 +405,17 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
     // 失败：一行中文说明（出了什么事 + 该怎么办）+ 重试按钮 + 可展开日志
     // 不再显示"请检查后台或稍后再试"这种等于没说的话
     return (
-      <div className="flex h-screen w-full flex-col items-center justify-center gap-3 p-6 text-neutral-500">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-neutral-500">
         <Error />
-        {currentTask && <TaskProgress task={currentTask} />}
+        {currentTask && <TaskProgress task={currentTask as any} />}
       </div>
     )
   }
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden">
+    <div className="flex h-full w-full flex-col overflow-hidden">
       <MarkdownHeader
-        currentTask={currentTask}
+        currentTask={currentTask as any}
         isMultiVersion={isMultiVersion}
         currentVerId={currentVerId}
         setCurrentVerId={setCurrentVerId}
@@ -477,7 +450,13 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
             <>
               {showChat === 'full' && currentTask ? (
                 <div className="h-full w-full">
-                  <ChatPanel taskId={currentTask.id} mode="full" onModeChange={setShowChat} />
+                  <ChatPanel
+                    taskId={currentTask.id}
+                    mode="full"
+                    onModeChange={setShowChat}
+                    providerId={currentTask.formData?.provider_id}
+                    modelName={currentTask.formData?.model_name}
+                  />
                 </div>
               ) : (
               <>
@@ -500,13 +479,19 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status }) => {
               </ScrollArea>
               {showTranscribe && (
                 <div className={'ml-2 w-2/4'}>
-                  <TranscriptViewer />
+                  <TranscriptViewer segments={currentTask?.transcript?.segments} />
                 </div>
               )}
               {/* 侧边问答模式：markdown + ChatPanel 各占一半 */}
               {showChat === 'half' && currentTask && (
                 <div className="ml-2 h-full w-1/2 shrink-0">
-                  <ChatPanel taskId={currentTask.id} mode="half" onModeChange={setShowChat} />
+                  <ChatPanel
+                    taskId={currentTask.id}
+                    mode="half"
+                    onModeChange={setShowChat}
+                    providerId={currentTask.formData?.provider_id}
+                    modelName={currentTask.formData?.model_name}
+                  />
                 </div>
               )}
               </>

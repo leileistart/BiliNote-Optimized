@@ -1,0 +1,142 @@
+/** 工作台（收件箱 / 处理队列 / 笔记库）用到的领域类型。 */
+
+export type TaskStatusGroup = 'queued' | 'running' | 'success' | 'failed' | 'canceled'
+
+export type FilterRange = 'all' | 'today' | '7d' | '30d'
+
+export type DataSource = 'server' | 'local'
+
+/** 后端若返回章节级进度，前端统一归一化成这个结构展示。 */
+export interface TaskChapter {
+  index: number
+  total?: number
+  title?: string
+  status?: string
+  progress?: number | null
+}
+
+export interface WorkspaceTask {
+  id: string
+  title: string
+  platform: string
+  status: string
+  group: TaskStatusGroup
+  /** 当前阶段中文文案（后端返回或前端按状态兜底） */
+  stage?: string
+  sub?: string
+  progress?: number | null
+  message?: string
+  errorTitle?: string
+  errorDetail?: string
+  errorSuggestion?: string
+  coverUrl?: string
+  videoUrl?: string
+  duration?: number
+  createdAt: string
+  updatedAt?: string
+  chapters?: TaskChapter[]
+  /** 任务成功后关联的笔记库文档 id（后端提供时用于「查看详情」跳转） */
+  documentId?: string
+  events?: Array<{ ts?: string; level?: string; message: string }>
+  formData?: Record<string, any>
+  source: DataSource
+}
+
+export interface NoteSegment {
+  start: number
+  end: number
+  text: string
+  speaker?: string
+}
+
+export interface NoteVersion {
+  ver_id: string
+  content: string
+  style: string
+  model_name: string
+  created_at: string
+}
+
+export interface WorkspaceDocument {
+  id: string
+  /** 对应生成任务 id（RAG 问答按 task_id 建索引） */
+  taskId?: string
+  title: string
+  platform: string
+  content: string
+  /** 多版本笔记（后端提供 markdown 版本数组时） */
+  versions?: NoteVersion[]
+  summary?: string
+  coverUrl?: string
+  videoUrl?: string
+  duration?: number
+  createdAt: string
+  updatedAt?: string
+  favorite: boolean
+  modelName?: string
+  providerId?: string
+  style?: string
+  segments: NoteSegment[]
+  tags: string[]
+  source: DataSource
+}
+
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface TaskListQuery {
+  page: number
+  pageSize: number
+  keyword?: string
+  platform?: string
+  status?: string
+  startDate?: string
+  endDate?: string
+}
+
+export interface DocumentListQuery {
+  page: number
+  pageSize: number
+  keyword?: string
+  platform?: string
+  favorite?: boolean
+  range: FilterRange
+}
+
+/** 现有预览组件（MarkdownViewer / TranscriptViewer）能直接消费的最小任务结构。 */
+export interface NoteViewTask {
+  id: string
+  markdown: string | NoteVersion[]
+  transcript: {
+    full_text: string
+    language: string
+    raw?: any
+    segments: NoteSegment[]
+  }
+  status: string
+  audioMeta: {
+    cover_url: string
+    duration: number
+    file_path: string
+    platform: string
+    raw_info: any
+    title: string
+    video_id: string
+  }
+  createdAt: string
+  platform: string
+  formData: {
+    video_url: string
+    link?: boolean
+    screenshot?: boolean
+    platform: string
+    quality: string
+    model_name: string
+    provider_id: string
+    style?: string
+  }
+}
