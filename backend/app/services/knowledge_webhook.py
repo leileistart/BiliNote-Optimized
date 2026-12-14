@@ -29,6 +29,8 @@ logger = get_logger(__name__)
 
 EVENT_BRIEFING = "knowledge.briefing"
 EVENT_TEST = "knowledge.webhook.test"
+# 只有这两种状态代表简报文件真的写出来了，才值得推送
+GENERATED_STATUSES = ("success", "partial_update")
 MAX_POINTS = 3
 MAX_MESSAGE_CHARS = 1200
 
@@ -248,6 +250,28 @@ def notify_briefing(
     if outcome["pushed"]:
         logger.info(f"简报已推送到 webhook（{result.get('document_id') or '-'}）")
     return outcome
+
+
+def notify_if_generated(
+    result: Dict[str, Any],
+    config: Optional[Dict[str, Any]] = None,
+    db: Optional[Session] = None,
+) -> Dict[str, Any]:
+    """简报生成成功才推送的共用入口。
+
+    手动生成（/api/knowledge/briefing/run）与定时调度（knowledge_scheduler）
+    都走这里，保证两条链路的推送规则完全一致：
+      - 只有 success / partial_update（真的写出了文件）才推送
+      - 任何异常都吞掉，只记日志，绝不影响简报生成结果
+    """
+    if not isinstance(result, dict) or result.get("status") not in GENERATED_STATUSES:
+        return {"pushed": False, "reason": "简报未生成成功，跳过推送", "status_code": None}
+    try:
+        return notify_briefing(result, config=config, db=db)
+    except Exception as e:
+        logger.warning(f"简报 webhook 推送异常（已忽略）：{e}")
+        return {"pushed": False, "reason": str(e), "status_code": None}
+
 
 
 def send_test_message(

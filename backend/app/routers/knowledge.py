@@ -30,7 +30,7 @@ from app.services.knowledge_config_manager import (
 )
 from app.services.knowledge_export import ObsidianExporter
 from app.services.knowledge_scheduler import knowledge_scheduler
-from app.services.knowledge_webhook import notify_briefing, send_test_message
+from app.services.knowledge_webhook import notify_if_generated, send_test_message
 from app.utils.logger import get_logger
 from app.utils.response import ResponseWrapper as R
 
@@ -165,13 +165,9 @@ def run_briefing(
     if result["status"] == "failed":
         return R.error(msg=result["message"], data=result)
 
-    # 简报推送：只在真正产出文件后触发；未启用 / 失败都只记日志，不影响生成结果
-    if result["status"] in ("success", "partial_update"):
-        try:
-            result["webhook"] = notify_briefing(result, db=db)
-        except Exception as e:
-            logger.warning(f"简报 webhook 推送异常（已忽略）：{e}")
-            result["webhook"] = {"pushed": False, "reason": str(e), "status_code": None}
+    # 简报推送：只在真正产出文件后触发；未启用 / 失败都只记日志，不影响生成结果。
+    # 与定时调度器共用同一个入口，保证两条链路规则一致。
+    result["webhook"] = notify_if_generated(result, db=db)
 
     return R.success(data=result, msg=result["message"])
 
