@@ -12,6 +12,8 @@ from pydantic import BaseModel, validator, field_validator
 from dataclasses import asdict
 
 from app.db.video_task_dao import get_task_by_video
+from app.db import task_dao
+from app.db.document_dao import upsert_document_from_note
 from app.enmus.exception import NoteErrorEnum
 from app.enmus.note_enums import DownloadQuality
 from app.exceptions.note import NoteError
@@ -74,6 +76,30 @@ NOTE_OUTPUT_DIR = os.getenv("NOTE_OUTPUT_DIR", "note_results")
 UPLOAD_DIR = "uploads"
 
 
+def _task_params_snapshot(data: VideoRequest) -> dict:
+    """任务参数快照：只存生成所需参数，不包含任何 API Key / 字幕全文。
+
+    重试接口直接回放这份快照；prefetched_transcript 不落库（体积大），
+    重试时会命中已写入的转写缓存文件。
+    """
+    quality = data.quality.value if hasattr(data.quality, "value") else str(data.quality)
+    return {
+        "video_url": data.video_url,
+        "platform": data.platform,
+        "quality": quality,
+        "screenshot": bool(data.screenshot),
+        "link": bool(data.link),
+        "model_name": data.model_name,
+        "provider_id": data.provider_id,
+        "format": list(data.format or []),
+        "style": data.style,
+        "extras": data.extras,
+        "video_understanding": bool(data.video_understanding),
+        "video_interval": data.video_interval or 0,
+        "grid_size": list(data.grid_size or []),
+    }
+
+
 def save_note_to_file(task_id: str, note):
     os.makedirs(NOTE_OUTPUT_DIR, exist_ok=True)
     with open(os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.json"), "w", encoding="utf-8") as f:
@@ -123,6 +149,14 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
     if not model_name or not provider_id:
         raise HTTPException(status_code=400, detail="请选择模型和提供者")
 
+    # 排队期间被取消的任务：线程池可能已经接单，这里再兜一次，避免白跑一遍完整流程
+    try:
+        if task_dao.is_task_cancelled(task_id):
+            logger.info(f"任务已取消，跳过执行 (task_id={task_id})")
+            return
+    except Exception as e:
+        logger.warning(f"检查任务取消状态失败（继续执行）: {e}")
+
     def _execute_note_task():
         return NoteGenerator().generate(
             video_url=video_url,
@@ -146,8 +180,20 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
     logger.info(f"Note generated: {task_id}")
     if not note or not note.markdown:
         logger.warning(f"任务 {task_id} 执行失败，跳过保存")
+        # 兜底：异常路径通常已由 NoteGenerator 标记 FAILED，这里覆盖空结果的情况
+        try:
+            task_dao.sync_task_status(task_id, TaskStatus.FAILED, message="任务未产出笔记内容")
+        except Exception as e:
+            logger.warning(f"标记任务失败状态失败 (task_id={task_id}): {e}")
         return
     save_note_to_file(task_id, note)
+
+    # 写入笔记库（SQLite），供 /api/documents 列表与详情使用
+    try:
+        document = upsert_document_from_note(task_id=task_id, note=note, video_url=video_url)
+        logger.info(f"笔记已写入笔记库 (document_id={document.get('document_id') if document else None})")
+    except Exception as e:
+        logger.warning(f"写入笔记库失败（不影响笔记生成）: {e}")
 
     # 自动建立向量索引（用于 AI 问答），失败不影响笔记生成
     try:
@@ -168,9 +214,24 @@ def delete_task(data: RecordRequest):
 
         # 先取关联的 task_id（删 DB 前），才能定位并删除笔记文件与向量索引
         task_ids = get_task_ids_by_video(video_id, platform) or []
+        # 新任务队列里的记录（未成功的任务不会写 video_tasks，单独查一次）
+        queue_task_ids = task_dao.get_task_ids_by_video(video_id, platform)
+        all_task_ids = list(dict.fromkeys(list(task_ids) + list(queue_task_ids)))
 
-        # 1) 删除数据库记录
+        # 1) 删除数据库记录（旧表）
         deleted = NoteGenerator().delete_note(video_id=video_id, platform=platform)
+        # 1.1) 删除新任务队列记录 + 笔记库文档，保持两个视图一致
+        removed_queue = task_dao.delete_tasks_by_video(video_id, platform)
+        removed_docs = 0
+        for tid in all_task_ids:
+            try:
+                from app.db.document_dao import delete_document
+                if delete_document(tid):
+                    removed_docs += 1
+            except Exception as e:
+                logger.warning(f"删除笔记库记录失败 {tid}: {e}")
+        if not deleted and (removed_queue or removed_docs):
+            deleted = max(len(removed_queue), removed_docs)
 
         # 2) 删除笔记文件（结果 / 状态 / 字幕缓存）与向量索引
         try:
@@ -178,7 +239,7 @@ def delete_task(data: RecordRequest):
         except Exception as e:
             vsm = None
             logger.warning(f"向量存储不可用，跳过索引清理: {e}")
-        for tid in task_ids:
+        for tid in all_task_ids:
             for suffix in (".json", ".status.json", "_transcript.json"):
                 file_path = os.path.join(NOTE_OUTPUT_DIR, f"{tid}{suffix}")
                 if os.path.exists(file_path):
@@ -193,7 +254,7 @@ def delete_task(data: RecordRequest):
                     logger.warning(f"删除向量索引失败 {tid}: {e}")
 
         msg = '删除成功' if deleted else '没有可删除的记录'
-        return R.success(msg=msg, data={"deleted": deleted, "task_ids": task_ids})
+        return R.success(msg=msg, data={"deleted": deleted, "task_ids": all_task_ids})
     except Exception as e:
         logger.error(f"删除笔记异常 (video_id={getattr(data, 'video_id', '')}): {e}", exc_info=True)
         return R.error(msg=f"删除失败：{e}")
@@ -249,6 +310,28 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         else:
             # 正常新建任务
             task_id = str(uuid.uuid4())
+
+        # 持久化任务队列：参数快照 + PENDING 状态落库，重启后仍可查/可重试。
+        # 同一 video_id+platform 已有未完成任务时不再新建（dedupe）。
+        record, _created, deduped = task_dao.create_task(
+            task_id=task_id,
+            video_id=video_id,
+            platform=data.platform,
+            video_url=data.video_url,
+            params=_task_params_snapshot(data),
+            dedupe=not data.task_id,
+        )
+        task_id = record["task_id"]
+        if deduped:
+            logger.info(f"复用已有未完成任务 (task_id={task_id}, status={record.get('status')})")
+            return R.success(
+                {
+                    "task_id": task_id,
+                    "status": record.get("status"),
+                    "deduped": True,
+                },
+                msg="该视频已有进行中的任务，已复用",
+            )
 
         # 统一先写入 PENDING，表示已进入队列等待串行执行
         NoteGenerator()._update_status(task_id, TaskStatus.PENDING)
