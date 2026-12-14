@@ -4,6 +4,7 @@ import {
   HardDriveDownload,
   Info,
   Activity,
+  Laptop,
   Library,
 } from 'lucide-react'
 import MenuBar, { IMenuProps } from '@/pages/SettingPage/components/menuBar.tsx'
@@ -41,6 +42,12 @@ const Menu = () => {
     //   icon: <SquareChevronRight />,
     //   path: '/settings/prompt',
     // },
+    {
+      id: 'desktop',
+      name: '桌面端',
+      icon: <Laptop />,
+      path: '/settings/desktop',
+    },
     {
       id: 'monitor',
       name: '部署监控',

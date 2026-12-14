@@ -1,12 +1,17 @@
-use tauri::{Manager, Emitter, State};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use std::env;
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
-use std::path::Path;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use serde::Serialize;
 
@@ -16,12 +21,39 @@ use serde::Serialize;
 const BACKEND_STARTUP_TIMEOUT_SECS: u64 = 45;
 const BACKEND_DEFAULT_PORT: u16 = 8483;
 
+const MAIN_WINDOW: &str = "main";
+const TRAY_ID: &str = "bilinote-tray";
+// 开机自启时带上这个参数：只把后端和托盘拉起来，不弹主窗口
+const AUTOSTART_ARG: &str = "--autostart";
+
+// 退出流程标志位：托盘点「退出」后置 true，此时窗口关闭事件不再拦截
+static EXITING: AtomicBool = AtomicBool::new(false);
+
+// sidecar 代次：每次 spawn +1。重启时老进程的 terminated 事件 / 老 probe 线程
+// 可能晚到，用代次判断「这条消息还属不属于当前这代后端」，避免状态图标被旧进程带偏。
+static SIDECAR_GENERATION: AtomicU64 = AtomicU64::new(0);
+
 // Sidecar 子进程句柄，用 Mutex 包裹方便 restart 时杀旧进程
 struct SidecarHandle(Mutex<Option<CommandChild>>);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 单实例插件必须最先注册：第二次双击进程会在插件初始化阶段直接退出，
+        // 只把「激活已有窗口」的回调留给第一个实例处理，避免起第二套 sidecar 抢端口。
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // 开机自启再次触发（登录时已有实例）不打扰用户，只让已有实例继续跑
+            if argv.iter().any(|arg| arg == AUTOSTART_ARG) {
+                return;
+            }
+            show_main_window(app);
+        }))
+        // 开机自启：Windows 写 HKCU\Software\Microsoft\Windows\CurrentVersion\Run，
+        // macOS 用 LaunchAgent（当前用户级），都不需要管理员权限、也不是系统服务。
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -30,6 +62,22 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
+            }
+
+            // 托盘先建起来：即便后端启动失败，用户也能从托盘重试 / 看日志 / 退出。
+            if let Err(e) = build_tray(app.handle()) {
+                eprintln!("托盘图标创建失败（不影响主窗口）: {}", e);
+            }
+
+            // 窗口默认 visible:false，由这里决定是否直接展示。
+            // 开机自启场景只驻留托盘，用户点托盘图标再打开工作台。
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                if launched_by_autostart() {
+                    let _ = window.hide();
+                } else {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
             }
 
             let exe_path = env::current_exe().expect("无法获取当前可执行文件路径");
@@ -43,7 +91,7 @@ pub fn run() {
                 // 用独立线程 + 标准 sleep，不引入 tokio 依赖
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(1500));
-                    if let Some(window) = app_handle.get_webview_window("main") {
+                    if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW) {
                         let _ = window.emit("backend-warning", &diag);
                     }
                 });
@@ -52,18 +100,42 @@ pub fn run() {
             // 检查 ffmpeg 是否在 PATH 中可用
             check_ffmpeg_availability();
 
-            // 启动 Sidecar 并把 child handle 存到 state，方便后续 restart_backend_sidecar 使用
-            let child = spawn_backend_sidecar(app.handle()).map_err(|e| {
-                eprintln!("Sidecar 启动失败: {}", e);
-                e
-            })?;
-            app.manage(SidecarHandle(Mutex::new(Some(child))));
+            // 先把 state 放进去，保证 spawn 失败 / 托盘重启两条路径都能落到同一处句柄
+            app.manage(SidecarHandle(Mutex::new(None)));
 
-            // 启动 ready probe：异步轮询本地 BACKEND_PORT 是否在监听，
+            // 启动 Sidecar。失败时不要中断 Tauri 启动流程：
+            // 前端健康检查会进入失败态并展示中文原因（路径 / 端口 / FFmpeg / 依赖），
+            // 用户在对话框里可以直接「重试」或「打开日志」，比直接闪退可诊断得多。
+            if let Err(e) = start_backend_sidecar(app.handle()) {
+                eprintln!("Sidecar 启动失败: {}", e);
+                update_tray_status(app.handle(), TrayStatus::Error);
+                let app_handle = app.handle().clone();
+                let reason = e;
+                std::thread::spawn(move || {
+                    // 等前端挂上 listener 再 emit，避免这条失败原因丢失
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW) {
+                        let payload = format!("后端进程启动失败：{}", reason);
+                        let _ = window.emit("backend-startup-timeout", payload);
+                    }
+                });
+            }
+
+            // 启动成功时 start_backend_sidecar 内部会起 ready probe（轮询 /api/sys_check），
             // 解决前端 useCheckBackend 在 PyInstaller 解压期瞎猜后端起没起的问题。
-            spawn_backend_ready_probe(app.handle().clone());
 
             Ok(())
+        })
+        // 关闭窗口 = 最小化到托盘：拦下 CloseRequested 只做 hide，
+        // 窗口没被销毁，Tauri 主循环就不会因为「最后一个窗口关闭」而退出，
+        // 后端 sidecar 与调度器继续常驻。
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if !EXITING.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_system_env_vars,
@@ -71,7 +143,11 @@ pub fn run() {
             run_command_with_env,
             test_ffmpeg_access,
             get_install_path_diagnostics,
-            restart_backend_sidecar
+            restart_backend_sidecar,
+            check_backend_environment,
+            open_backend_log,
+            get_autostart_enabled,
+            set_autostart_enabled
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -83,22 +159,241 @@ pub fn run() {
                 // ExitRequested 在用户 Cmd-Q / 点关闭 / Dock 退出时触发，先于实际进程结束。
                 // Exit 是兜底——任何走到 Tauri 主循环结束的路径都会经过它。
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
-                    kill_backend_sidecar(app_handle);
+                    stop_backend_sidecar(app_handle);
+                }
+                // macOS：关掉窗口后点 Dock 图标应该把窗口拉回来（常驻在托盘/后台时尤其需要）
+                // Reopen 是 macOS 专有事件，其它平台由托盘左键 / 单实例激活负责
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { .. } => {
+                    show_main_window(app_handle);
                 }
                 _ => {}
             }
         });
 }
 
-// 关闭期统一杀 sidecar，take() 把 child 从 state 拿走避免重复 kill。
-fn kill_backend_sidecar(app_handle: &tauri::AppHandle) {
-    if let Some(state) = app_handle.try_state::<SidecarHandle>() {
-        if let Ok(mut guard) = state.0.lock() {
-            if let Some(child) = guard.take() {
-                eprintln!("[shutdown] killing backend sidecar before app exit");
-                let _ = child.kill();
+// ---------------- 托盘 ----------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum TrayStatus {
+    Starting,
+    Running,
+    Error,
+}
+
+// 托盘图标状态：绿点打勾 = 后端运行中，红点打叉 = 后端异常/未就绪。
+// 图标在运行时用 RGBA 数组画，避免额外引入 png 解码 feature 与二进制资源。
+fn tray_status_icon(status: TrayStatus) -> Image<'static> {
+    const SIZE: u32 = 32;
+    let (r, g, b) = match status {
+        TrayStatus::Starting => (148u8, 163u8, 184u8),
+        TrayStatus::Running => (34u8, 197u8, 94u8),
+        TrayStatus::Error => (239u8, 68u8, 68u8),
+    };
+    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+    let center = SIZE as f32 / 2.0;
+
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let idx = ((y * SIZE + x) * 4) as usize;
+            let dx = x as f32 + 0.5 - center;
+            let dy = y as f32 + 0.5 - center;
+            let dist = (dx * dx + dy * dy).sqrt();
+            // 半径 13.5，边缘 1.5px 做抗锯齿，缩小到 16x16 时不会太毛糙
+            let alpha = if dist <= 13.5 {
+                1.0
+            } else if dist < 15.0 {
+                (15.0 - dist) / 1.5
+            } else {
+                0.0
+            };
+            if alpha <= 0.0 {
+                continue;
             }
+            let glyph = match status {
+                // 对勾
+                TrayStatus::Running => {
+                    dist_to_segment(x, y, 8.5, 16.5, 13.5, 21.5) <= 2.4
+                        || dist_to_segment(x, y, 13.5, 21.5, 23.5, 10.5) <= 2.4
+                }
+                // 叉号
+                TrayStatus::Error => {
+                    dist_to_segment(x, y, 10.5, 10.5, 21.5, 21.5) <= 2.4
+                        || dist_to_segment(x, y, 21.5, 10.5, 10.5, 21.5) <= 2.4
+                }
+                // 启动中：三条横线（省略号的感觉，缩小后仍可辨认）
+                TrayStatus::Starting => {
+                    dist_to_segment(x, y, 9.0, 16.0, 13.0, 16.0) <= 1.8
+                        || dist_to_segment(x, y, 14.5, 16.0, 18.5, 16.0) <= 1.8
+                        || dist_to_segment(x, y, 20.0, 16.0, 23.0, 16.0) <= 1.8
+                }
+            };
+            let (cr, cg, cb) = if glyph {
+                (255u8, 255u8, 255u8)
+            } else {
+                (r, g, b)
+            };
+            rgba[idx] = cr;
+            rgba[idx + 1] = cg;
+            rgba[idx + 2] = cb;
+            rgba[idx + 3] = (alpha * 255.0) as u8;
         }
+    }
+
+    Image::new_owned(rgba, SIZE, SIZE)
+}
+
+fn dist_to_segment(px: u32, py: u32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let (px, py) = (px as f32 + 0.5, py as f32 + 0.5);
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    let len_sq = dx * dx + dy * dy;
+    let t = if len_sq <= f32::EPSILON {
+        0.0
+    } else {
+        (((px - x1) * dx + (py - y1) * dy) / len_sq).clamp(0.0, 1.0)
+    };
+    let cx = x1 + t * dx;
+    let cy = y1 + t * dy;
+    ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
+}
+
+fn update_tray_status(app: &AppHandle, status: TrayStatus) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    let _ = tray.set_icon(Some(tray_status_icon(status)));
+    let tooltip = match status {
+        TrayStatus::Starting => "BiliNote · 后端启动中",
+        TrayStatus::Running => "BiliNote · 后端运行中",
+        TrayStatus::Error => "BiliNote · 后端异常，点击打开",
+    };
+    let _ = tray.set_tooltip(Some(tooltip));
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open_workbench = MenuItem::with_id(app, "open_workbench", "打开工作台", true, None::<&str>)?;
+    let open_briefing = MenuItem::with_id(app, "open_briefing", "打开今日简报", true, None::<&str>)?;
+    let open_logs = MenuItem::with_id(app, "open_logs", "打开日志", true, None::<&str>)?;
+    let restart = MenuItem::with_id(app, "restart_backend", "重启后端", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let sep_top = PredefinedMenuItem::separator(app)?;
+    let sep_bottom = PredefinedMenuItem::separator(app)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open_workbench,
+            &open_briefing,
+            &open_logs,
+            &sep_top,
+            &restart,
+            &sep_bottom,
+            &quit,
+        ],
+    )?;
+
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(tray_status_icon(TrayStatus::Starting))
+        .tooltip("BiliNote · 后端启动中")
+        .menu(&menu)
+        // 左键直接打开主窗口，菜单走右键，符合 Windows / macOS 托盘习惯
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            // HashRouter：直接改 hash，前端即使还在挂载中也会在挂载后落到目标路由
+            "open_workbench" => navigate_main_window(app, "/inbox"),
+            "open_briefing" => navigate_main_window(app, "/briefing"),
+            "open_logs" => {
+                if let Err(e) = open_backend_log(app.clone()) {
+                    eprintln!("{}", e);
+                }
+            }
+            "restart_backend" => {
+                if let Err(e) = restart_backend_impl(app) {
+                    eprintln!("托盘重启后端失败: {}", e);
+                }
+            }
+            "quit" => quit_from_tray(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
+fn launched_by_autostart() -> bool {
+    env::args().any(|arg| arg == AUTOSTART_ARG)
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn navigate_main_window(app: &AppHandle, path: &str) {
+    show_main_window(app);
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let script = format!("window.location.hash = '#{}';", path);
+        let _ = window.eval(&script);
+    }
+}
+
+// 托盘「退出」：先停后端 sidecar（进程内调度器随进程一起结束，不会残留），再退出应用。
+fn quit_from_tray(app: &AppHandle) {
+    EXITING.store(true, Ordering::SeqCst);
+    stop_backend_sidecar(app);
+    app.exit(0);
+}
+
+// ---------------- 后端进程管理 ----------------
+
+// 关闭 / 重启 / 退出统一走这里：take() 把 child 从 state 拿走避免重复 kill。
+fn stop_backend_sidecar(app: &AppHandle) {
+    let Some(state) = app.try_state::<SidecarHandle>() else {
+        return;
+    };
+    let Ok(mut guard) = state.0.lock() else {
+        return;
+    };
+    if let Some(child) = guard.take() {
+        eprintln!("[shutdown] killing backend sidecar before app exit");
+        // PyInstaller onefile 是「引导进程 + 真正跑 Python 的子进程」两层结构，
+        // 只 kill 引导进程会留下持有 8483 端口的孤儿，所以先按 PID 杀整棵进程树。
+        kill_process_tree(child.pid());
+        let _ = child.kill();
+    }
+}
+
+fn kill_process_tree(pid: u32) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let pid_str = pid.to_string();
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", pid_str.as_str(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let pid_str = pid.to_string();
+        let _ = std::process::Command::new("pkill")
+            .args(["-TERM", "-P", pid_str.as_str()])
+            .output();
     }
 }
 
@@ -148,39 +443,44 @@ fn enhance_path_variable(current_path: &str, additional_paths: &[String]) -> Str
 
 // 检查 ffmpeg 可用性
 fn check_ffmpeg_availability() {
+    match detect_ffmpeg() {
+        Some(path) if path == "ffmpeg" => println!("✓ FFmpeg is available in PATH"),
+        Some(path) => println!("✓ Found FFmpeg at: {}", path),
+        None => println!("✗ FFmpeg not found in PATH or common installation paths"),
+    }
+}
+
+// ffmpeg 探测：PATH 优先，其次常见安装目录（Windows 免装 PATH 的绿色版常落在这里）
+fn detect_ffmpeg() -> Option<String> {
     use std::process::Command;
 
-    match Command::new("ffmpeg").arg("-version").output() {
-        Ok(output) => {
-            if output.status.success() {
-                println!("✓ FFmpeg is available in PATH");
-                let version_info = String::from_utf8_lossy(&output.stdout);
-                let first_line = version_info.lines().next().unwrap_or("Unknown version");
-                println!("FFmpeg version: {}", first_line);
-            } else {
-                println!("✗ FFmpeg found but returned error");
-            }
-        }
-        Err(e) => {
-            println!("✗ FFmpeg not found in PATH: {}", e);
+    let mut probe = Command::new("ffmpeg");
+    probe.arg("-version");
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        probe.creation_flags(CREATE_NO_WINDOW);
+    }
+    if probe
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+    {
+        return Some("ffmpeg".to_string());
+    }
 
-            // 尝试在常见路径中查找
-            let common_paths = get_additional_binary_paths();
-            for path in common_paths {
-                let ffmpeg_path = if cfg!(target_os = "windows") {
-                    format!("{}\\ffmpeg.exe", path)
-                } else {
-                    format!("{}/ffmpeg", path)
-                };
-
-                if std::path::Path::new(&ffmpeg_path).exists() {
-                    println!("✓ Found FFmpeg at: {}", ffmpeg_path);
-                    return;
-                }
-            }
-            println!("✗ FFmpeg not found in common installation paths");
+    for base_path in get_additional_binary_paths() {
+        let candidate = if cfg!(target_os = "windows") {
+            format!("{}\\ffmpeg.exe", base_path)
+        } else {
+            format!("{}/ffmpeg", base_path)
+        };
+        if Path::new(&candidate).exists() {
+            return Some(candidate);
         }
     }
+    None
 }
 
 // Tauri 命令：获取系统环境变量
@@ -270,7 +570,7 @@ async fn test_ffmpeg_access() -> Result<String, String> {
 
 // 启动后端 Sidecar：负责装环境变量、spawn、挂 stdout/stderr/terminated 监听并 emit 给前端。
 // 第一次启动 + restart_backend_sidecar 都走这里，保持单一启动路径。
-fn spawn_backend_sidecar(app_handle: &tauri::AppHandle) -> Result<CommandChild, String> {
+fn spawn_backend_sidecar(app_handle: &tauri::AppHandle, generation: u64) -> Result<CommandChild, String> {
     let exe_path = env::current_exe().map_err(|e| format!("无法获取可执行文件路径: {}", e))?;
     let sidecar_dir = exe_path
         .parent()
@@ -305,7 +605,7 @@ fn spawn_backend_sidecar(app_handle: &tauri::AppHandle) -> Result<CommandChild, 
     tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
             // window 句柄每次重新取，允许窗口关闭重开
-            let window = app_handle_for_listener.get_webview_window("main");
+            let window = app_handle_for_listener.get_webview_window(MAIN_WINDOW);
             match event {
                 CommandEvent::Stdout(line) => {
                     let output = String::from_utf8_lossy(&line).to_string();
@@ -326,6 +626,11 @@ fn spawn_backend_sidecar(app_handle: &tauri::AppHandle) -> Result<CommandChild, 
                     if let Some(w) = window {
                         let _ = w.emit("backend-terminated", Some(payload.code));
                     }
+                    // 托盘图标跟着变红：窗口可能已经收进托盘，用户靠图标判断服务死活。
+                    // 重启时旧进程的 terminated 会晚到，只有当前代次才改图标。
+                    if is_current_sidecar_generation(generation) {
+                        update_tray_status(&app_handle_for_listener, TrayStatus::Error);
+                    }
                     break;
                 }
                 _ => {
@@ -338,38 +643,54 @@ fn spawn_backend_sidecar(app_handle: &tauri::AppHandle) -> Result<CommandChild, 
     Ok(child)
 }
 
-// 重启 sidecar：杀旧 child，spawn 新 child，回写到 state。
-#[tauri::command]
-fn restart_backend_sidecar(
-    state: State<'_, SidecarHandle>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
+// spawn 并把句柄写回 state；两条启动路径（setup / 托盘重启）共用。
+// 代次在这里推进，随后启动的 ready probe 只认自己这一代的结果。
+fn start_backend_sidecar(app: &AppHandle) -> Result<(), String> {
+    let generation = SIDECAR_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let child = spawn_backend_sidecar(app, generation)?;
+    if let Some(state) = app.try_state::<SidecarHandle>() {
+        let mut guard = state.0.lock().map_err(|e| format!("锁 sidecar state 失败: {}", e))?;
+        *guard = Some(child);
+    } else {
+        app.manage(SidecarHandle(Mutex::new(Some(child))));
+    }
+    spawn_backend_ready_probe(app.clone(), generation);
+    Ok(())
+}
+
+fn is_current_sidecar_generation(generation: u64) -> bool {
+    SIDECAR_GENERATION.load(Ordering::SeqCst) == generation
+}
+
+fn restart_backend_impl(app: &AppHandle) -> Result<(), String> {
     // 0. 先告诉前端「我们要重启了」。前端可以借此忽略接下来 N 秒内的 backend-terminated
     //    事件——那是我们主动 kill 老 sidecar 的副作用，不是真异常。否则会出现：
     //    terminated 事件延迟到达 → 覆盖掉 'running' 状态 → 面板永远显示「已退出」。
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.emit("backend-restarting", ());
     }
-    // 1. 拿出旧 child 并 kill（kill 失败也继续，可能进程已经退了）
-    {
-        let mut guard = state.0.lock().map_err(|e| format!("锁 sidecar state 失败: {}", e))?;
-        if let Some(child) = guard.take() {
-            let _ = child.kill();
-        }
-    }
-    // 2. 重新 spawn
-    let new_child = spawn_backend_sidecar(&app)?;
-    {
-        let mut guard = state.0.lock().map_err(|e| format!("锁 sidecar state 失败: {}", e))?;
-        *guard = Some(new_child);
-    }
+    // 1. 停旧 sidecar（含进程树），2. 重新 spawn
+    stop_backend_sidecar(app);
+    update_tray_status(app, TrayStatus::Starting);
+    start_backend_sidecar(app)?;
     // 3. emit 一个事件让前端知道已重启
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.emit("backend-restarted", ());
     }
-    // 4. 重启后同样起一次 ready probe，让前端能及时退出失败态
-    spawn_backend_ready_probe(app);
     Ok(())
+}
+
+// 重启 sidecar：杀旧 child，spawn 新 child，回写到 state。
+#[tauri::command]
+fn restart_backend_sidecar(app: AppHandle) -> Result<(), String> {
+    restart_backend_impl(&app)
+}
+
+fn backend_port() -> u16 {
+    env::var("BACKEND_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(BACKEND_DEFAULT_PORT)
 }
 
 // 后端就绪探测：异步轮询 GET /api/sys_check，要求 HTTP 200 才算就绪。
@@ -379,11 +700,8 @@ fn restart_backend_sidecar(
 // 没 bind 上立刻就死，banner 永远停在「后端进程已退出」。
 //
 // 真发一个 HTTP 请求拿 200 才算「这是我们的后端在响应」。
-fn spawn_backend_ready_probe(app: tauri::AppHandle) {
-    let port: u16 = env::var("BACKEND_PORT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(BACKEND_DEFAULT_PORT);
+fn spawn_backend_ready_probe(app: tauri::AppHandle, generation: u64) {
+    let port = backend_port();
     let addr: SocketAddr = format!("127.0.0.1:{}", port).parse().expect("invalid backend addr");
     let timeout = Duration::from_secs(BACKEND_STARTUP_TIMEOUT_SECS);
 
@@ -391,15 +709,24 @@ fn spawn_backend_ready_probe(app: tauri::AppHandle) {
         let start = Instant::now();
         let probe_interval = Duration::from_millis(500);
         loop {
+            // 重启后旧的 probe 线程可能还在跑，代次不匹配就直接退出，避免用旧结果覆盖新状态
+            if !is_current_sidecar_generation(generation) {
+                return;
+            }
             if probe_sys_check(&addr) {
-                if let Some(window) = app.get_webview_window("main") {
+                update_tray_status(&app, TrayStatus::Running);
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                     let _ = window.emit("backend-ready", port);
                     println!("Backend ready on port {} after {:?}", port, start.elapsed());
                 }
                 return;
             }
             if start.elapsed() >= timeout {
-                if let Some(window) = app.get_webview_window("main") {
+                if !is_current_sidecar_generation(generation) {
+                    return;
+                }
+                update_tray_status(&app, TrayStatus::Error);
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                     let payload = format!(
                         "后端在 {}s 内 /api/sys_check 未返回 200，疑似启动失败或端口 {} 被其他进程占用",
                         timeout.as_secs(),
@@ -449,6 +776,112 @@ fn probe_sys_check(addr: &SocketAddr) -> bool {
     head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
 }
 
+// ---------------- 日志 ----------------
+
+// 后端日志位置：sidecar 的 current_dir 被设成可执行文件目录，
+// app/utils/logger.py 里写的是相对路径 logs/app.log，所以这里是同一个坐标。
+fn backend_log_paths() -> (PathBuf, PathBuf) {
+    let base = env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    let log_dir = base.join("logs");
+    (log_dir.join("app.log"), log_dir)
+}
+
+fn reveal_path(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = std::process::Command::new("cmd");
+        // 第一个空参数是 explorer 的窗口标题占位，缺了会把路径当标题
+        cmd.arg("/C").arg("start").arg("").arg(path);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    };
+
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut cmd = std::process::Command::new("open");
+        cmd.arg(path);
+        cmd
+    };
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg(path);
+        cmd
+    };
+
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("无法打开日志文件（{}）：{}", path.display(), e))
+}
+
+// 打开后端日志：优先用系统默认程序打开 app.log；文件不存在就退到 logs 目录；
+// 目录都没有时把主窗口叫出来并让前端打开内置日志面板。
+#[tauri::command]
+fn open_backend_log(app: AppHandle) -> Result<String, String> {
+    let (log_file, log_dir) = backend_log_paths();
+    if log_file.exists() {
+        reveal_path(&log_file)?;
+        return Ok(log_file.display().to_string());
+    }
+    if log_dir.exists() {
+        reveal_path(&log_dir)?;
+        return Ok(log_dir.display().to_string());
+    }
+
+    show_main_window(&app);
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.emit("tray-open-logs", ());
+    }
+    Err(format!("未找到后端日志文件：{}", log_file.display()))
+}
+
+// ---------------- 环境诊断 ----------------
+
+#[derive(Serialize, Clone)]
+struct BackendEnvCheck {
+    exe_path: String,
+    path_has_non_ascii: bool,
+    path_has_space: bool,
+    parent_writable: bool,
+    port: u16,
+    port_in_use: bool,
+    ffmpeg_available: bool,
+    ffmpeg_path: Option<String>,
+    log_path: String,
+    platform: String,
+}
+
+// 启动失败时前端拿这份体检结果翻译成人话：路径含中文 / 端口被占 / 缺 FFmpeg / 目录不可写
+#[tauri::command]
+fn check_backend_environment() -> BackendEnvCheck {
+    let exe_path = env::current_exe().unwrap_or_default();
+    let diag = analyze_install_path(&exe_path);
+    let port = backend_port();
+    let ffmpeg = detect_ffmpeg();
+    let (log_file, _) = backend_log_paths();
+
+    BackendEnvCheck {
+        exe_path: diag.exe_path,
+        path_has_non_ascii: diag.path_has_non_ascii,
+        path_has_space: diag.path_has_space,
+        parent_writable: diag.parent_writable,
+        port,
+        // 端口占用判定：绑不上就说明有人（可能是上次残留的 sidecar）占着
+        port_in_use: TcpListener::bind(("127.0.0.1", port)).is_err(),
+        ffmpeg_available: ffmpeg.is_some(),
+        ffmpeg_path: ffmpeg,
+        log_path: log_file.display().to_string(),
+        platform: std::env::consts::OS.to_string(),
+    }
+}
+
 // 安装路径诊断：PyInstaller 在含非 ASCII / 空格的路径下加载 _internal/* 经常炸；
 // 父目录不可写时模型 / 配置 / 日志也无法落盘
 #[derive(Serialize, Clone)]
@@ -495,6 +928,33 @@ fn analyze_install_path(exe_path: &Path) -> InstallPathDiagnostics {
 fn get_install_path_diagnostics() -> InstallPathDiagnostics {
     let exe_path = env::current_exe().unwrap_or_default();
     analyze_install_path(&exe_path)
+}
+
+// ---------------- 开机自启 ----------------
+
+// 默认关闭：只有用户在「设置 → 桌面端」里打开后才会写系统启动项。
+#[tauri::command]
+fn get_autostart_enabled(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("读取开机自启状态失败：{}", e))
+}
+
+#[tauri::command]
+fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result.map_err(|e| {
+        format!(
+            "{}开机自启失败：{}（不会申请管理员权限，也不会创建系统服务）",
+            if enabled { "开启" } else { "关闭" },
+            e
+        )
+    })
 }
 
 // 可选：添加一个函数来动态更新 sidecar 的环境变量
