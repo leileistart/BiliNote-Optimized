@@ -1,15 +1,17 @@
 """Obsidian 知识库导出。
 
 职责：
-  1. 把一次 BiliNote 生成结果登记成 documents 记录（标签 / 合集 / 摘要等元信息）
-  2. 把笔记渲染成带 YAML frontmatter 的 Markdown，写入
+  1. 把一次 BiliNote 生成结果登记到「服务端笔记库地基」的 documents 表
+  2. 渲染带 YAML frontmatter + 系统/Agent 区块的 Markdown，写入
      <vault>/<folder>/<YYYY>/<MM>/<YYYY-MM-DD>-<slug>.md
-  3. 处理幂等与「用户在 Obsidian 里改过」的冲突保护
+  3. 重导出只替换 `<!-- bili:begin -->...<!-- bili:end -->` 系统区块，
+     保留 Agent 区块与用户在区块外写的内容
   4. 记录每次导出流水，并按配置触发 webhook
 
-设计约束：
-  - 导出失败只返回结构化结果 / 写失败记录，不抛到生成链路里
-  - 不依赖 LLM，元信息全部来自笔记结果文件与 documents 表
+文件契约：
+  - frontmatter 含 bili_schema / bili_id / bili_task_id
+  - 系统内容包在 bili 区块内
+  - `<!-- agent:begin -->...<!-- agent:end -->` 留给维护 Agent
 """
 
 import hashlib
@@ -17,7 +19,6 @@ import json
 import os
 import re
 import threading
-import uuid
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from pathlib import Path
@@ -26,7 +27,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 from app.db import knowledge_dao
-from app.db.models.knowledge import Document
 from app.services.knowledge_config_manager import (
     KnowledgeConfigError,
     KnowledgeConfigManager,
@@ -37,6 +37,13 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 DEFAULT_NOTE_OUTPUT_DIR = Path(os.getenv("NOTE_OUTPUT_DIR", "note_results"))
+
+# 文件契约版本；后续结构变更时升级这个值，维护 Agent 可据此分支处理
+BILI_SCHEMA = "bilinote.note/v1"
+BILI_BEGIN = "<!-- bili:begin -->"
+BILI_END = "<!-- bili:end -->"
+AGENT_BEGIN = "<!-- agent:begin -->"
+AGENT_END = "<!-- agent:end -->"
 
 PLATFORM_LABELS = {
     "bilibili": "B站",
@@ -50,10 +57,15 @@ PLATFORM_LABELS = {
 _UNSAFE_FILENAME_CHARS = re.compile(r"[^\w\-]+", re.UNICODE)
 _MULTI_DASH = re.compile(r"-{2,}")
 _SLUG_MAX_LEN = 60
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---[ \t]*(?:\r?\n|$)", re.DOTALL)
 
 STATUS_SUCCESS = "success"
+STATUS_PARTIAL = "partial_update"
 STATUS_CONFLICT = "conflict"
 STATUS_FAILED = "failed"
+
+# 视为「真正落盘」的状态
+_WRITTEN_STATUSES = (STATUS_SUCCESS, STATUS_PARTIAL, STATUS_CONFLICT)
 
 
 class KnowledgeExportError(Exception):
@@ -280,6 +292,7 @@ def _derive_metadata(payload: Dict[str, Any]) -> Dict[str, Any]:
     raw_info = audio_meta.get("raw_info")
     if not isinstance(raw_info, dict):
         raw_info = {}
+    transcript = payload.get("transcript") or {}
     platform = str(audio_meta.get("platform") or "").strip()
     video_id = str(audio_meta.get("video_id") or "").strip()
     markdown = payload.get("markdown") or ""
@@ -293,8 +306,11 @@ def _derive_metadata(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "title": str(audio_meta.get("title") or "").strip() or "未命名笔记",
         "platform": platform,
+        "video_id": video_id,
         "url": url,
         "duration": float(audio_meta.get("duration") or 0),
+        "cover_url": audio_meta.get("cover_url") or "",
+        "language": str(transcript.get("language") or "").strip(),
         "tags": _extract_tags(raw_info),
         "collections": _extract_collections(raw_info),
         "summary": extract_summary(markdown),
@@ -309,50 +325,115 @@ def register_document_from_note(
     db=None,
     note_output_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """把生成结果登记 / 更新到 documents 表，返回 document dict。
+    """把生成结果 upsert 到笔记库 documents 表，返回 document dict。
 
-    已存在时保留用户后续维护的 tags / collections / status，只用新笔记补齐空字段。
+    已存在时保留 favorite / 标签 / 合集等用户维护字段，只更新笔记内容与元信息。
     """
     payload = _as_payload(note)
+    processed_at: Optional[datetime] = None
     if not payload or not payload.get("audio_meta"):
-        payload, _ = load_note_payload(task_id, note_output_dir)
+        payload, processed_at = load_note_payload(task_id, note_output_dir)
 
     meta = _derive_metadata(payload)
-    row = knowledge_dao.get_document_by_task_id(task_id, db=db)
+    existing = knowledge_dao.get_document(task_id, db=db)
+    # 已有记录时保留用户/Agent 维护过的摘要、关键点、引用，只补空值
+    summary = (existing or {}).get("summary") or meta["summary"]
+    key_points = (existing or {}).get("key_points") or meta["key_points"]
+    quotes = (existing or {}).get("quotes") or meta["quotes"]
 
-    if row is None:
-        row = Document(
-            id=str(uuid.uuid4()),
-            bili_task_id=task_id,
-            title=meta["title"],
-            platform=meta["platform"],
-            url=meta["url"],
-            duration=meta["duration"],
-            summary=meta["summary"],
-        )
-        knowledge_dao.set_document_lists(row, tags=meta["tags"], collections=meta["collections"])
-        row.key_points = json.dumps(meta["key_points"], ensure_ascii=False)
-        row.quotes = json.dumps(meta["quotes"], ensure_ascii=False)
-    else:
-        row.title = meta["title"] or row.title
-        row.platform = meta["platform"] or row.platform
-        row.url = meta["url"] or row.url
-        row.duration = meta["duration"] or row.duration
-        row.summary = row.summary or meta["summary"]
-        if not _json_list(row.key_points):
-            row.key_points = json.dumps(meta["key_points"], ensure_ascii=False)
-        if not _json_list(row.quotes):
-            row.quotes = json.dumps(meta["quotes"], ensure_ascii=False)
-        if not _json_list(row.tags) and meta["tags"]:
-            knowledge_dao.set_document_lists(row, tags=meta["tags"])
-        if not _json_list(row.collections) and meta["collections"]:
-            knowledge_dao.set_document_lists(row, collections=meta["collections"])
+    document = knowledge_dao.upsert_document(
+        document_id=task_id,
+        task_id=task_id,
+        video_id=meta["video_id"],
+        platform=meta["platform"],
+        title=meta["title"],
+        duration=meta["duration"],
+        cover_url=meta["cover_url"],
+        source_url=meta["url"],
+        language=meta["language"],
+        summary=summary,
+        content=payload.get("markdown") or None,
+        key_points=key_points,
+        quotes=quotes,
+        status="processed",
+        created_at=processed_at,
+        db=db,
+    )
+    if document is None:
+        raise KnowledgeExportError(f"写入笔记库失败：{task_id}")
 
-    saved = knowledge_dao.save_document(row, db=db)
-    return knowledge_dao.document_to_dict(saved)
+    # 关系表 / JSON 列都为空时，用生成时的平台标签兜底（不落库，避免污染用户标签体系）
+    if not document.get("tags") and meta["tags"]:
+        document["tags"] = meta["tags"]
+    if not document.get("collections") and meta["collections"]:
+        document["collections"] = meta["collections"]
+    return document
 
 
-# ---------------- Markdown 渲染 ----------------
+# ---------------- 文件契约：frontmatter / 系统区块 / Agent 区块 ----------------
+
+
+def split_frontmatter(text: str) -> Tuple[str, str]:
+    """拆出 YAML frontmatter（含 --- 分隔符）与其余内容。"""
+    match = _FRONTMATTER_RE.match(text or "")
+    if not match:
+        return "", text or ""
+    return match.group(0), (text or "")[match.end():]
+
+
+def _frontmatter_data(raw: str) -> Dict[str, Any]:
+    if not raw:
+        return {}
+    inner = raw.split("\n", 1)[1] if "\n" in raw else ""
+    inner = inner.rsplit("---", 1)[0]
+    try:
+        data = yaml.safe_load(inner) or {}
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def find_system_block(text: str) -> Optional[Tuple[int, int]]:
+    """返回最后一个系统区块的 (start, end)；标记不完整时返回 None。"""
+    start = text.rfind(BILI_BEGIN)
+    if start == -1:
+        return None
+    end = text.find(BILI_END, start + len(BILI_BEGIN))
+    if end == -1:
+        return None
+    return start, end + len(BILI_END)
+
+
+def has_agent_block(text: str) -> bool:
+    return AGENT_BEGIN in text and AGENT_END in text
+
+
+def render_frontmatter(document: Dict[str, Any], processed_at: datetime) -> str:
+    platform = document.get("platform") or ""
+    frontmatter = {
+        "title": document.get("title") or "",
+        "source": PLATFORM_LABELS.get(platform, platform or "未知来源"),
+        "platform": platform,
+        "url": document.get("source_url") or "",
+        "duration": int(document.get("duration") or 0),
+        "processed_at": processed_at.strftime("%Y-%m-%dT%H:%M:%S"),
+        "tags": document.get("tags") or [],
+        "summary": _one_line(document.get("summary") or ""),
+        "key_points": document.get("key_points") or [],
+        "quotes": document.get("quotes") or [],
+        "related": [f"[[{name}]]" for name in (document.get("collections") or [])],
+        "bili_schema": BILI_SCHEMA,
+        "bili_id": document.get("document_id") or "",
+        "bili_task_id": document.get("task_id") or document.get("document_id") or "",
+        "status": document.get("status") or "processed",
+    }
+    yaml_text = yaml.safe_dump(
+        frontmatter,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,
+    ).strip()
+    return f"---\n{yaml_text}\n---\n"
 
 
 def build_original_quotes_section(
@@ -396,44 +477,71 @@ def build_original_quotes_section(
     return "\n".join(lines)
 
 
-def render_markdown(
+def render_system_content(
     document: Dict[str, Any],
     body: str,
     segments: List[Dict[str, Any]],
-    processed_at: datetime,
 ) -> str:
-    """生成最终写入 Obsidian 的 Markdown（YAML frontmatter + 原笔记正文 + 原片引用）。"""
-    platform = document.get("platform") or ""
-    frontmatter = {
-        "title": document.get("title") or "",
-        "source": PLATFORM_LABELS.get(platform, platform or "未知来源"),
-        "platform": platform,
-        "url": document.get("url") or "",
-        "duration": int(document.get("duration") or 0),
-        "processed_at": processed_at.strftime("%Y-%m-%dT%H:%M:%S"),
-        "tags": document.get("tags") or [],
-        "summary": _one_line(document.get("summary") or ""),
-        "key_points": document.get("key_points") or [],
-        "quotes": document.get("quotes") or [],
-        "related": [f"[[{name}]]" for name in (document.get("collections") or [])],
-        "bili_task_id": document.get("bili_task_id") or "",
-        "status": document.get("status") or "processed",
-    }
-    yaml_text = yaml.safe_dump(
-        frontmatter,
-        allow_unicode=True,
-        sort_keys=False,
-        default_flow_style=False,
-    ).strip()
-
+    """系统生成内容：原笔记正文 + 原片引用。"""
     quotes_section = build_original_quotes_section(
         segments=segments,
-        platform=platform,
-        url=document.get("url") or "",
+        platform=document.get("platform") or "",
+        url=document.get("source_url") or "",
         markdown=body,
     )
+    return f"{(body or '').strip()}\n\n{quotes_section}"
 
-    return f"---\n{yaml_text}\n---\n\n{(body or '').strip()}\n\n{quotes_section}\n"
+
+def render_agent_block() -> str:
+    return f"{AGENT_BEGIN}\n\n{AGENT_END}"
+
+
+def render_new_file(frontmatter: str, system_content: str) -> str:
+    """首次导出 / 冲突另存时使用的完整文件内容。"""
+    return (
+        f"{frontmatter}\n"
+        f"{BILI_BEGIN}\n\n{system_content}\n\n{BILI_END}\n\n"
+        f"{render_agent_block()}\n"
+    )
+
+
+def apply_system_update(
+    existing_text: str,
+    frontmatter: str,
+    system_content: str,
+    document: Dict[str, Any],
+) -> Tuple[str, str]:
+    """在已有文件上更新系统内容。
+
+    - 有完整 bili 标记：只替换系统区块，Agent 区块与区块外内容原样保留
+    - 标记被删除 / 不完整：不整篇覆盖，追加一个新的系统区块（必要时补 Agent 区块），
+      返回 partial_update
+    """
+    fm_raw, rest = split_frontmatter(existing_text)
+    span = find_system_block(rest)
+
+    if span is not None:
+        block = f"{BILI_BEGIN}\n\n{system_content}\n\n{BILI_END}"
+        new_rest = rest[: span[0]] + block + rest[span[1]:]
+        return f"{frontmatter}{new_rest}", "updated"
+
+    # 标记缺失：只在 frontmatter 确认是本系统生成时替换头部，否则保持原文不动
+    fm_data = _frontmatter_data(fm_raw)
+    ours = bool(fm_data) and (
+        str(fm_data.get("bili_id") or "") == str(document.get("document_id") or "")
+        or str(fm_data.get("bili_task_id") or "") == str(document.get("task_id") or "")
+    )
+    if ours:
+        prefix = f"{frontmatter}{rest}"
+    else:
+        prefix = existing_text
+
+    if not prefix.endswith("\n"):
+        prefix += "\n"
+    appended = f"\n{BILI_BEGIN}\n\n{system_content}\n\n{BILI_END}\n"
+    if not has_agent_block(prefix):
+        appended += f"\n{render_agent_block()}\n"
+    return prefix + appended, STATUS_PARTIAL
 
 
 # ---------------- 路径 / 冲突 / 写入 ----------------
@@ -482,6 +590,19 @@ def _atomic_write(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
+def _parse_dt(raw: Any) -> Optional[datetime]:
+    if not raw:
+        return None
+    if isinstance(raw, datetime):
+        return raw
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(str(raw), fmt)
+        except ValueError:
+            continue
+    return None
+
+
 def _dispatch_webhook(config: Dict[str, Any], payload: Dict[str, Any]) -> None:
     """webhook 失败只记日志，绝不影响导出本身。"""
     if not (config.get("webhook_enabled") and config.get("webhook_url")):
@@ -503,7 +624,7 @@ def _dispatch_webhook(config: Dict[str, Any], payload: Dict[str, Any]) -> None:
 
 
 class ObsidianExporter:
-    """把 documents 记录导出到 Obsidian vault。"""
+    """把笔记库 documents 记录导出到 Obsidian vault。"""
 
     def __init__(
         self,
@@ -527,6 +648,7 @@ class ObsidianExporter:
         logger.warning(f"知识库导出失败 (document_id={document_id})：{message}")
         return {
             "document_id": document_id,
+            "bili_id": document_id,
             "bili_task_id": "",
             "status": STATUS_FAILED,
             "file_path": "",
@@ -538,10 +660,10 @@ class ObsidianExporter:
         }
 
     def _resolve_document(self, document_id: str, db=None) -> Optional[Dict[str, Any]]:
-        row = knowledge_dao.get_document(document_id, db=db)
-        if row is not None:
-            return knowledge_dao.document_to_dict(row)
-        # 兼容：传入的是历史 task_id，且还没有 documents 记录
+        document = knowledge_dao.get_document(document_id, db=db)
+        if document is not None:
+            return document
+        # 兼容：传入历史 task_id，且笔记库还没有这条记录
         note_file = self.note_output_dir / f"{document_id}.json"
         if note_file.exists():
             try:
@@ -551,6 +673,94 @@ class ObsidianExporter:
             except Exception as e:
                 logger.warning(f"补登记文档失败 (task_id={document_id})：{e}")
         return None
+
+    def _load_document_body(
+        self,
+        document: Dict[str, Any],
+    ) -> Tuple[str, List[Dict[str, Any]], datetime, Dict[str, Any]]:
+        """优先读 note_results JSON（含转写分段），缺失时回退 documents.content。"""
+        document_id = document.get("document_id") or ""
+        task_id = document.get("task_id") or document_id
+        for candidate in dict.fromkeys([task_id, document_id]):
+            if not candidate:
+                continue
+            try:
+                payload, processed_at = load_note_payload(candidate, self.note_output_dir)
+            except KnowledgeExportError:
+                continue
+            body = payload.get("markdown") or document.get("content") or ""
+            transcript = payload.get("transcript") or {}
+            segments = transcript.get("segments") or []
+            return body, segments, processed_at, payload
+
+        body = document.get("content") or ""
+        processed_at = _parse_dt(document.get("created_at")) or datetime.now()
+        return body, [], processed_at, {}
+
+    @staticmethod
+    def _refresh_document_from_payload(
+        document: Dict[str, Any],
+        payload: Dict[str, Any],
+        db=None,
+    ) -> Dict[str, Any]:
+        """note_results 比 documents 新时（手动重生成），用 JSON 刷新元信息与正文。"""
+        if not payload:
+            return document
+        meta = _derive_metadata(payload)
+        updated = knowledge_dao.upsert_document(
+            document_id=document["document_id"],
+            task_id=document.get("task_id") or document["document_id"],
+            video_id=meta["video_id"] or None,
+            platform=meta["platform"] or None,
+            title=meta["title"] or None,
+            duration=meta["duration"] if meta["duration"] else None,
+            cover_url=meta["cover_url"] or None,
+            source_url=meta["url"] or None,
+            language=meta["language"] or None,
+            content=payload.get("markdown") or None,
+            db=db,
+        )
+        return updated or document
+
+    @staticmethod
+    def _enrich_from_payload(
+        document: Dict[str, Any],
+        payload: Dict[str, Any],
+        db=None,
+    ) -> Dict[str, Any]:
+        """摘要 / 关键点 / 引用 / 标签兜底：数据库优先，缺失时用正文与 note JSON 补。"""
+        body = payload.get("markdown") or document.get("content") or ""
+        meta = _derive_metadata(payload) if payload else {}
+
+        changed = False
+        if not document.get("summary") and body:
+            document["summary"] = extract_summary(body)
+            changed = changed or bool(document["summary"])
+        if not document.get("key_points") and body:
+            document["key_points"] = extract_key_points(body)
+            changed = changed or bool(document["key_points"])
+        if not document.get("quotes") and body:
+            document["quotes"] = extract_quotes(body)
+            changed = changed or bool(document["quotes"])
+
+        # 标签 / 合集：关系表 > 旧 JSON 列 > note JSON（raw_info）
+        if not document.get("tags") and meta.get("tags"):
+            document["tags"] = meta["tags"]
+        if not document.get("collections") and meta.get("collections"):
+            document["collections"] = meta["collections"]
+
+        if changed:
+            try:
+                knowledge_dao.update_document_meta(
+                    document_id=document["document_id"],
+                    summary=document.get("summary"),
+                    key_points=document.get("key_points"),
+                    quotes=document.get("quotes"),
+                    db=db,
+                )
+            except Exception as e:
+                logger.warning(f"回写文档元信息失败（不影响导出）: {e}")
+        return document
 
     def export_document(
         self,
@@ -568,109 +778,137 @@ class ObsidianExporter:
         if document is None:
             return self._fail(document_id, f"未找到对应的笔记文档：{document_id}", db=db)
 
-        task_id = document["bili_task_id"]
+        body, segments, processed_at, payload = self._load_document_body(document)
+        if not body.strip():
+            return self._fail(document["document_id"], "笔记正文为空，无法导出", db=db)
+
         try:
-            payload, processed_at = load_note_payload(task_id, self.note_output_dir)
-        except KnowledgeExportError as e:
-            return self._fail(document["id"], str(e), db=db)
-
-        body = payload.get("markdown") or ""
-        transcript = payload.get("transcript") or {}
-        segments = transcript.get("segments") or []
-
-        # 摘要 / 关键点 / 引用缺失时从正文补齐，保证 frontmatter 不为空
-        changed = False
-        if not document.get("summary"):
-            document["summary"] = extract_summary(body)
-            changed = bool(document["summary"])
-        if not document.get("key_points"):
-            document["key_points"] = extract_key_points(body)
-            changed = changed or bool(document["key_points"])
-        if not document.get("quotes"):
-            document["quotes"] = extract_quotes(body)
-            changed = changed or bool(document["quotes"])
-        if changed:
-            self._persist_enrichment(document, db=db)
+            document = self._refresh_document_from_payload(document, payload, db=db)
+        except Exception as e:
+            logger.warning(f"用笔记结果刷新 documents 失败（继续使用库内数据）：{e}")
+        document = self._enrich_from_payload(document, payload, db=db)
 
         try:
             vault_path = self.config_manager.resolve_vault_path(config)
         except KnowledgeConfigError as e:
-            return self._fail(document["id"], str(e), db=db)
+            return self._fail(document["document_id"], str(e), db=db)
 
         folder = config.get("target_folder") or "BiliNote/Inbox"
         slug = slugify(document.get("title") or "")
         target = build_target_path(Path(vault_path), folder, processed_at, slug)
 
-        content = render_markdown(document, body, segments, processed_at)
-        content_hash = _sha256(content)
+        frontmatter = render_frontmatter(document, processed_at)
+        system_content = render_system_content(document, body, segments)
+        new_file = render_new_file(frontmatter, system_content)
 
-        last = knowledge_dao.get_last_export(document["id"], db=db)
-        conflict = False
-        message = ""
-
+        last = knowledge_dao.get_last_export(document["document_id"], db=db)
         last_path = Path(last.file_path) if last and last.file_path else None
-        # 只有「上次导出的文件与当前配置落在同一目录」时才复用该文件：
-        #   - 保持 -v2/-v3 的版本链，避免用户改过之后每次导出都新增版本
-        #   - 标题变化时文件名保持稳定，Obsidian 双链不会断
-        # 一旦用户改了 vault / 目标文件夹，就按新位置重新落盘。
         same_location = bool(last_path and last_path.parent == target.parent)
 
-        if same_location and last_path.exists():
-            try:
-                last_actual_hash = _file_sha256(last_path)
-            except OSError as e:
-                return self._fail(document["id"], f"读取已有笔记失败：{last_path}（{e}）", db=db)
+        status = STATUS_SUCCESS
+        message = ""
+        final_text = new_file
+        conflict = False
+        needs_write = True
 
-            if last_actual_hash != last.content_hash:
-                # 上次导出的文件被用户改过：保留原文件，另存新版本
-                target = _next_version_path(last_path)
-                conflict = True
-                message = (
-                    f"目标文件已被手动修改，未覆盖原文件，已另存为 {target.name}"
+        if same_location and last_path.exists():
+            target = last_path
+            try:
+                existing_text = last_path.read_text(encoding="utf-8")
+            except OSError as e:
+                return self._fail(
+                    document["document_id"],
+                    f"读取已有笔记失败：{last_path}（{e}）",
+                    db=db,
                 )
-            else:
-                target = last_path
-                if last.content_hash == content_hash:
-                    message = "内容未变化，已幂等跳过写入"
-        else:
-            if target.exists():
-                try:
-                    target_hash = _file_sha256(target)
-                except OSError as e:
-                    return self._fail(document["id"], f"读取目标文件失败：{target}（{e}）", db=db)
-                if target_hash == content_hash:
-                    message = "内容未变化，已幂等跳过写入"
+            existing_hash = _sha256(existing_text)
+            has_block = find_system_block(existing_text) is not None
+
+            if has_block:
+                # 正常契约文件：无论用户是否改过，都只替换系统区块
+                final_text, mode = apply_system_update(
+                    existing_text, frontmatter, system_content, document
+                )
+                if mode == STATUS_PARTIAL:
+                    status = STATUS_PARTIAL
+                    message = "检测到系统标记缺失，未整篇覆盖，已追加新的系统区块（partial_update）"
+                elif final_text == existing_text:
+                    needs_write = False
+                    message = "内容未变化，已幂等保留现有文件"
                 else:
-                    # 没有导出记录的文件视为用户自己的内容，绝不覆盖
-                    target = _next_version_path(target)
-                    conflict = True
-                    message = f"目标位置已有同名文件，未覆盖，已另存为 {target.name}"
+                    message = "已原地更新系统区块"
+            elif existing_hash != (last.content_hash or ""):
+                # 标记被手删且内容被改过：追加新区块，partial_update
+                final_text, mode = apply_system_update(
+                    existing_text, frontmatter, system_content, document
+                )
+                status = STATUS_PARTIAL
+                message = "检测到系统标记缺失，未整篇覆盖，已追加新的系统区块（partial_update）"
+            elif existing_hash == _sha256(new_file):
+                final_text = existing_text
+                needs_write = False
+                message = "内容未变化，已幂等跳过写入"
             else:
+                # 文件未被改过（可能是旧版无标记格式）：安全整篇升级
+                final_text = new_file
                 message = "导出成功"
+        elif target.exists():
+            try:
+                existing_text = target.read_text(encoding="utf-8")
+            except OSError as e:
+                return self._fail(
+                    document["document_id"],
+                    f"读取目标文件失败：{target}（{e}）",
+                    db=db,
+                )
+
+            if find_system_block(existing_text) is not None:
+                final_text, mode = apply_system_update(
+                    existing_text, frontmatter, system_content, document
+                )
+                if mode == STATUS_PARTIAL:
+                    status = STATUS_PARTIAL
+                    message = "目标文件系统标记不完整，已追加新的系统区块（partial_update）"
+                elif final_text == existing_text:
+                    needs_write = False
+                    message = "内容未变化，已幂等保留现有文件"
+                else:
+                    message = "已原地更新系统区块"
+            elif _sha256(existing_text) == _sha256(new_file):
+                final_text = existing_text
+                needs_write = False
+                message = "内容未变化，已幂等跳过写入"
+            else:
+                # 没有系统标记、内容也不同：视为用户文件，另存版本
+                target = _next_version_path(target)
+                final_text = new_file
+                status = STATUS_CONFLICT
+                conflict = True
+                message = f"目标文件没有系统标记且内容不同，未覆盖，已另存为 {target.name}"
+        else:
+            message = "导出成功"
 
         if not message:
             message = "导出成功"
 
-        already_written = bool(
-            last
-            and last.file_path == str(target)
-            and last.content_hash == content_hash
-            and target.exists()
-        )
-        if not already_written:
+        if needs_write:
             try:
-                _atomic_write(target, content)
+                _atomic_write(target, final_text)
             except OSError as e:
-                return self._fail(document["id"], f"写入 Obsidian vault 失败：{target}（{e}）", db=db)
+                return self._fail(
+                    document["document_id"],
+                    f"写入 Obsidian vault 失败：{target}（{e}）",
+                    db=db,
+                )
 
-        status = STATUS_CONFLICT if conflict else STATUS_SUCCESS
+        content_hash = _sha256(final_text)
         try:
             knowledge_dao.add_export_record(
-                document_id=document["id"],
+                document_id=document["document_id"],
                 file_path=str(target),
                 status=status,
                 content_hash=content_hash,
-                error=message if conflict else "",
+                error=message if status in (STATUS_CONFLICT, STATUS_PARTIAL) else "",
                 db=db,
             )
         except Exception as e:
@@ -679,12 +917,13 @@ class ObsidianExporter:
 
         exported_at = (now or datetime.now()).isoformat(timespec="seconds")
         result = {
-            "document_id": document["id"],
-            "bili_task_id": task_id,
+            "document_id": document["document_id"],
+            "bili_id": document["document_id"],
+            "bili_task_id": document.get("task_id") or document["document_id"],
             "status": status,
             "file_path": str(target),
             "message": message,
-            "error": message if conflict else "",
+            "error": message if status in (STATUS_CONFLICT, STATUS_PARTIAL) else "",
             "content_hash": content_hash,
             "exported_at": exported_at,
             "conflict": conflict,
@@ -692,27 +931,17 @@ class ObsidianExporter:
 
         _dispatch_webhook(config, {
             "event": "knowledge.export",
-            **{k: result[k] for k in ("document_id", "bili_task_id", "status", "file_path", "exported_at")},
+            **{k: result[k] for k in (
+                "document_id", "bili_id", "bili_task_id", "status", "file_path", "exported_at"
+            )},
             "title": document.get("title") or "",
-            "url": document.get("url") or "",
+            "url": document.get("source_url") or "",
             "conflict": conflict,
         })
-        logger.info(f"知识库导出完成 (document_id={document['id']}, status={status}, path={target})")
+        logger.info(
+            f"知识库导出完成 (document_id={document['document_id']}, status={status}, path={target})"
+        )
         return result
-
-    @staticmethod
-    def _persist_enrichment(document: Dict[str, Any], db=None) -> None:
-        """把从正文补齐的摘要 / 关键点 / 引用写回 documents。"""
-        try:
-            row = knowledge_dao.get_document(document["id"], db=db)
-            if row is None:
-                return
-            row.summary = document.get("summary") or row.summary
-            row.key_points = json.dumps(document.get("key_points") or [], ensure_ascii=False)
-            row.quotes = json.dumps(document.get("quotes") or [], ensure_ascii=False)
-            knowledge_dao.save_document(row, db=db)
-        except Exception as e:
-            logger.warning(f"回写文档元信息失败（不影响导出）: {e}")
 
 
 def handle_note_generated(
@@ -728,12 +957,16 @@ def handle_note_generated(
     """
     result: Dict[str, Any] = {"registered": False, "exported": False, "reason": ""}
     try:
-        document = register_document_from_note(
-            task_id, note=note, db=db,
-            note_output_dir=(exporter.note_output_dir if exporter else None),
-        )
+        # 笔记库地基可能已经在生成链路里 upsert 过 documents，这里只在缺失时补登记，
+        # 避免两条写入路径互相覆盖。
+        document = knowledge_dao.get_document(task_id, db=db)
+        if document is None:
+            document = register_document_from_note(
+                task_id, note=note, db=db,
+                note_output_dir=(exporter.note_output_dir if exporter else None),
+            )
         result["registered"] = True
-        result["document_id"] = document["id"]
+        result["document_id"] = document["document_id"]
     except Exception as e:
         logger.warning(f"登记知识库文档失败（不影响笔记生成）: {e}")
         result["reason"] = f"登记文档失败：{e}"
@@ -748,8 +981,8 @@ def handle_note_generated(
         if not config.get("auto_export"):
             result["reason"] = "未开启自动导出"
             return result
-        export_result = exp.export_document(document["id"], db=db)
-        result["exported"] = export_result["status"] in (STATUS_SUCCESS, STATUS_CONFLICT)
+        export_result = exp.export_document(document["document_id"], db=db)
+        result["exported"] = export_result["status"] in _WRITTEN_STATUSES
         result["export"] = export_result
         result["reason"] = export_result["message"]
     except Exception as e:

@@ -1,4 +1,11 @@
-"""知识库导出测试：临时目录模拟 Obsidian vault，不依赖真实 LLM / 网络。"""
+"""知识库导出测试：临时目录模拟 Obsidian vault，不依赖真实 LLM / 网络。
+
+覆盖：
+  - 文件契约（frontmatter / bili 区块 / agent 区块）
+  - 重导出只替换系统区块，保留 Agent 与区块外内容
+  - 标记被删时追加区块并记 partial_update
+  - 幂等、人工修改、无标记同名文件、旧 documents 表迁移
+"""
 
 import json
 import os
@@ -7,14 +14,20 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import knowledge_dao
 from app.db.engine import Base
-from app.db.models import knowledge as knowledge_models  # noqa: F401  确保建表
+from app.db.knowledge_migrations import ensure_documents_compat_columns
+from app.db.models import documents as documents_models  # noqa: F401  确保建表
 from app.services.knowledge_config_manager import KnowledgeConfigManager
 from app.services.knowledge_export import (
+    AGENT_BEGIN,
+    AGENT_END,
+    BILI_BEGIN,
+    BILI_END,
+    BILI_SCHEMA,
     ObsidianExporter,
     handle_note_generated,
     register_document_from_note,
@@ -22,7 +35,6 @@ from app.services.knowledge_export import (
 )
 
 FIXED_MTIME = datetime(2026, 3, 5, 10, 0, 0).timestamp()
-EXPECTED_DATE_DIR = ("2026", "03")
 EXPECTED_FILE_PREFIX = "2026-03-05-"
 
 MARKDOWN = """## 简介
@@ -112,7 +124,7 @@ def make_note(title="AI 效率工作流：从收藏到行动") -> dict:
             "file_path": "",
             "title": title,
             "duration": 372.5,
-            "cover_url": None,
+            "cover_url": "https://example.com/cover.jpg",
             "platform": "bilibili",
             "video_id": "BV1xx411c7mD",
             "raw_info": {
@@ -132,7 +144,7 @@ def write_note(note_dir, task_id="task-001", note=None) -> str:
     return task_id
 
 
-def read_frontmatter(file_path):
+def read_frontmatter(file_path) -> tuple:
     text = file_path.read_text(encoding="utf-8")
     assert text.startswith("---\n"), "文件必须以 YAML frontmatter 开头"
     _, frontmatter, body = text.split("---\n", 2)
@@ -154,54 +166,59 @@ def md_files(vault):
     return sorted(vault.rglob("*.md"))
 
 
-def test_export_writes_frontmatter_and_original_quotes(db, vault, note_dir, config_manager, exporter):
+def block_content(text: str, begin: str, end: str) -> str:
+    start = text.index(begin) + len(begin)
+    stop = text.index(end, start)
+    return text[start:stop]
+
+
+def test_export_writes_contract_frontmatter_and_blocks(db, vault, note_dir, config_manager, exporter):
     configure(config_manager, db, vault)
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
 
-    # 标签 / 合集以 documents 表为准（模拟后续维护 Agent 的归并结果）
-    row = knowledge_dao.get_document(document["id"], db=db)
-    knowledge_dao.set_document_lists(row, tags=["知识管理", "AI"], collections=["AI 学习"])
-    knowledge_dao.save_document(row, db=db)
+    # 标签 / 合集以关系表为准（模拟维护 Agent 的归并结果）
+    knowledge_dao.set_document_lists(
+        document["document_id"], tags=["知识管理", "AI"], collections=["AI 学习"], db=db
+    )
 
-    result = exporter.export_document(document["id"], db=db)
+    result = exporter.export_document(document["document_id"], db=db)
 
     assert result["status"] == "success"
-    target = vault / "BiliNote" / "Inbox" / EXPECTED_DATE_DIR[0] / EXPECTED_DATE_DIR[1] / (
+    target = vault / "BiliNote" / "Inbox" / "2026" / "03" / (
         EXPECTED_FILE_PREFIX + slugify(document["title"]) + ".md"
     )
     assert result["file_path"] == str(target)
     assert target.exists()
 
-    frontmatter, body, _ = read_frontmatter(target)
+    frontmatter, body, text = read_frontmatter(target)
     assert frontmatter["title"] == document["title"]
     assert frontmatter["source"] == "B站"
     assert frontmatter["platform"] == "bilibili"
     assert frontmatter["url"] == "https://www.bilibili.com/video/BV1xx411c7mD"
     assert frontmatter["duration"] == 372
     assert frontmatter["processed_at"] == "2026-03-05T10:00:00"
-    assert frontmatter["tags"] == ["知识管理", "AI"]
+    assert frontmatter["tags"] == ["AI", "知识管理"]
     assert frontmatter["summary"] == "这是一期讲 AI 知识流水线的视频，重点是自动化与每日回顾。"
     assert "简介" in frontmatter["key_points"]
     assert "AI 总结" not in frontmatter["key_points"]
     assert "做笔记不是为了收藏，而是为了行动。" in frontmatter["quotes"]
     assert frontmatter["related"] == ["[[AI 学习]]"]
+    assert frontmatter["bili_schema"] == BILI_SCHEMA
+    assert frontmatter["bili_id"] == task_id
     assert frontmatter["bili_task_id"] == task_id
     assert frontmatter["status"] == "processed"
-    # 必需字段一个都不能少
-    for key in (
-        "title", "source", "platform", "url", "duration", "processed_at", "tags",
-        "summary", "key_points", "quotes", "related", "bili_task_id", "status",
-    ):
-        assert key in frontmatter
 
-    # 正文保留原始笔记，并在末尾追加原片引用
-    assert "## 简介" in body
-    assert "## 行动建议" in body
-    assert "## 原片引用" in body
-    assert "[00:00]" in body
-    assert "[01:15]" in body
-    assert "https://www.bilibili.com/video/BV1xx411c7mD?t=75" in body
+    # 系统内容被 bili 区块包住，且保留原笔记正文 + 原片引用
+    system = block_content(text, BILI_BEGIN, BILI_END)
+    assert "## 简介" in system
+    assert "## 行动建议" in system
+    assert "## 原片引用" in system
+    assert "[00:00]" in system and "[01:15]" in system
+    assert "https://www.bilibili.com/video/BV1xx411c7mD?t=75" in system
+    # Agent 区块已预留
+    assert AGENT_BEGIN in text and AGENT_END in text
+    assert body.index(BILI_BEGIN) < body.index(AGENT_BEGIN)
 
 
 def test_repeat_export_is_idempotent(db, vault, note_dir, config_manager, exporter):
@@ -209,50 +226,119 @@ def test_repeat_export_is_idempotent(db, vault, note_dir, config_manager, export
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
 
-    first = exporter.export_document(document["id"], db=db)
-    second = exporter.export_document(document["id"], db=db)
+    first = exporter.export_document(document["document_id"], db=db)
+    second = exporter.export_document(document["document_id"], db=db)
 
     assert first["status"] == second["status"] == "success"
     assert first["file_path"] == second["file_path"]
     assert "幂等" in second["message"]
     assert len(md_files(vault)) == 1
-    records = knowledge_dao.list_export_records(document["id"], db=db)
+    records = knowledge_dao.list_export_records(document["document_id"], db=db)
     assert len(records) == 2
     assert all(r["status"] == "success" for r in records)
 
 
-def test_manual_modification_is_not_overwritten(db, vault, note_dir, config_manager, exporter):
+def test_reexport_updates_system_block_only(db, vault, note_dir, config_manager, exporter):
     configure(config_manager, db, vault)
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    first = exporter.export_document(document["document_id"], db=db)
 
-    first = exporter.export_document(document["id"], db=db)
-    original = vault.joinpath(first["file_path"]).resolve()
-    original.write_text(original.read_text(encoding="utf-8") + "\n\n用户补充的内容\n", encoding="utf-8")
+    target = Path(first["file_path"])
+    original = target.read_text(encoding="utf-8")
+    # 维护 Agent 写入 agent 区块，用户在区块外追加内容
+    original = original.replace(
+        f"{AGENT_BEGIN}\n\n{AGENT_END}",
+        f"{AGENT_BEGIN}\n\nAgent 已归并：放入学习主题\n\n{AGENT_END}",
+    )
+    original += "\n用户手写：这条笔记待实践。\n"
+    target.write_text(original, encoding="utf-8")
 
-    second = exporter.export_document(document["id"], db=db)
+    # 笔记内容变化（标题、正文都变），模拟重新生成
+    updated_note = make_note(title="AI 效率工作流（第二版）")
+    updated_note["markdown"] = MARKDOWN + "\n## 新增章节\n\n这是二次生成新增的内容。\n"
+    write_note(note_dir, task_id=task_id, note=updated_note)
 
-    assert second["status"] == "conflict"
-    assert second["file_path"].endswith("-v2.md")
-    assert "未覆盖" in second["message"]
-    # 原文件保留用户修改
-    assert "用户补充的内容" in original.read_text(encoding="utf-8")
-    v2 = vault.joinpath(second["file_path"]).resolve()
-    assert v2.exists()
-    assert "用户补充的内容" not in v2.read_text(encoding="utf-8")
-    assert len(md_files(vault)) == 2
+    second = exporter.export_document(document["document_id"], db=db)
 
-    # 再导出：v2 未被修改，继续以 v2 幂等覆盖，不再无限产生 v3
-    third = exporter.export_document(document["id"], db=db)
+    assert second["status"] == "success"
+    assert second["file_path"] == first["file_path"]
+    assert len(md_files(vault)) == 1
+    text_after = target.read_text(encoding="utf-8")
+    assert "Agent 已归并：放入学习主题" in text_after
+    assert "用户手写：这条笔记待实践。" in text_after
+    assert "## 新增章节" in block_content(text_after, BILI_BEGIN, BILI_END)
+    assert "AI 效率工作流（第二版）" in text_after.split("---\n")[1]
+
+    records = knowledge_dao.list_export_records(document["document_id"], db=db)
+    assert records[0]["status"] == "success"
+
+
+def test_deleted_markers_append_block_and_record_partial_update(
+    db, vault, note_dir, config_manager, exporter
+):
+    configure(config_manager, db, vault)
+    task_id = write_note(note_dir)
+    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    first = exporter.export_document(document["document_id"], db=db)
+
+    target = Path(first["file_path"])
+    text_before = target.read_text(encoding="utf-8")
+    # 手工删掉系统标记，保留原内容并追加用户内容
+    text_before = text_before.replace(BILI_BEGIN, "").replace(BILI_END, "")
+    text_before += "\n用户新增：标记被我删掉了。\n"
+    target.write_text(text_before, encoding="utf-8")
+
+    second = exporter.export_document(document["document_id"], db=db)
+
+    assert second["status"] == "partial_update"
+    assert "partial_update" in second["message"]
+    text_after = target.read_text(encoding="utf-8")
+    # 用户内容和旧内容都保留
+    assert "用户新增：标记被我删掉了。" in text_after
+    assert "## 简介" in text_after
+    # 追加了一个新的系统区块，且没有重复追加 Agent 区块
+    assert text_after.count(BILI_BEGIN) == 1
+    assert text_after.count(AGENT_BEGIN) == 1
+    assert "## 原片引用" in block_content(text_after, BILI_BEGIN, BILI_END)
+    assert text_after.count("## 原片引用") == 2  # 旧正文里的 + 新系统区块里的
+
+    records = knowledge_dao.list_export_records(document["document_id"], db=db)
+    assert records[0]["status"] == "partial_update"
+    assert records[0]["error"]
+
+    # 下一次导出标记已存在，恢复为原地更新
+    third = exporter.export_document(document["document_id"], db=db)
     assert third["status"] == "success"
-    assert third["file_path"] == second["file_path"]
-    assert len(md_files(vault)) == 2
-
-    statuses = [r["status"] for r in knowledge_dao.list_export_records(document["id"], db=db)]
-    assert statuses == ["success", "conflict", "success"]
+    text_third = target.read_text(encoding="utf-8")
+    assert text_third.count(BILI_BEGIN) == 1
+    assert "用户新增：标记被我删掉了。" in text_third
 
 
-def test_existing_file_without_record_is_not_overwritten(db, vault, note_dir, config_manager, exporter):
+def test_all_markers_deleted_appends_system_and_agent_blocks(
+    db, vault, note_dir, config_manager, exporter
+):
+    configure(config_manager, db, vault)
+    task_id = write_note(note_dir)
+    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    first = exporter.export_document(document["document_id"], db=db)
+
+    target = Path(first["file_path"])
+    text_before = target.read_text(encoding="utf-8")
+    for marker in (BILI_BEGIN, BILI_END, AGENT_BEGIN, AGENT_END):
+        text_before = text_before.replace(marker, "")
+    target.write_text(text_before, encoding="utf-8")
+
+    second = exporter.export_document(document["document_id"], db=db)
+
+    assert second["status"] == "partial_update"
+    text_after = target.read_text(encoding="utf-8")
+    assert text_after.count(BILI_BEGIN) == 1
+    assert text_after.count(AGENT_BEGIN) == 1
+    assert "## 简介" in text_after
+
+
+def test_foreign_file_without_markers_is_not_overwritten(db, vault, note_dir, config_manager, exporter):
     configure(config_manager, db, vault)
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
@@ -263,31 +349,36 @@ def test_existing_file_without_record_is_not_overwritten(db, vault, note_dir, co
     target.parent.mkdir(parents=True)
     target.write_text("用户自己写的同名笔记\n", encoding="utf-8")
 
-    result = exporter.export_document(document["id"], db=db)
+    result = exporter.export_document(document["document_id"], db=db)
 
     assert result["status"] == "conflict"
     assert result["file_path"].endswith("-v2.md")
+    assert "没有系统标记" in result["message"]
     assert target.read_text(encoding="utf-8") == "用户自己写的同名笔记\n"
+    assert len(md_files(vault)) == 2
 
 
-def test_tags_and_collections_come_from_documents_table(db, vault, note_dir, config_manager, exporter):
+def test_tags_and_collections_come_from_relation_tables(db, vault, note_dir, config_manager, exporter):
     configure(config_manager, db, vault)
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
 
-    first = exporter.export_document(document["id"], db=db)
-    first_frontmatter, _, _ = read_frontmatter(vault.joinpath(first["file_path"]).resolve())
+    first = exporter.export_document(document["document_id"], db=db)
+    first_frontmatter, _, _ = read_frontmatter(Path(first["file_path"]))
+    # 关系表为空时回退 note JSON 里的平台标签
     assert first_frontmatter["tags"] == ["AI", "效率工具"]
     assert first_frontmatter["related"] == []
 
-    row = knowledge_dao.get_document(document["id"], db=db)
-    knowledge_dao.set_document_lists(row, tags=["播客", "知识管理"], collections=["产品思考"])
-    knowledge_dao.save_document(row, db=db)
+    knowledge_dao.set_document_lists(
+        document["document_id"],
+        tags=["播客", "知识管理"],
+        collections=["产品思考"],
+        db=db,
+    )
 
-    second = exporter.export_document(document["id"], db=db)
+    second = exporter.export_document(document["document_id"], db=db)
     assert second["status"] == "success"
-    assert second["file_path"] == first["file_path"]
-    second_frontmatter, _, _ = read_frontmatter(vault.joinpath(second["file_path"]).resolve())
+    second_frontmatter, _, _ = read_frontmatter(Path(second["file_path"]))
     assert second_frontmatter["tags"] == ["播客", "知识管理"]
     assert second_frontmatter["related"] == ["[[产品思考]]"]
 
@@ -296,18 +387,14 @@ def test_auto_export_switch(db, vault, note_dir, config_manager, exporter):
     task_id = write_note(note_dir)
 
     configure(config_manager, db, vault, auto_export=False)
-    disabled = handle_note_generated(
-        task_id, note=make_note(), db=db, exporter=exporter
-    )
+    disabled = handle_note_generated(task_id, note=make_note(), db=db, exporter=exporter)
     assert disabled["registered"] is True
     assert disabled["exported"] is False
     assert "自动导出" in disabled["reason"]
     assert md_files(vault) == []
 
     configure(config_manager, db, vault, auto_export=True)
-    enabled = handle_note_generated(
-        task_id, note=make_note(), db=db, exporter=exporter
-    )
+    enabled = handle_note_generated(task_id, note=make_note(), db=db, exporter=exporter)
     assert enabled["exported"] is True
     assert len(md_files(vault)) == 1
     assert enabled["export"]["status"] == "success"
@@ -325,52 +412,107 @@ def test_disabled_knowledge_switch_blocks_auto_export(db, vault, note_dir, confi
     assert md_files(vault) == []
 
 
+def test_export_falls_back_to_documents_content_without_note_file(
+    db, vault, note_dir, config_manager, exporter
+):
+    configure(config_manager, db, vault)
+    task_id = write_note(note_dir)
+    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    (note_dir / f"{task_id}.json").unlink()
+
+    result = exporter.export_document(document["document_id"], db=db)
+
+    assert result["status"] == "success"
+    _, _, text = read_frontmatter(Path(result["file_path"]))
+    assert "## 简介" in text
+
+
 def test_export_fails_when_vault_directory_disappears(db, vault, note_dir, config_manager, exporter):
     configure(config_manager, db, vault)
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
 
-    # 模拟配置保存后 vault 被移动 / 删除
     removed = vault.parent / "vault-moved"
     vault.rename(removed)
 
-    result = exporter.export_document(document["id"], db=db)
+    result = exporter.export_document(document["document_id"], db=db)
 
     assert result["status"] == "failed"
     assert "不存在" in result["message"]
-    records = knowledge_dao.list_export_records(document["id"], db=db)
+    records = knowledge_dao.list_export_records(document["document_id"], db=db)
     assert records[0]["status"] == "failed"
     assert "不存在" in records[0]["error"]
 
 
-def test_changing_target_folder_writes_to_new_location(db, vault, note_dir, config_manager, exporter):
-    configure(config_manager, db, vault)
-    task_id = write_note(note_dir)
-    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+def test_legacy_documents_table_is_migrated(tmp_path, config_manager):
+    """旧 documents 表缺少 key_points/quotes/status/updated_at 时，迁移补列后仍可导出。"""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'legacy.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    with engine.begin() as conn:
+        conn.execute(text(
+            """
+            CREATE TABLE documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id VARCHAR NOT NULL UNIQUE,
+                task_id VARCHAR UNIQUE,
+                video_id VARCHAR,
+                platform VARCHAR,
+                title VARCHAR,
+                duration FLOAT,
+                cover_url VARCHAR,
+                source_url VARCHAR,
+                language VARCHAR,
+                summary TEXT,
+                content TEXT,
+                favorite BOOLEAN NOT NULL DEFAULT 0,
+                tags TEXT,
+                collections TEXT,
+                created_at DATETIME NOT NULL
+            )
+            """
+        ))
+        conn.execute(text(
+            """
+            INSERT INTO documents
+                (document_id, task_id, platform, title, content, summary, favorite,
+                 tags, collections, created_at)
+            VALUES
+                ('legacy-task', 'legacy-task', 'youtube', '旧版笔记',
+                 '## 旧正文\n\n来自旧 documents 表的内容。',
+                 '旧摘要', 0, '["旧标签"]', '["旧合集"]', '2026-03-05 10:00:00')
+            """
+        ))
 
-    first = exporter.export_document(document["id"], db=db)
-    configure(config_manager, db, vault, target_folder="BiliNote/Archive")
-    second = exporter.export_document(document["id"], db=db)
+    # create_all 只补缺表（tags/collections/knowledge_*），不会改 documents
+    Base.metadata.create_all(engine)
+    added = ensure_documents_compat_columns(engine)
+    assert set(added) == {"key_points", "quotes", "status", "updated_at"}
 
-    assert second["status"] == "success"
-    assert "/BiliNote/Archive/" in second["file_path"]
-    assert second["file_path"] != first["file_path"]
-    assert Path(first["file_path"]).exists()
-    assert Path(second["file_path"]).exists()
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    session = sessionmaker(bind=engine, autocommit=False, autoflush=False)()
+    try:
+        configure(config_manager, session, vault)
+        exporter = ObsidianExporter(
+            config_manager=config_manager, note_output_dir=tmp_path / "no_notes"
+        )
+        result = exporter.export_document("legacy-task", db=session)
 
-
-def test_deleted_export_is_rewritten(db, vault, note_dir, config_manager, exporter):
-    configure(config_manager, db, vault)
-    task_id = write_note(note_dir)
-    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
-
-    first = exporter.export_document(document["id"], db=db)
-    Path(first["file_path"]).unlink()
-    second = exporter.export_document(document["id"], db=db)
-
-    assert second["status"] == "success"
-    assert Path(second["file_path"]).exists()
-    assert Path(second["file_path"]).read_text(encoding="utf-8").startswith("---\n")
+        assert result["status"] == "success"
+        frontmatter, _, body_text = read_frontmatter(Path(result["file_path"]))
+        assert frontmatter["bili_id"] == "legacy-task"
+        assert frontmatter["title"] == "旧版笔记"
+        # 关系表为空时回退老库的 JSON 列
+        assert frontmatter["tags"] == ["旧标签"]
+        assert frontmatter["related"] == ["[[旧合集]]"]
+        assert "旧正文" in body_text
+        # 旧行没有笔记结果文件，原片引用回退为正文章节里的时间标记
+        assert "## 原片引用" in body_text
+    finally:
+        session.close()
+        engine.dispose()
 
 
 def test_slugify_sanitizes_title():

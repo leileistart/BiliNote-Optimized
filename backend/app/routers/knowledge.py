@@ -99,7 +99,7 @@ def list_exports(
         if document_id:
             document = knowledge_dao.get_document(document_id, db=db)
             if document is not None:
-                document_id = document.id
+                document_id = document["document_id"]
         items = knowledge_dao.list_export_records(document_id=document_id, limit=limit, db=db)
     except Exception as e:
         logger.error(f"查询导出记录失败：{e}", exc_info=True)
