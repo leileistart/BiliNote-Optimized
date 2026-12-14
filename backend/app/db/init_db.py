@@ -3,6 +3,7 @@ from app.db.models.providers import Provider
 from app.db.models.video_tasks import VideoTask
 # 新增表必须在这里 import，create_all 才能感知到
 from app.db.models.tasks import Task  # noqa: F401
+# 笔记库地基表（documents / tags / collections 及关联表）
 from app.db.models.documents import (  # noqa: F401
     Collection,
     Document,
@@ -11,6 +12,8 @@ from app.db.models.documents import (  # noqa: F401
     Tag,
 )
 from app.db.models.app_meta import AppMeta  # noqa: F401
+# 知识库配置 / 导出流水表
+from app.db.models.knowledge import KnowledgeConfig, KnowledgeExport  # noqa: F401
 from app.db.engine import get_engine, Base
 
 
@@ -19,6 +22,11 @@ def init_db():
 
     # 只做“新增表”，不会改动已有表结构；老库升级后旧表/旧数据保持原样
     Base.metadata.create_all(bind=engine)
+
+    # 老库的 documents 表可能缺少知识库扩展列，启动时按需 ALTER TABLE 补齐。
+    # 必须放在回填之前：回填会写 key_points / quotes / status。
+    from app.db.knowledge_migrations import ensure_documents_compat_columns
+    ensure_documents_compat_columns(engine)
 
     # schema 版本登记 + 首次启动回填历史笔记（幂等）
     from app.db.migrations import run_migrations

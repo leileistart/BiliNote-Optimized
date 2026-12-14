@@ -206,6 +206,14 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
     except Exception as e:
         logger.warning(f"向量索引失败（不影响笔记）: {e}")
 
+    # 知识库钩子：登记 documents 记录，并在配置允许时自动导出到 Obsidian。
+    # 放在最后且整体兜底——知识库出任何问题都不能影响笔记生成结果。
+    try:
+        from app.services.knowledge_export import handle_note_generated
+        handle_note_generated(task_id, note=note)
+    except Exception as e:
+        logger.warning(f"知识库导出失败（不影响笔记生成）: {e}")
+
 
 @router.post('/delete_task')
 def delete_task(data: RecordRequest):
