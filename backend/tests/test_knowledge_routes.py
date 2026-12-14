@@ -57,7 +57,8 @@ def vault(tmp_path):
 @pytest.fixture()
 def note_dir(tmp_path):
     path = tmp_path / "note_results"
-    path.mkdir()
+    # 全局 conftest 已为每个用例建好该目录，这里允许复用
+    path.mkdir(exist_ok=True)
     return path
 
 

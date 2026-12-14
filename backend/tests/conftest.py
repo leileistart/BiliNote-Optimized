@@ -29,7 +29,8 @@ def isolated_env(tmp_path, monkeypatch):
     task_dao.clear_sync_cache()
 
     note_dir = tmp_path / "note_results"
-    note_dir.mkdir()
+    # 知识库相关用例的 fixture 也会建同名目录，这里允许已存在
+    note_dir.mkdir(exist_ok=True)
     monkeypatch.setenv("NOTE_OUTPUT_DIR", str(note_dir))
     monkeypatch.setenv("OUT_DIR", str(tmp_path / "screenshots"))
     yield note_dir
