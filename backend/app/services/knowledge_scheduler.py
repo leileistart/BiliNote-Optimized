@@ -4,6 +4,8 @@
   - 每周回顾（默认周日 20:00）→ <vault>/BiliNote/Weekly/YYYY-Www.md
   - 真正的生成逻辑在 app.services.knowledge_briefing.BriefingService，本类只负责
     读配置、判断到点、调用服务与隔离异常
+  - 生成成功后按 knowledge_config 的 webhook 配置推送，与手动生成共用
+    knowledge_webhook.notify_if_generated
 
 约束：
   - 跑在后端进程内的 daemon 线程里，stop() 不阻塞进程退出
@@ -163,6 +165,7 @@ class KnowledgeScheduler:
             f"[知识库调度] 每日简报 @ {now.date()} -> {result.get('status')}"
             f"（{result.get('message', '')}）"
         )
+        self._push_webhook(result)
         return result
 
     def _run_weekly_review(self, now: datetime) -> Dict[str, Any]:
@@ -171,7 +174,22 @@ class KnowledgeScheduler:
             f"[知识库调度] 每周回顾 @ {now.date()} -> {result.get('status')}"
             f"（{result.get('message', '')}）"
         )
+        self._push_webhook(result)
         return result
+
+    @staticmethod
+    def _push_webhook(result: Dict[str, Any]) -> None:
+        """生成成功后推送 webhook；与手动生成共用 knowledge_webhook.notify_if_generated。
+
+        推送结果只写回 result["webhook"]，异常已在被调方内吞掉，
+        所以定时简报不会因为 webhook 出问题而失败。
+        """
+        if not isinstance(result, dict):
+            return
+        # 延迟导入：调度器模块本身保持轻量，不在应用启动时拉起网络相关依赖
+        from app.services.knowledge_webhook import notify_if_generated
+
+        result["webhook"] = notify_if_generated(result)
 
 
 knowledge_scheduler = KnowledgeScheduler()
