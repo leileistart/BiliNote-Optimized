@@ -18,6 +18,7 @@ from app.downloaders.douyin_downloader import DouyinDownloader
 from app.downloaders.local_downloader import LocalDownloader
 from app.downloaders.youtube_downloader import YoutubeDownloader
 from app.db.video_task_dao import delete_task_by_video, insert_video_task
+from app.db.task_dao import sync_task_status
 from app.enmus.exception import NoteErrorEnum, ProviderErrorEnum
 from app.enmus.error_code import TaskErrorCode
 from app.enmus.task_status_enums import TaskStatus
@@ -625,8 +626,23 @@ class NoteGenerator:
             try:
                 with status_file.open('w', encoding='utf-8') as f:
                     f.write(f"Error writing status: {str(e)}")
+
             except Exception as fe:
                 logger.error(f"回写错误状态文件也失败 (task_id={task_id}): {fe}")
+
+        # 镜像到 SQLite 任务队列，供任务列表 / 详情 / 重启恢复使用。
+        # 状态文件仍是前端权威来源，这里出错只记日志，不影响生成流程。
+        try:
+            sync_task_status(
+                task_id,
+                status_value,
+                stage=sub,
+                progress=progress,
+                error_code=code.value if code is not None else None,
+                message=message,
+            )
+        except Exception as e:
+            logger.warning(f"任务状态同步数据库失败 (task_id={task_id})：{e}")
 
     def _emit_event(
         self,
