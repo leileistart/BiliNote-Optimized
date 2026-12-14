@@ -10,4 +10,5 @@ class GPTFactory:
     @staticmethod
     def from_config(config: ModelConfig) -> GPT:
         client = OpenAICompatibleProvider(api_key=config.api_key, base_url=config.base_url).get_client
-        return UniversalGPT(client=client, model=config.model_name)
+        # name 是供应商展示名（如 DeepSeek），供 token 预算按供应商覆盖
+        return UniversalGPT(client=client, model=config.model_name, provider=config.name)
