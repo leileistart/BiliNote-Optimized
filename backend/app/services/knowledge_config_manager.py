@@ -167,5 +167,20 @@ class KnowledgeConfigManager:
         """导出前取 vault 路径，并再校验一次（配置保存后目录可能被移动/改权限）。"""
         return validate_vault_path(config.get("vault_path"))
 
+    @staticmethod
+    def test_config(vault_path: Any, target_folder: Any = None) -> Dict[str, Any]:
+        """只校验不保存：给设置页「测试路径」用，返回 {ok, message}。"""
+        try:
+            path = validate_vault_path(vault_path)
+            folder = _normalize_folder(target_folder)
+        except KnowledgeConfigError as e:
+            return {"ok": False, "message": str(e)}
+        except Exception as e:
+            return {"ok": False, "message": f"路径校验失败：{e}"}
+        return {
+            "ok": True,
+            "message": f"路径可用：{path}（目标文件夹：{folder}）",
+        }
+
 
 knowledge_config_manager = KnowledgeConfigManager()

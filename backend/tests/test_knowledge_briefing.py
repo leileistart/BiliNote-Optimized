@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, datetime, time
+from urllib.parse import quote
 
 import pytest
 import yaml
@@ -377,6 +378,41 @@ def test_parse_briefing_date_errors_are_chinese():
     with pytest.raises(Exception) as exc:
         parse_briefing_date("2026/03/05")
     assert "YYYY-MM-DD" in str(exc.value)
+
+
+def test_obsidian_uri_encodes_vault_and_relative_path(db, tmp_path, config_manager):
+    vault = tmp_path / "My Vault 知识库"
+    vault.mkdir()
+    service = BriefingService(config_manager, vault_path=vault)
+
+    data = service.read_briefing("daily", DAILY_TARGET, db=db)
+
+    expected_file = quote("BiliNote/Daily/2026-03-05.md", safe="")
+    expected_vault = quote("My Vault 知识库", safe="")
+    assert data["obsidian_uri"] == (
+        f"obsidian://open?vault={expected_vault}&file={expected_file}"
+    )
+    assert "%20" in data["obsidian_uri"]
+    assert "%2F" in data["obsidian_uri"]
+    assert data["generated_at"] is None
+
+
+def test_read_briefing_generated_at_uses_latest_success_record(db, vault, config_manager):
+    for index, document_id in enumerate(["d1", "d2", "d3"], 1):
+        add_document(db, document_id, f"笔记 {index}", datetime(2026, 3, 5, 9 + index))
+    configure(config_manager, db, vault)
+    service = BriefingService(config_manager, llm_call=make_daily_llm(), vault_path=vault)
+    service.generate_daily(DAILY_TARGET, db=db)
+
+    data = service.read_briefing("daily", DAILY_TARGET, db=db)
+    records = knowledge_dao.list_export_records(daily_key(DAILY_TARGET), db=db)
+
+    assert data["exists"] is True
+    assert data["generated_at"] is not None
+    assert data["generated_at"] == records[0]["exported_at"]
+    assert data["obsidian_uri"].endswith(
+        "&file=" + quote("BiliNote/Daily/2026-03-05.md", safe="")
+    )
 
 
 class FakeBriefingService:

@@ -21,6 +21,7 @@ from datetime import date as date_cls
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import yaml
 from sqlalchemy.orm import Session
@@ -136,6 +137,19 @@ def briefing_path(vault: Path, kind: str, target: date_cls) -> Path:
     if kind == "daily":
         return vault / DAILY_DIR / f"{target.isoformat()}.md"
     return vault / WEEKLY_DIR / f"{week_label(target)}.md"
+
+
+def build_obsidian_uri(vault: Path, path: Path) -> str:
+    """生成 obsidian://open 链接；vault 名与 vault 内相对路径都做 URL 编码。"""
+    try:
+        relative = path.relative_to(vault).as_posix()
+    except ValueError:
+        relative = path.name
+    return (
+        "obsidian://open?"
+        f"vault={quote(vault.name or 'vault', safe='')}"
+        f"&file={quote(relative, safe='')}"
+    )
 
 
 def _frontmatter(data: Dict[str, Any]) -> str:
@@ -387,6 +401,16 @@ class BriefingService:
                 raise BriefingError(f"读取简报文件失败：{path}（{e}）")
         key = daily_key(target) if kind == "daily" else weekly_key(target)
         records = knowledge_dao.list_export_records(document_id=key, limit=10, db=db)
+        generated_at = None
+        try:
+            last = knowledge_dao.get_last_export(
+                key, statuses=(STATUS_SUCCESS, STATUS_PARTIAL), db=db
+            )
+            if last is not None and last.exported_at:
+                generated_at = last.exported_at.isoformat(sep=" ", timespec="seconds")
+        except Exception as e:
+            logger.warning(f"读取简报生成时间失败（{key}）：{e}")
+
         return {
             "type": kind,
             "date": target.isoformat(),
@@ -396,6 +420,8 @@ class BriefingService:
             "exists": exists,
             "content": content,
             "records": records,
+            "obsidian_uri": build_obsidian_uri(vault, path),
+            "generated_at": generated_at,
         }
 
     # -------- LLM 与校验 --------

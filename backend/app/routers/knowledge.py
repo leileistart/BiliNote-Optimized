@@ -3,6 +3,7 @@
 接口：
   GET  /api/knowledge/config            读取配置（含调度器状态）
   PUT  /api/knowledge/config            局部更新配置
+  POST /api/knowledge/config/test       只校验 vault 路径，不保存
   POST /api/knowledge/export/{document_id}  手动导出（document_id 也兼容历史 task_id）
   GET  /api/knowledge/exports?document_id=  查询导出记录
   POST /api/knowledge/briefing/run?type=daily|weekly&date=  手动生成简报 / 周报
@@ -50,6 +51,13 @@ class KnowledgeConfigRequest(BaseModel):
     enabled: Optional[bool] = None
 
 
+class KnowledgePathTestRequest(BaseModel):
+    """设置页「测试路径」：只校验，不保存。"""
+
+    vault_path: Optional[str] = None
+    target_folder: Optional[str] = None
+
+
 def _config_payload(db: Session) -> dict:
     data = knowledge_config_manager.get_config(db=db)
     data["scheduler"] = knowledge_scheduler.state()
@@ -80,6 +88,17 @@ def update_knowledge_config(data: KnowledgeConfigRequest, db: Session = Depends(
     payload = dict(updated)
     payload["scheduler"] = knowledge_scheduler.state()
     return R.success(data=payload, msg="知识库配置已保存")
+
+
+@router.post("/config/test")
+def test_knowledge_config(data: KnowledgePathTestRequest):
+    """只校验 vault 路径与目标文件夹，不写入配置。"""
+    try:
+        result = knowledge_config_manager.test_config(data.vault_path, data.target_folder)
+    except Exception as e:
+        logger.error(f"校验知识库路径失败：{e}", exc_info=True)
+        result = {"ok": False, "message": f"路径校验失败：{e}"}
+    return R.success(data=result, msg=result["message"])
 
 
 @router.post("/export/{document_id}")

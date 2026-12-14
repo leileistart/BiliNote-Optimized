@@ -141,6 +141,76 @@ def test_put_config_rejects_invalid_time(client, vault):
     assert "HH:MM" in body["msg"]
 
 
+def test_config_test_endpoint_valid_path(client, vault):
+    response = client.post(
+        "/api/knowledge/config/test",
+        json={"vault_path": str(vault), "target_folder": "BiliNote/Inbox"},
+    )
+    body = response.json()
+
+    assert body["code"] == 0
+    assert body["data"]["ok"] is True
+    assert "路径可用" in body["data"]["message"]
+    assert body["msg"] == body["data"]["message"]
+    # 只校验，不保存
+    assert client.get("/api/knowledge/config").json()["data"]["vault_path"] == ""
+
+
+def test_config_test_endpoint_missing_path(client, tmp_path):
+    missing = tmp_path / "not-exists"
+    body = client.post(
+        "/api/knowledge/config/test",
+        json={"vault_path": str(missing), "target_folder": "BiliNote/Inbox"},
+    ).json()
+
+    assert body["code"] == 0
+    assert body["data"]["ok"] is False
+    assert "不存在" in body["data"]["message"]
+
+
+def test_config_test_endpoint_unwritable_path(client, tmp_path):
+    readonly = tmp_path / "readonly-test"
+    readonly.mkdir()
+    readonly.chmod(0o500)
+    try:
+        body = client.post(
+            "/api/knowledge/config/test",
+            json={"vault_path": str(readonly), "target_folder": "BiliNote/Inbox"},
+        ).json()
+        assert body["data"]["ok"] is False
+        assert "不可写" in body["data"]["message"]
+    finally:
+        readonly.chmod(0o700)
+
+
+def test_config_test_endpoint_invalid_folder(client, vault):
+    body = client.post(
+        "/api/knowledge/config/test",
+        json={"vault_path": str(vault), "target_folder": "../outside"},
+    ).json()
+
+    assert body["data"]["ok"] is False
+    assert ".." in body["data"]["message"]
+
+
+def test_config_field_names_are_stable(client, vault):
+    client.put(
+        "/api/knowledge/config",
+        json={
+            "vault_path": str(vault),
+            "daily_brief_time": "21:30",
+            "weekly_review_time": "20:00",
+            "weekly_review_day": 6,
+        },
+    )
+    data = client.get("/api/knowledge/config").json()["data"]
+
+    assert data["daily_brief_time"] == "21:30"
+    assert data["weekly_review_time"] == "20:00"
+    assert data["weekly_review_day"] == 6
+    assert data["weekly_review_day_label"] == "周日"
+
+
 def test_put_config_persists_and_get_returns_it(client, vault):
     payload = {
         "vault_path": str(vault),
