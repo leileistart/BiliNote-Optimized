@@ -14,6 +14,8 @@ from app.db.models.documents import (  # noqa: F401
 from app.db.models.app_meta import AppMeta  # noqa: F401
 # 知识库配置 / 导出流水表
 from app.db.models.knowledge import KnowledgeConfig, KnowledgeExport  # noqa: F401
+# 手机投递令牌表（单行）
+from app.db.models.capture import CaptureToken  # noqa: F401
 from app.db.engine import get_engine, Base
 
 

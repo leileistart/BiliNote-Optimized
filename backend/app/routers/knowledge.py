@@ -8,6 +8,7 @@
   GET  /api/knowledge/exports?document_id=  查询导出记录
   POST /api/knowledge/briefing/run?type=daily|weekly&date=  手动生成简报 / 周报
   GET  /api/knowledge/briefing?type=&date=                  读取简报 / 周报
+  POST /api/knowledge/webhook/test                          发送 webhook 测试消息
 """
 
 from typing import Optional
@@ -29,6 +30,7 @@ from app.services.knowledge_config_manager import (
 )
 from app.services.knowledge_export import ObsidianExporter
 from app.services.knowledge_scheduler import knowledge_scheduler
+from app.services.knowledge_webhook import notify_briefing, send_test_message
 from app.utils.logger import get_logger
 from app.utils.response import ResponseWrapper as R
 
@@ -56,6 +58,12 @@ class KnowledgePathTestRequest(BaseModel):
 
     vault_path: Optional[str] = None
     target_folder: Optional[str] = None
+
+
+class WebhookTestRequest(BaseModel):
+    """「发送测试消息」：传了地址就用它，否则用已保存的 webhook_url。"""
+
+    webhook_url: Optional[str] = None
 
 
 def _config_payload(db: Session) -> dict:
@@ -156,7 +164,34 @@ def run_briefing(
 
     if result["status"] == "failed":
         return R.error(msg=result["message"], data=result)
+
+    # 简报推送：只在真正产出文件后触发；未启用 / 失败都只记日志，不影响生成结果
+    if result["status"] in ("success", "partial_update"):
+        try:
+            result["webhook"] = notify_briefing(result, db=db)
+        except Exception as e:
+            logger.warning(f"简报 webhook 推送异常（已忽略）：{e}")
+            result["webhook"] = {"pushed": False, "reason": str(e), "status_code": None}
+
     return R.success(data=result, msg=result["message"])
+
+
+@router.post("/webhook/test")
+def test_webhook(
+    data: Optional[WebhookTestRequest] = None,
+    db: Session = Depends(get_db),
+):
+    """发一条测试消息，验证群机器人地址可用。"""
+    url = data.webhook_url if data else None
+    try:
+        outcome = send_test_message(url=url, db=db)
+    except Exception as e:
+        logger.error(f"发送 webhook 测试消息失败：{e}", exc_info=True)
+        return R.error(msg=f"发送测试消息失败：{e}")
+
+    if not outcome.get("pushed"):
+        return R.error(msg=outcome.get("reason") or "发送测试消息失败", data=outcome)
+    return R.success(data=outcome, msg="测试消息已发送")
 
 
 @router.get("/briefing")
