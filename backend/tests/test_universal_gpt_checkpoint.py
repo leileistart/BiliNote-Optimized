@@ -34,6 +34,7 @@ def _install_stubs():
     prompt_mod.SCREENSHOT = ""
     prompt_mod.LINK = ""
     prompt_mod.MERGE_PROMPT = "merge"
+    prompt_mod.COVERAGE_RETRY_PROMPT = "retry {span} {terms}"
 
     utils_mod = types.ModuleType("app.gpt.utils")
 
@@ -52,6 +53,38 @@ def _install_stubs():
             return [texts]
 
     request_chunker_mod.RequestChunker = _RequestChunker
+
+    token_budget_mod = types.ModuleType("app.gpt.token_budget")
+
+    class _TokenBudget:
+        input_tokens = 100_000
+        max_output_tokens = 4096
+
+        @classmethod
+        def resolve(cls, *_args, **_kwargs):
+            return cls()
+
+        def describe(self):
+            return {}
+
+    token_budget_mod.TokenBudget = _TokenBudget
+    token_budget_mod.estimate_messages_tokens = lambda _messages: 0
+
+    coverage_mod = types.ModuleType("app.gpt.coverage")
+
+    class _CoverageChecker:
+        enabled = False
+        max_retries = 0
+        annotate_term_threshold = 0.6
+
+        @classmethod
+        def from_env(cls, *_args, **_kwargs):
+            return cls()
+
+    coverage_mod.CoverageChecker = _CoverageChecker
+    coverage_mod.describe_span = lambda _span: ""
+    coverage_mod.segment_span = lambda _segments: None
+    coverage_mod.summarize_missing_terms = lambda _terms, limit=8: ""
 
     gpt_model_mod = types.ModuleType("app.models.gpt_model")
 
@@ -78,6 +111,8 @@ def _install_stubs():
     sys.modules["app.gpt.prompt"] = prompt_mod
     sys.modules["app.gpt.utils"] = utils_mod
     sys.modules["app.gpt.request_chunker"] = request_chunker_mod
+    sys.modules["app.gpt.token_budget"] = token_budget_mod
+    sys.modules["app.gpt.coverage"] = coverage_mod
     sys.modules["app.models.gpt_model"] = gpt_model_mod
     sys.modules["app.models.transcriber_model"] = transcriber_model_mod
 
