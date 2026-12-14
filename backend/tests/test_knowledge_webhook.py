@@ -43,7 +43,7 @@ bili_id: briefing:daily:2026-03-05
 
 1. **把流程拆成可执行步骤** — 具体到每一步才能复用
 2. **每天固定回顾** — 回顾比收集更重要
-3. **先输出再完善** — 用输出逼输入
+3. **先输出再完善** — 用输出倒逼输入
 
 ## 两个连接
 
@@ -547,3 +547,4 @@ def test_notify_if_generated_only_pushes_for_generated_status(status, posts):
     assert outcome["pushed"] is False
     assert "跳过推送" in outcome["reason"]
     assert posts == []
+
