@@ -1,47 +1,84 @@
 @echo off
 chcp 65001 >nul
+setlocal EnableExtensions
+title BiliNote 启动器
+cd /d "%~dp0"
 
-echo =========================================
-echo   BiliNote 启动中，请稍候...
-echo =========================================
+REM 以脚本自身所在目录作为项目根目录，不再写死盘符路径。
+set "ROOT=%~dp0"
+set "PYTHON_EXE="
+set "PYTHON_ARGS="
+
+REM 按顺序尝试：项目 venv -> PATH 中的 python -> Windows py -3。
+REM 每个候选都会实际执行 Python 3.7+ 探测；损坏的虚拟环境、
+REM Microsoft Store 的 python.exe 占位程序会被自动跳过。
+call :try_python "%ROOT%backend\venv\Scripts\python.exe"
+call :try_python "%ROOT%backend\.venv\Scripts\python.exe"
+for /f "delims=" %%P in ('where python 2^>nul') do call :try_python "%%P"
+for /f "delims=" %%P in ('where py 2^>nul') do call :try_python_py "%%P"
+
+if not defined PYTHON_EXE (
+    echo.
+    echo [错误] 未检测到可运行的 Python 解释器，BiliNote 无法启动。
+    echo.
+    echo 启动器本身需要 Python 3.7+，后端需要 Python 3.11+。
+    echo 请安装 Python 3.11 或更高版本：
+    echo   https://www.python.org/downloads/
+    echo 安装时请勾选 "Add Python to PATH"，然后重新双击本脚本。
+    echo.
+    echo 如果双击时自动打开了 Microsoft Store，请在：
+    echo   设置 ^> 应用 ^> 应用执行别名
+    echo 关闭 python.exe / python3.exe 的商店别名，再重新启动。
+    echo.
+    echo 如果已经创建虚拟环境，请确认下面任一文件存在且能运行：
+    echo   "%ROOT%backend\venv\Scripts\python.exe"
+    echo   "%ROOT%backend\.venv\Scripts\python.exe"
+    echo.
+    if not defined CI pause
+    exit /b 1
+)
+
+if not exist "%ROOT%scripts\launch_bilinote.py" (
+    echo.
+    echo [错误] 未找到启动器脚本："%ROOT%scripts\launch_bilinote.py"
+    echo 请确认本脚本位于仓库根目录，且 scripts 目录完整。
+    echo.
+    if not defined CI pause
+    exit /b 1
+)
+
+"%PYTHON_EXE%" %PYTHON_ARGS% "%ROOT%scripts\launch_bilinote.py" %*
+set "EXITCODE=%ERRORLEVEL%"
+
 echo.
+if not "%EXITCODE%"=="0" (
+    echo [失败] BiliNote 启动失败（退出码 %EXITCODE%）。
+    echo 日志目录："%ROOT%logs"
+    echo 如果上方没有中文原因，可能是 Python 虚拟环境损坏。
+    echo 可尝试删除 backend\venv 后重新创建，详见日志。
+    if not defined CI pause
+) else (
+    echo 完成，窗口将在 5 秒后关闭...
+    if not defined CI timeout /t 5 /nobreak >nul 2>&1
+)
 
-REM 清空代理，避免本地请求被失效梯子代理截走
-set "HTTP_PROXY="
-set "HTTPS_PROXY="
-set "http_proxy="
-set "https_proxy="
-set "ALL_PROXY="
-set "all_proxy="
-set "NO_PROXY=localhost,127.0.0.1"
+exit /b %EXITCODE%
 
-echo [1/3] 正在启动后端服务 (8483)...
-start /b "" "D:\BiliNote-master\backend\venv\Scripts\python.exe" "D:\BiliNote-master\backend\main.py"
+:try_python
+if defined PYTHON_EXE exit /b 0
+if not exist "%~1" exit /b 0
+echo "%~1" | findstr /I /C:"\WindowsApps\" >nul
+if not errorlevel 1 exit /b 0
+"%~1" -c "import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 7) else 1)" >nul 2>&1
+if errorlevel 1 exit /b 0
+set "PYTHON_EXE=%~1"
+exit /b 0
 
-echo       等待后端就绪...
-:wait_backend
-timeout /t 3 /nobreak >nul
-powershell -command "try { $r=Invoke-WebRequest -Uri 'http://127.0.0.1:8483/api/sys_health' -TimeoutSec 2 -UseBasicParsing; if($r.StatusCode -eq 200){exit 0} else {exit 1} } catch { exit 1 }"
-if errorlevel 1 goto wait_backend
-echo       后端已就绪！
-
-echo [2/3] 正在启动前端服务 (3015)...
-start "frontend" /b /D "D:\BiliNote-master\BillNote_frontend" "npm" "run" "dev"
-
-echo       等待前端就绪...
-:wait_frontend
-timeout /t 3 /nobreak >nul
-powershell -command "try { $r=Invoke-WebRequest -Uri 'http://localhost:3015' -TimeoutSec 2 -UseBasicParsing; if($r.StatusCode -eq 200){exit 0} else {exit 1} } catch { exit 1 }"
-if errorlevel 1 goto wait_frontend
-echo       前端已就绪！
-
-echo [3/3] 正在打开浏览器...
-start http://localhost:3015/
-
-echo.
-echo =========================================
-echo   启动完成！浏览器已打开 http://localhost:3015
-echo   后台服务持续运行中，关闭此窗口不会停止服务。
-echo   日志位置: backend\run_backend.log / BillNote_frontend\run_frontend.log
-echo =========================================
-timeout /t 5 /nobreak >nul
+:try_python_py
+if defined PYTHON_EXE exit /b 0
+if not exist "%~1" exit /b 0
+"%~1" -3 -c "import sys; raise SystemExit(0 if sys.version_info[:2] >= (3, 7) else 1)" >nul 2>&1
+if errorlevel 1 exit /b 0
+set "PYTHON_EXE=%~1"
+set "PYTHON_ARGS=-3"
+exit /b 0
