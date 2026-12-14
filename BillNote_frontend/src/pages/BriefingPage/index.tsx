@@ -21,6 +21,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import {
   Briefing as BriefingData,
   DEFAULT_KNOWLEDGE_CONFIG,
+  ExportRecord,
   getBriefing,
   getKnowledgeConfig,
   runBriefing,
@@ -59,12 +60,21 @@ const markdownComponents: any = {
   ),
 }
 
-/** 后端给了 obsidian_uri 就直接用，否则用文件绝对路径拼一个 open 链接 */
+/** 后端给了 obsidian_uri 就直接用，否则用简报文件路径拼一个 open 链接 */
 function buildObsidianUri(briefing: BriefingData | null): string | null {
   if (!briefing) return null
   if (briefing.obsidian_uri) return briefing.obsidian_uri
-  if (briefing.file_path) return `obsidian://open?path=${encodeURIComponent(briefing.file_path)}`
+  if (briefing.path) return `obsidian://open?path=${encodeURIComponent(briefing.path)}`
   return null
+}
+
+/** 取当天最近的一条导出记录——后端用它的 status 表示简报这次生成的结果 */
+function latestRecord(briefing: BriefingData | null): ExportRecord | null {
+  const records = briefing?.records
+  if (!records || records.length === 0) return null
+  return [...records].sort(
+    (a, b) => new Date(b.exported_at || 0).getTime() - new Date(a.exported_at || 0).getTime(),
+  )[0]
 }
 
 function formatGeneratedAt(value?: string | null): string {
@@ -83,25 +93,20 @@ export default function Briefing() {
   const [briefing, setBriefing] = useState<BriefingData | null>(null)
   const [status, setStatus] = useState<ViewStatus>('loading')
   const [errorText, setErrorText] = useState<string | null>(null)
-  const [briefingTime, setBriefingTime] = useState(DEFAULT_KNOWLEDGE_CONFIG.daily_briefing_time)
+  const [briefingTime, setBriefingTime] = useState(DEFAULT_KNOWLEDGE_CONFIG.daily_brief_time)
   const [retrying, setRetrying] = useState(false)
 
   const applyBriefing = useCallback((data: BriefingData | null) => {
     setBriefing(data)
-    if (!data) {
-      setStatus('empty')
-      return
-    }
-    if (data.status === 'failed') {
+    const record = latestRecord(data)
+    // 最近一次生成失败 → 失败态（文件不存在时也要让用户看到原因和重试）
+    if (record?.status === 'failed') {
       setStatus('failed')
-      setErrorText(data.error || '生成简报时出错了')
+      setErrorText(record.error || data?.error || '生成简报时出错了')
       return
     }
-    if (data.status === 'generating') {
-      setStatus('generating')
-      return
-    }
-    setStatus(data.content ? 'ready' : 'empty')
+    setErrorText(null)
+    setStatus(data?.exists ? 'ready' : 'empty')
   }, [])
 
   const load = useCallback(async () => {
@@ -109,7 +114,7 @@ export default function Briefing() {
     setErrorText(null)
     // 简报时间只用于空态文案，取不到就用默认 21:30
     getKnowledgeConfig()
-      .then(config => setBriefingTime(config.daily_briefing_time || '21:30'))
+      .then(config => setBriefingTime(config.daily_brief_time || '21:30'))
       .catch(() => {})
     try {
       applyBriefing(await getBriefing())
@@ -128,12 +133,17 @@ export default function Briefing() {
     setErrorText(null)
     try {
       const data = await runBriefing()
-      if (!data) {
-        // 后端接单后异步生成，这里先给出「生成中」的反馈
-        setBriefing(null)
-        setStatus('generating')
-      } else {
+      if (data) {
         applyBriefing(data)
+      } else {
+        // 后端只是接单时，再取一次最新简报；还没有内容就展示「生成中」
+        const latest = await getBriefing()
+        if (latest?.exists || latestRecord(latest)?.status === 'failed') {
+          applyBriefing(latest)
+        } else {
+          setBriefing(null)
+          setStatus('generating')
+        }
       }
     } catch (error: any) {
       setStatus('failed')
@@ -272,7 +282,7 @@ export default function Briefing() {
                       <p className="text-muted-foreground truncate text-xs">
                         {briefing.generated_at
                           ? `生成于 ${formatGeneratedAt(briefing.generated_at)}`
-                          : briefing.date}
+                          : [briefing.date, briefing.week].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                   </div>
@@ -293,14 +303,14 @@ export default function Briefing() {
                     </ReactMarkdown>
                   </div>
 
-                  {briefing.file_path && (
+                  {briefing.path && (
                     <div className="border-border mt-6 flex items-start gap-2 border-t pt-4">
                       <FileText className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
                       <p
                         className="text-muted-foreground break-all font-mono text-xs"
-                        title={briefing.file_path}
+                        title={briefing.path}
                       >
-                        {briefing.file_path}
+                        {briefing.path}
                       </p>
                     </div>
                   )}

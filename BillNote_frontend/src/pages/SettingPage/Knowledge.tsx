@@ -50,14 +50,15 @@ import {
   updateKnowledgeConfig,
 } from '@/services/knowledge'
 
+// 后端约定 0=周一 …… 6=周日
 const WEEKDAYS = [
-  { value: 1, label: '周一' },
-  { value: 2, label: '周二' },
-  { value: 3, label: '周三' },
-  { value: 4, label: '周四' },
-  { value: 5, label: '周五' },
-  { value: 6, label: '周六' },
-  { value: 0, label: '周日' },
+  { value: 0, label: '周一' },
+  { value: 1, label: '周二' },
+  { value: 2, label: '周三' },
+  { value: 3, label: '周四' },
+  { value: 4, label: '周五' },
+  { value: 5, label: '周六' },
+  { value: 6, label: '周日' },
 ]
 
 const EXPORT_STATUS: Record<ExportRecord['status'], { label: string; className: string }> = {
@@ -258,7 +259,7 @@ export default function Knowledge() {
             <div>
               <p className="text-sm font-medium">每日简报</p>
               <p className="text-muted-foreground mt-0.5 text-xs">
-                每天 {config.daily_briefing_time || '21:30'} 自动汇总当天新增笔记，失败可重新生成。
+                每天 {config.daily_brief_time || '21:30'} 自动汇总当天新增笔记，失败可重新生成。
               </p>
             </div>
           </div>
@@ -403,8 +404,8 @@ export default function Knowledge() {
                 <Input
                   id="briefing-time"
                   type="time"
-                  value={config.daily_briefing_time}
-                  onChange={e => patch({ daily_briefing_time: e.target.value })}
+                  value={config.daily_brief_time}
+                  onChange={e => patch({ daily_brief_time: e.target.value })}
                   disabled={!config.enabled}
                   className="w-full sm:w-32"
                 />
@@ -530,9 +531,12 @@ export default function Knowledge() {
                         >
                           {status.label}
                         </Badge>
-                        {record.title && (
-                          <span className="min-w-0 flex-1 truncate text-sm" title={record.title}>
-                            {record.title}
+                        {record.document_id && (
+                          <span
+                            className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs"
+                            title={`文档 ID：${record.document_id}`}
+                          >
+                            {record.document_id}
                           </span>
                         )}
                       </div>

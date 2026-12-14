@@ -14,8 +14,8 @@ export interface KnowledgeConfig {
   webhook_enabled: boolean
   webhook_url: string
   /** 每日简报生成时间，HH:mm */
-  daily_briefing_time: string
-  /** 每周回顾的星期：0=周日，1=周一 …… 6=周六 */
+  daily_brief_time: string
+  /** 每周回顾的星期：0=周一 …… 6=周日 */
   weekly_review_day: number
   /** 每周回顾生成时间，HH:mm */
   weekly_review_time: string
@@ -28,8 +28,8 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   auto_export: true,
   webhook_enabled: false,
   webhook_url: '',
-  daily_briefing_time: '21:30',
-  weekly_review_day: 0,
+  daily_brief_time: '21:30',
+  weekly_review_day: 6,
   weekly_review_time: '20:00',
 }
 
@@ -39,7 +39,6 @@ export type ExportStatus = 'success' | 'conflict' | 'failed'
 export interface ExportRecord {
   id: string
   document_id: string
-  title?: string | null
   /** 写入 vault 的完整文件路径 */
   file_path: string
   status: ExportStatus
@@ -49,18 +48,28 @@ export interface ExportRecord {
   exported_at: string
 }
 
-export type BriefingStatus = 'ready' | 'generating' | 'failed'
-
-/** 今日简报：对应 GET /api/knowledge/briefing */
+/**
+ * 今日简报：对应 GET /api/knowledge/briefing。
+ * 后端不返回 status，前端用 exists + records 里最近一条的 status 推导展示状态。
+ */
 export interface Briefing {
+  /** 简报类型，如 daily / weekly */
+  type?: string | null
   /** 简报对应日期，YYYY-MM-DD */
   date: string
-  status: BriefingStatus
+  /** 周次信息，后端原样返回 */
+  week?: string | number | null
+  /** 简报所属文档 ID */
+  document_id?: string | null
+  /** 写入 vault 的文件路径 */
+  path?: string | null
+  /** 今天是否已经生成了简报文件 */
+  exists: boolean
   /** Markdown 正文 */
   content?: string | null
-  /** 写入 vault 的文件路径 */
-  file_path?: string | null
-  /** 后端可直接给出 obsidian:// 打开链接；缺省时前端用 file_path 拼 */
+  /** 当天与该简报相关的导出记录，用于判断最近一次是否失败 */
+  records?: ExportRecord[] | null
+  /** 后端可直接给出 obsidian:// 打开链接；缺省时前端用 path 拼 */
   obsidian_uri?: string | null
   generated_at?: string | null
   error?: string | null
