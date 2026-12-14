@@ -42,3 +42,19 @@ export async function checkBackendEnvironment(): Promise<BackendEnvCheck> {
 export async function openBackendLog(): Promise<string> {
   return invoke<string>('open_backend_log')
 }
+
+/** 打开安装目录：用于引导用户把 ffmpeg.exe 放进 <安装目录>\ffmpeg */
+export async function openInstallDirectory(): Promise<string> {
+  return invoke<string>('open_install_directory')
+}
+
+/** 重启后端 sidecar：改完 FFmpeg 位置后让它重新读一次环境变量 */
+export async function restartBackendSidecar(): Promise<void> {
+  await invoke('restart_backend_sidecar')
+}
+
+/** 用系统默认浏览器打开外部链接（FFmpeg 下载页等） */
+export async function openExternalUrl(url: string): Promise<void> {
+  const { open } = await import('@tauri-apps/plugin-shell')
+  await open(url)
+}

@@ -146,6 +146,7 @@ pub fn run() {
             restart_backend_sidecar,
             check_backend_environment,
             open_backend_log,
+            open_install_directory,
             get_autostart_enabled,
             set_autostart_enabled
         ])
@@ -397,34 +398,75 @@ fn kill_process_tree(pid: u32) {
     }
 }
 
+// 随包 / 用户手动落盘的 FFmpeg 目录：安装目录下的 ffmpeg 子目录。
+// 安装包若带上 ffmpeg.exe 会放在这里；用户从官网下载后手动解压到同一位置也能被识别，
+// 不必去改系统 PATH（对非技术用户更友好）。
+fn bundled_ffmpeg_dirs() -> Vec<PathBuf> {
+    let Ok(exe_path) = env::current_exe() else {
+        return Vec::new();
+    };
+    let Some(base) = exe_path.parent() else {
+        return Vec::new();
+    };
+    vec![
+        base.join("ffmpeg"),
+        // PyInstaller _internal 被作为资源映射到安装目录，CI 会把 ffmpeg 放进这里
+        base.join("_internal").join("ffmpeg"),
+        base.join("resources").join("ffmpeg"),
+    ]
+}
+
+fn ffmpeg_bin_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    }
+}
+
+// 命中随包目录时返回该目录，供 sidecar 写 FFMPEG_BIN_PATH
+fn bundled_ffmpeg_bin_dir() -> Option<String> {
+    bundled_ffmpeg_dirs()
+        .into_iter()
+        .find(|dir| dir.join(ffmpeg_bin_name()).is_file())
+        .map(|dir| dir.to_string_lossy().to_string())
+}
+
 // 获取额外的二进制路径
 fn get_additional_binary_paths() -> Vec<String> {
+    // 随包目录排最前：安装目录是当前用户安装的、一定可写，优先于系统 PATH
+    let mut paths: Vec<String> = bundled_ffmpeg_dirs()
+        .into_iter()
+        .map(|dir| dir.to_string_lossy().to_string())
+        .collect();
+
     if cfg!(target_os = "windows") {
-        vec![
+        paths.extend([
             "C:\\ffmpeg\\bin".to_string(),
             "C:\\Program Files\\ffmpeg\\bin".to_string(),
             "C:\\Program Files (x86)\\ffmpeg\\bin".to_string(),
             "C:\\tools\\ffmpeg\\bin".to_string(),
             "C:\\ProgramData\\chocolatey\\bin".to_string(),
-        ]
+        ]);
     } else if cfg!(target_os = "macos") {
-        vec![
+        paths.extend([
             "/usr/local/bin".to_string(),
             "/opt/homebrew/bin".to_string(),
             "/usr/bin".to_string(),
             "/bin".to_string(),
             "/opt/local/bin".to_string(), // MacPorts
-        ]
+        ]);
     } else {
-        vec![
+        paths.extend([
             "/usr/local/bin".to_string(),
             "/usr/bin".to_string(),
             "/bin".to_string(),
             "/snap/bin".to_string(),
             "/opt/bin".to_string(),
             "/usr/local/sbin".to_string(),
-        ]
+        ]);
     }
+    paths
 }
 
 // 增强 PATH 环境变量
@@ -586,6 +628,18 @@ fn spawn_backend_sidecar(app_handle: &tauri::AppHandle, generation: u64) -> Resu
     let additional_paths = get_additional_binary_paths();
     let enhanced_path = enhance_path_variable(&current_path, &additional_paths);
     all_env_vars.insert("PATH".to_string(), enhanced_path);
+
+    // 随包 FFmpeg 显式告诉后端：backend/ffmpeg_helper.py 优先读 FFMPEG_BIN_PATH。
+    // 用户自己配了 FFMPEG_BIN_PATH 时不覆盖，保留既有自定义能力。
+    let has_custom_ffmpeg = all_env_vars
+        .get("FFMPEG_BIN_PATH")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    if !has_custom_ffmpeg {
+        if let Some(dir) = bundled_ffmpeg_bin_dir() {
+            all_env_vars.insert("FFMPEG_BIN_PATH".to_string(), dir);
+        }
+    }
 
     let mut sidecar_command = app_handle
         .shell()
@@ -840,6 +894,18 @@ fn open_backend_log(app: AppHandle) -> Result<String, String> {
         let _ = window.emit("tray-open-logs", ());
     }
     Err(format!("未找到后端日志文件：{}", log_file.display()))
+}
+
+// 打开安装目录：FFmpeg 缺失时前端引导用户把 ffmpeg.exe 放进 <安装目录>\ffmpeg。
+#[tauri::command]
+fn open_install_directory() -> Result<String, String> {
+    let exe_path = env::current_exe().map_err(|e| format!("无法获取可执行文件路径：{}", e))?;
+    let dir = exe_path
+        .parent()
+        .ok_or_else(|| "无法获取安装目录".to_string())?
+        .to_path_buf();
+    reveal_path(&dir)?;
+    Ok(dir.display().to_string())
 }
 
 // ---------------- 环境诊断 ----------------

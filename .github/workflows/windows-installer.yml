@@ -1,0 +1,295 @@
+name: Windows Installer
+
+# 构建 Windows 安装包（NSIS 每用户安装，无需管理员）。
+# 触发方式：
+#   1. 手动：Actions → Windows Installer → Run workflow（可勾选是否随包 FFmpeg / 是否额外出 MSI）
+#   2. tag：push 形如 v2.4.4 的 tag 时自动构建
+#
+# 产物：Actions 运行页底部 Artifacts → BiliNote-<version>-windows-x64
+#   - BiliNote_<version>_x64-setup.exe   NSIS 安装包（推荐给用户，装到 %LOCALAPPDATA%\BiliNote）
+#   - BiliNote_<version>_x64_zh-CN.msi   MSI 安装包（可选，机器级安装，需要管理员）
+#   - SHA256SUMS.txt                     校验和
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_ffmpeg:
+        description: '安装包内附带 FFmpeg（推荐；下载失败会自动跳过，不影响出包）'
+        type: boolean
+        default: true
+      build_msi:
+        description: '额外构建 MSI（机器级安装，需要管理员；默认只出 NSIS 每用户安装包）'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # 与 main.yml 保持一致：lockfile 由 pnpm 9 生成，pnpm 10+ 不兼容
+  PNPM_VERSION: '9.15.0'
+
+jobs:
+  windows-installer:
+    name: Build Windows installer (NSIS)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: 01 检出代码
+        id: checkout
+        uses: actions/checkout@v4
+
+      - name: 02 准备 Python 3.11
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: 03 安装后端依赖
+        id: backend_deps
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      # build.bat 里用 rustc -Vv 取 target triple 给 sidecar 改名，所以 Rust 必须先装好
+      - name: 04 准备 Rust（x86_64-pc-windows-msvc）
+        id: rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: 05 缓存 Cargo（registry + src-tauri/target）
+        id: cargo_cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: BillNote_frontend/src-tauri -> target
+          key: windows-installer
+
+      - name: 06 准备 pnpm
+        id: pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: 07 准备 Node 20 + 缓存 pnpm store
+        id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: BillNote_frontend/pnpm-lock.yaml
+
+      - name: 08 安装前端依赖
+        id: frontend_deps
+        working-directory: BillNote_frontend
+        # 该分支 lockfile 与 package.json 的 specifier 不一致（@ant-design/x），
+        # 用 --no-frozen-lockfile 让 pnpm 以 package.json 为准解析，CI 里不提交 lockfile 改动
+        run: pnpm install --no-frozen-lockfile
+
+      - name: 09 构建后端 sidecar（PyInstaller onedir）
+        id: backend_sidecar
+        shell: cmd
+        run: backend\build.bat
+
+      # 把 FFmpeg 塞进 sidecar 的 _internal/ffmpeg：该目录已被 tauri.conf.json 的
+      # resources 映射到安装目录，安装后即 <安装目录>\_internal\ffmpeg\ffmpeg.exe，
+      # 由 Rust 启动时探测并注入 FFMPEG_BIN_PATH（见 src-tauri/src/lib.rs）。
+      # 下载失败不阻塞出包：首次启动引导会给出中文提示与手动放置指引。
+      - name: 10 随包 FFmpeg（可选，失败自动跳过）
+        id: ffmpeg
+        if: github.event_name == 'push' || inputs.bundle_ffmpeg == true
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal/ffmpeg'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials.zip'
+          $extract = Join-Path $env:RUNNER_TEMP 'ffmpeg-extract'
+          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+
+          for ($i = 1; $i -le 3; $i++) {
+            try {
+              Write-Host "下载 FFmpeg（第 $i 次）：$url"
+              Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing -TimeoutSec 900
+              break
+            }
+            catch {
+              Write-Warning "第 $i 次下载失败：$($_.Exception.Message)"
+              if ($i -eq 3) { throw }
+              Start-Sleep -Seconds 15
+            }
+          }
+
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          $ffmpeg = Get-ChildItem -Path $extract -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1
+          if (-not $ffmpeg) { throw '压缩包内未找到 ffmpeg.exe' }
+          Copy-Item $ffmpeg.FullName (Join-Path $dest 'ffmpeg.exe') -Force
+
+          $ffprobe = Get-ChildItem -Path $extract -Recurse -Filter 'ffprobe.exe' | Select-Object -First 1
+          if ($ffprobe) { Copy-Item $ffprobe.FullName (Join-Path $dest 'ffprobe.exe') -Force }
+
+          Get-ChildItem $dest | ForEach-Object { Write-Host "已放入：$($_.FullName)" }
+          "FFMPEG_BUNDLED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: 11 记录 FFmpeg 是否随包
+        id: ffmpeg_status
+        shell: pwsh
+        run: |
+          $bundled = "${{ steps.ffmpeg.outcome }}" -eq 'success'
+          if (-not $bundled) {
+            Write-Host "::warning::FFmpeg 未随包（本次未勾选，或下载/解压失败）。安装包仍然可用，首次启动引导会提示用户手动放置 ffmpeg.exe。"
+          }
+          "bundled=$($bundled.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "FFmpeg 随包：$bundled" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
+      - name: 12 tag 构建时同步版本号
+        id: version_sync
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: BillNote_frontend
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "Injecting version $VERSION into tauri.conf.json"
+          node -e "const f='src-tauri/tauri.conf.json'; const fs=require('fs'); const j=JSON.parse(fs.readFileSync(f,'utf8')); j.version=process.argv[1]; fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');" "$VERSION"
+
+      - name: 13 读取产物版本号
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content 'BillNote_frontend/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+          Write-Host "版本号：$v"
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: 14 构建 NSIS 安装包（每用户安装，无需管理员）
+        id: build_nsis
+        working-directory: BillNote_frontend
+        shell: pwsh
+        run: |
+          pnpm tauri build --bundles nsis *>&1 | Tee-Object -FilePath ../tauri-build-nsis.log
+          exit $LASTEXITCODE
+
+      - name: 15 构建 MSI 安装包（可选，失败不阻塞 NSIS 产物）
+        id: build_msi
+        if: github.event_name == 'workflow_dispatch' && inputs.build_msi == true
+        working-directory: BillNote_frontend
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          pnpm tauri build --bundles msi *>&1 | Tee-Object -FilePath ../tauri-build-msi.log
+          exit $LASTEXITCODE
+
+      - name: 16 收集产物与校验和
+        id: collect
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # 先确认 sidecar + _internal（PyInstaller 依赖）确实进了构建输出，
+          # 否则装完会起不来后端，早失败比装完再排查好。
+          $out = 'BillNote_frontend/src-tauri/target/release'
+          if (-not (Test-Path "$out/BiliNoteBackend.exe")) {
+            throw "构建输出缺少后端 sidecar（$out/BiliNoteBackend.exe），请检查第 09 步"
+          }
+          if (-not (Test-Path "$out/_internal")) {
+            throw "构建输出缺少 _internal 依赖目录（$out/_internal），请检查 tauri.conf.json 的 resources 映射"
+          }
+          Write-Host "后端 sidecar 与 _internal 已在构建输出中"
+
+          $bundle = 'BillNote_frontend/src-tauri/target/release/bundle'
+          New-Item -ItemType Directory -Force -Path 'release-artifacts' | Out-Null
+
+          $nsis = Get-ChildItem -Path "$bundle/nsis" -Filter '*.exe' -ErrorAction SilentlyContinue
+          if (-not $nsis) { throw "没有找到 NSIS 安装包（$bundle/nsis），请查看第 14 步日志" }
+          $nsis | ForEach-Object { Copy-Item $_.FullName 'release-artifacts/' -Force }
+
+          $msi = Get-ChildItem -Path "$bundle/msi" -Filter '*.msi' -ErrorAction SilentlyContinue
+          $msi | ForEach-Object { Copy-Item $_.FullName 'release-artifacts/' -Force }
+
+          Get-ChildItem 'release-artifacts' -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -FilePath 'release-artifacts/SHA256SUMS.txt' -Append -Encoding utf8
+            Write-Host ("{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB))
+          }
+
+          Get-Content 'release-artifacts/SHA256SUMS.txt' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: 17 上传安装包 artifact
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: BiliNote-${{ steps.version.outputs.version }}-windows-x64
+          path: release-artifacts/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 18 上传失败日志
+        id: upload_logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-logs-${{ github.run_id }}
+          path: |
+            tauri-build-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # 失败时把「哪一步挂了」写进 Summary，并给出 error 注解，避免 90 分钟日志里翻找
+      - name: 19 失败诊断
+        id: diagnose
+        if: failure()
+        shell: pwsh
+        run: |
+          @(
+            '## Windows 安装包构建失败',
+            '',
+            '| 步骤 | 结果 |',
+            '| --- | --- |',
+            '| 01 检出代码 | ${{ steps.checkout.outcome }} |',
+            '| 02 Python | ${{ steps.python.outcome }} |',
+            '| 03 后端依赖 | ${{ steps.backend_deps.outcome }} |',
+            '| 04 Rust | ${{ steps.rust.outcome }} |',
+            '| 05 Cargo 缓存 | ${{ steps.cargo_cache.outcome }} |',
+            '| 06 pnpm | ${{ steps.pnpm.outcome }} |',
+            '| 07 Node | ${{ steps.node.outcome }} |',
+            '| 08 前端依赖 | ${{ steps.frontend_deps.outcome }} |',
+            '| 09 后端 sidecar | ${{ steps.backend_sidecar.outcome }} |',
+            '| 10 随包 FFmpeg（可选） | ${{ steps.ffmpeg.outcome }} |',
+            '| 11 FFmpeg 状态 | ${{ steps.ffmpeg_status.outcome }} |',
+            '| 12 版本号同步 | ${{ steps.version_sync.outcome }} |',
+            '| 13 读取版本号 | ${{ steps.version.outcome }} |',
+            '| 14 构建 NSIS | ${{ steps.build_nsis.outcome }} |',
+            '| 15 构建 MSI（可选） | ${{ steps.build_msi.outcome }} |',
+            '| 16 收集产物 | ${{ steps.collect.outcome }} |',
+            '| 17 上传 artifact | ${{ steps.upload.outcome }} |'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          Write-Host '::error::Windows 安装包构建失败。请查看上方标红的 Step（编号即执行顺序）；如失败在 14 步，可下载 windows-installer-logs-* artifact 看完整 tauri 构建日志。'
+
+      - name: 20 构建结果摘要
+        id: summary
+        if: success()
+        shell: pwsh
+        run: |
+          @(
+            '## Windows 安装包已生成',
+            '',
+            '- 版本：${{ steps.version.outputs.version }}',
+            '- FFmpeg 随包：${{ steps.ffmpeg_status.outputs.bundled }}',
+            '- Artifact：`BiliNote-${{ steps.version.outputs.version }}-windows-x64`',
+            '- 安装包默认安装到 `%LOCALAPPDATA%\BiliNote`（当前用户，不需要管理员）'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

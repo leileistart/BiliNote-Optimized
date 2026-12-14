@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { addProvider, addModel, testConnection, getProviderList, updateProviderById } from '@/services/model'
-import { getTranscriberConfig, updateTranscriberConfig } from '@/services/transcriber'
+import { updateTranscriberConfig } from '@/services/transcriber'
+import {
+  checkBackendEnvironment,
+  isDesktop,
+  openExternalUrl,
+  openInstallDirectory,
+  restartBackendSidecar,
+} from '@/services/desktop'
 import logo from '@/assets/icon.svg'
 
 // 后端 R.error / ProviderError 的形状是 { code, msg, data }，没有 .message。
@@ -12,33 +19,17 @@ function errText(e: any): string {
   return e.msg || e.message || JSON.stringify(e)
 }
 
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-
-// 后端连通性自检不走共享 axios（会弹 toast），用裸 fetch 避免启动期 toast 叠堆
-function getBackendBase(): string {
-  const fromEnv = (import.meta as any).env?.VITE_API_BASE_URL as string | undefined
-  return ((fromEnv && fromEnv.length > 0) ? fromEnv : '/api').replace(/\/$/, '')
-}
-async function pingBackend(): Promise<boolean> {
-  try {
-    const res = await fetch(`${getBackendBase()}/sys_check`)
-    if (!res.ok) return false
-    const json = await res.json().catch(() => null)
-    return json?.code === 0
-  }
-  catch {
-    return false
-  }
-}
-
-// 桌面端首启 4 步引导。完成后写 localStorage('bilinote-onboarded') = '1'，路由守卫不再拦。
+// 桌面端首启 3 步引导。完成后写 localStorage('bilinote-onboarded') = '1'，路由守卫不再拦。
 //
-// 1. 后端连通性自检
-// 2. LLM 供应商 + 模型（最简：只引导填一个 OpenAI-兼容供应商 + 一个 model 名）
-// 3. 转写引擎选择（推荐 Groq 在线，避开本地模型下载坑）
-// 4. （可选）Cookie 同步说明（仅当用户关注 B 站等需要登录态的平台时）
+// 1. 模型供应商（填一个 OpenAI 兼容供应商 + 模型名，可稍后设置）
+// 2. 转写引擎（推荐在线引擎，避免本地模型下载坑；可跳过用默认）
+// 3. （可选）Cookie 同步说明（仅当用户关注 B 站等需要登录态的平台时）
+//
+// 后端连通性由 App 层的 BackendInitDialog 负责（未就绪时根本渲染不到这里），
+// 所以这里不再单列一步，只在转写步骤里展示 FFmpeg 环境检查。
 
 const ONBOARD_KEY = 'bilinote-onboarded'
+const FFMPEG_DOWNLOAD_PAGE = 'https://www.gyan.dev/ffmpeg/builds/'
 
 export function isOnboarded(): boolean {
   return localStorage.getItem(ONBOARD_KEY) === '1'
@@ -48,87 +39,76 @@ function markOnboarded() {
   localStorage.setItem(ONBOARD_KEY, '1')
 }
 
+type FfmpegState = { available: boolean; path: string | null } | null
+
 const Onboarding = () => {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [error, setError] = useState('')
 
   // step 1
-  const [pinging, setPinging] = useState(false)
-  const [backendOk, setBackendOk] = useState<boolean | null>(null)
-
-  // step 2
   const [providerName, setProviderName] = useState('OpenAI')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1')
   const [modelName, setModelName] = useState('gpt-4o-mini')
-  const [providerId, setProviderId] = useState<string | null>(null)
   const [savingProvider, setSavingProvider] = useState(false)
 
-  // step 3
+  // step 2
   const [transcriberType, setTranscriberType] = useState<string>('groq')
   const [savingTranscriber, setSavingTranscriber] = useState(false)
+  const [ffmpeg, setFfmpeg] = useState<FfmpegState>(null)
+  const [checkingFfmpeg, setCheckingFfmpeg] = useState(false)
+  const [ffmpegNotice, setFfmpegNotice] = useState('')
 
   function next() {
     setError('')
-    setStep(s => s + 1)
+    setStep(s => Math.min(3, s + 1))
   }
   function prev() {
     setError('')
     setStep(s => Math.max(1, s - 1))
   }
 
-  // step 1: ping 后端
-  // 关键点：旧实现 useEffect 只在 step===1 时 ping 一次。失败后 backendOk=false 永远卡死，
-  // 即便后端随后就绪了也不会刷新。现在改成：
-  //   - 手动重试按钮调用 doPing
-  //   - Tauri backend-ready / backend-restarted 事件触发 doPing
-  //   - 初次失败后 2s 自动再 ping 一次（覆盖 sidecar 慢热场景）
-  const doPing = useCallback(async () => {
-    setPinging(true)
-    const ok = await pingBackend()
-    setBackendOk(ok)
-    setPinging(false)
-    return ok
-  }, [])
+  // FFmpeg 环境检查：安装包在 CI 里会把 ffmpeg.exe 放进 <安装目录>\ffmpeg，
+  // 没随包时这里给出中文提示 + 下载页 + 打开安装目录 + 重新检测。
+  const refreshFfmpeg = useCallback(async (restartIfReady = false): Promise<boolean> => {
+    if (!isDesktop) return false
+    setCheckingFfmpeg(true)
+    setFfmpegNotice('')
+    try {
+      const prevAvailable = ffmpeg?.available === true
+      const env = await checkBackendEnvironment()
+      setFfmpeg({ available: env.ffmpeg_available, path: env.ffmpeg_path })
+      if (env.ffmpeg_available && restartIfReady && !prevAvailable) {
+        // 后端只在启动时读 FFMPEG_BIN_PATH，新放进来的 FFmpeg 需要重启 sidecar 才生效
+        await restartBackendSidecar()
+        setFfmpegNotice('已找到 FFmpeg，后端已重启并启用它。')
+      } else if (env.ffmpeg_available) {
+        setFfmpegNotice('已找到 FFmpeg。')
+      } else if (restartIfReady) {
+        setFfmpegNotice('还是没找到 ffmpeg.exe。确认文件放在安装目录的 ffmpeg 文件夹里（文件名必须是 ffmpeg.exe）后再试。')
+      }
+      return env.ffmpeg_available
+    }
+    catch (e: any) {
+      setFfmpegNotice(`检测失败：${errText(e)}`)
+      return false
+    }
+    finally {
+      setCheckingFfmpeg(false)
+    }
+  }, [ffmpeg])
 
   useEffect(() => {
-    if (step !== 1) return
-    let cancelled = false
-    let timerId: ReturnType<typeof setTimeout> | null = null
-    let offReady: (() => void) | null = null
-    let offRestarted: (() => void) | null = null
-
-    ;(async () => {
-      const ok = await doPing()
-      if (cancelled) return
-      if (!ok) {
-        // 后端可能正在解压/启动，2s 后再试一次
-        timerId = setTimeout(() => { if (!cancelled) doPing() }, 2000)
-      }
-
-      // 桌面端订阅 Tauri 事件：后端真正就绪 / 重启完成时立刻再检查一次
-      if (isTauri) {
-        try {
-          const { listen } = await import('@tauri-apps/api/event')
-          offReady = await listen('backend-ready', () => { if (!cancelled) doPing() })
-          offRestarted = await listen('backend-restarted', () => { if (!cancelled) doPing() })
-        }
-        catch { /* 拿不到事件 API 不致命 */ }
-      }
-    })()
-
-    return () => {
-      cancelled = true
-      if (timerId) clearTimeout(timerId)
-      offReady?.()
-      offRestarted?.()
-    }
-  }, [step, doPing])
+    if (!isDesktop) return
+    refreshFfmpeg(false)
+    // 只在挂载时自动检查一次，后续由「重新检测」按钮触发
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function saveProvider() {
     setError('')
-    if (!apiKey.trim()) { setError('请填 API Key'); return }
+    if (!apiKey.trim()) { setError('请填 API Key（没有的话可以先点「稍后设置」）'); return }
     if (!baseUrl.trim()) { setError('请填 API 地址'); return }
     if (!providerName.trim()) { setError('请填供应商名'); return }
     if (!modelName.trim()) { setError('请填模型名'); return }
@@ -167,8 +147,6 @@ const Onboarding = () => {
           enabled: 1,
         }, { silent: true })
       }
-
-      setProviderId(pid!)
 
       // 加一个默认 model（同名 model 已存在时后端会报错，这里也容错）
       try {
@@ -217,7 +195,8 @@ const Onboarding = () => {
 
   function finish() {
     markOnboarded()
-    navigate('/', { replace: true })
+    // 引导结束后直接落到收件箱（桌面端用 HashRouter，/inbox 就是 #/inbox）
+    navigate('/inbox', { replace: true })
   }
 
   return (
@@ -227,54 +206,25 @@ const Onboarding = () => {
           <img src={logo} alt="logo" className="h-10 w-10" />
           <div>
             <h1 className="text-xl font-bold">欢迎使用 BiliNote</h1>
-            <p className="text-xs text-muted-foreground">几步配置后就可以开始把视频转笔记。</p>
+            <p className="text-xs text-muted-foreground">三步配置后就可以开始把视频转笔记，每一步都可以稍后再弄。</p>
           </div>
         </div>
 
         {/* Stepper */}
         <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
-          {[1, 2, 3, 4].map(s => (
+          {[1, 2, 3].map(s => (
             <div key={s} className="flex items-center gap-2">
               <div
                 className={`flex h-6 w-6 items-center justify-center rounded-full border ${step >= s ? 'border-blue-600 bg-blue-600 text-white' : 'border-border bg-background text-muted-foreground dark:border-slate-600 dark:bg-slate-800'}`}
               >{s}</div>
-              {s < 4 && <div className={`h-px w-8 ${step > s ? 'bg-blue-600' : 'bg-border dark:bg-slate-700'}`} />}
+              {s < 3 && <div className={`h-px w-8 ${step > s ? 'bg-blue-600' : 'bg-border dark:bg-slate-700'}`} />}
             </div>
           ))}
         </div>
 
         {step === 1 && (
           <section className="flex flex-col gap-3">
-            <h2 className="font-semibold">第 1 步 · 后端连通性</h2>
-            <p className="text-sm text-muted-foreground">桌面端会自动启动 Python 后端进程。检查连通中…</p>
-            {pinging && <div className="text-sm text-muted-foreground">检测中…</div>}
-            {backendOk === true && <div className="rounded bg-green-50 p-2 text-sm text-green-700">✓ 后端已就绪</div>}
-            {backendOk === false && (
-              <div className="rounded bg-red-50 p-2 text-sm text-red-700">
-                ✗ 暂时连不上后端。可能正在初始化（首次启动会下载依赖），等 1-2 分钟再试。
-                右下角的「后端」状态点会持续监控。
-              </div>
-            )}
-            <div className="flex gap-2 justify-end">
-              {backendOk !== true && (
-                <button
-                  className="px-3 py-1.5 text-sm rounded border border-border hover:bg-accent disabled:opacity-50"
-                  disabled={pinging}
-                  onClick={doPing}
-                >
-                  {pinging ? '检测中…' : '重新检测'}
-                </button>
-              )}
-              <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={!backendOk} onClick={next}>
-                下一步
-              </button>
-            </div>
-          </section>
-        )}
-
-        {step === 2 && (
-          <section className="flex flex-col gap-3">
-            <h2 className="font-semibold">第 2 步 · 模型供应商</h2>
+            <h2 className="font-semibold">第 1 步 · 模型供应商</h2>
             <p className="text-sm text-muted-foreground">填一个 OpenAI 兼容供应商：DeepSeek / Qwen / Claude / 自托管 / OpenAI 都行。</p>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">供应商名（自取）</span>
@@ -293,18 +243,21 @@ const Onboarding = () => {
               <input className="input border rounded px-2 py-1" value={modelName} onChange={e => setModelName(e.target.value)} />
             </label>
             {error && <div className="text-xs text-red-600">{error}</div>}
-            <div className="flex gap-2 justify-between">
-              <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
+            <div className="flex gap-2 justify-between items-center">
+              <button className="text-sm text-muted-foreground hover:text-foreground" onClick={next}>
+                稍后设置
+              </button>
               <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={savingProvider} onClick={saveProvider}>
                 {savingProvider ? '保存中…' : '保存并下一步'}
               </button>
             </div>
+            <p className="text-xs text-muted-foreground">以后也能在「设置 → 模型供应商」里随时补填或修改。</p>
           </section>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <section className="flex flex-col gap-3">
-            <h2 className="font-semibold">第 3 步 · 音频转写引擎</h2>
+            <h2 className="font-semibold">第 2 步 · 音频转写引擎</h2>
             <p className="text-sm text-muted-foreground">把视频音频转成文字。<strong>推荐在线引擎</strong>，避免本地下载 ~600MB 的模型。</p>
             <div className="grid gap-2">
               {[
@@ -322,19 +275,66 @@ const Onboarding = () => {
                 </label>
               ))}
             </div>
+
+            {/* FFmpeg 环境检查：下载 / 抽音频 / 截图都依赖它，缺失时给中文提示与获取入口 */}
+            {isDesktop && (
+              <div className={`rounded border p-3 text-sm ${ffmpeg?.available ? 'border-green-300 bg-green-50 dark:bg-green-950/30' : 'border-amber-300 bg-amber-50 dark:bg-amber-950/30'}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">FFmpeg：</span>
+                  <span>{checkingFfmpeg ? '检测中…' : ffmpeg === null ? '未检测' : ffmpeg.available ? '已就绪' : '未检测到'}</span>
+                  {ffmpeg?.path && <span className="text-xs text-muted-foreground break-all">{ffmpeg.path}</span>}
+                </div>
+                {!checkingFfmpeg && ffmpeg?.available === false && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    <p className="text-xs leading-relaxed">
+                      下载视频、抽取音频、截取画面都需要 FFmpeg。请点击下面的按钮下载官方压缩包，
+                      解压后把其中的 <code>ffmpeg.exe</code> 放到「安装目录\ffmpeg\」文件夹里
+                      （安装目录就是 BiliNote 主程序所在的文件夹），然后点「我已放好，重新检测」。
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className="px-3 py-1.5 text-xs rounded bg-blue-600 text-white hover:bg-blue-700"
+                        onClick={() => openExternalUrl(FFMPEG_DOWNLOAD_PAGE).catch(e => setFfmpegNotice(`打开浏览器失败：${errText(e)}`))}
+                      >
+                        打开 FFmpeg 下载页
+                      </button>
+                      <button
+                        className="px-3 py-1.5 text-xs rounded border border-border hover:bg-accent"
+                        onClick={() => openInstallDirectory().catch(e => setFfmpegNotice(`打开安装目录失败：${errText(e)}`))}
+                      >
+                        打开安装目录
+                      </button>
+                      <button
+                        className="px-3 py-1.5 text-xs rounded border border-border hover:bg-accent disabled:opacity-50"
+                        disabled={checkingFfmpeg}
+                        onClick={() => refreshFfmpeg(true)}
+                      >
+                        我已放好，重新检测
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {ffmpegNotice && <div className="mt-2 text-xs text-muted-foreground">{ffmpegNotice}</div>}
+              </div>
+            )}
+
             {error && <div className="text-xs text-red-600">{error}</div>}
-            <div className="flex gap-2 justify-between">
+            <div className="flex gap-2 justify-between items-center">
               <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
-              <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={savingTranscriber} onClick={saveTranscriber}>
-                {savingTranscriber ? '保存中…' : '保存并下一步'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button className="text-sm text-muted-foreground hover:text-foreground" onClick={next}>先跳过</button>
+                <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={savingTranscriber} onClick={saveTranscriber}>
+                  {savingTranscriber ? '保存中…' : '保存并下一步'}
+                </button>
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">跳过后会使用默认引擎（必剪），可在「设置 → 转写引擎」里改。</p>
           </section>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <section className="flex flex-col gap-3">
-            <h2 className="font-semibold">第 4 步 · Cookie 同步（可选）</h2>
+            <h2 className="font-semibold">第 3 步 · Cookie 同步（可选）</h2>
             <p className="text-sm text-muted-foreground">
               想总结 <strong>B 站 / 抖音 / 快手</strong> 等需要登录态的平台时，需要把浏览器 cookie 复制到「下载配置」页。
               <br />
@@ -343,11 +343,16 @@ const Onboarding = () => {
             <div className="rounded bg-muted p-3 text-xs text-muted-foreground">
               提示：插件版（<a className="text-blue-600 underline" href="https://github.com/JefferyHcool/BiliNote/tree/develop/BillNote_extension" target="_blank" rel="noreferrer">BillNote_extension</a>）支持一键 cookie 同步；桌面版需手动复制。
             </div>
-            <div className="flex gap-2 justify-between">
+            <div className="flex gap-2 justify-between items-center">
               <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
-              <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700" onClick={finish}>
-                完成，进入 BiliNote
-              </button>
+              <div className="flex items-center gap-3">
+                <button className="text-sm text-muted-foreground hover:text-foreground" onClick={finish}>
+                  跳过，进入收件箱
+                </button>
+                <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700" onClick={finish}>
+                  完成，进入收件箱
+                </button>
+              </div>
             </div>
           </section>
         )}
