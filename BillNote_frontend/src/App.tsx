@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Routes, Route } from 'react-router-dom'
 import { useTaskPolling } from '@/hooks/useTaskPolling.ts'
 import { useCheckBackend } from '@/hooks/useCheckBackend.ts'
+import { useWorkspaceBootstrap } from '@/hooks/useWorkspace.ts'
 import { systemCheck } from '@/services/system.ts'
 import BackendInitDialog from '@/components/BackendInitDialog'
 import StartupBanner from '@/components/SystemDiagnostic/StartupBanner'
@@ -13,6 +14,11 @@ import { HomePage } from './pages/HomePage/Home.tsx'
 // 非首屏页面使用 React.lazy 按需加载
 const Onboarding = lazy(() => import('@/pages/Onboarding'))
 const SettingPage = lazy(() => import('./pages/SettingPage/index.tsx'))
+const WorkbenchLayout = lazy(() => import('@/layouts/WorkbenchLayout.tsx'))
+const InboxPage = lazy(() => import('@/pages/Workbench/Inbox.tsx'))
+const QueuePage = lazy(() => import('@/pages/Workbench/Queue.tsx'))
+const LibraryPage = lazy(() => import('@/pages/Workbench/Library.tsx'))
+const DocumentDetailPage = lazy(() => import('@/pages/Workbench/DocumentDetail.tsx'))
 
 // 桌面端首启引导守卫：未完成 onboarding 时强制跳到 /onboarding
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
@@ -26,14 +32,19 @@ const Model = lazy(() => import('@/pages/SettingPage/Model.tsx'))
 const ProviderForm = lazy(() => import('@/components/Form/modelForm/Form.tsx'))
 const AboutPage = lazy(() => import('@/pages/SettingPage/about.tsx'))
 const Monitor = lazy(() => import('@/pages/SettingPage/Monitor.tsx'))
+const DesktopPage = lazy(() => import('@/pages/SettingPage/Desktop.tsx'))
 const Downloader = lazy(() => import('@/pages/SettingPage/Downloader.tsx'))
 const DownloaderForm = lazy(() => import('@/components/Form/DownloaderForm/Form.tsx'))
 const TranscriberPage = lazy(() => import('@/pages/SettingPage/transcriber.tsx'))
+const KnowledgePage = lazy(() => import('@/pages/SettingPage/Knowledge.tsx'))
+const BriefingPage = lazy(() => import('@/pages/BriefingPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 
 function App() {
   useTaskPolling(3000) // 每 3 秒轮询一次
   const { loading, initialized, failed, lastError, retry } = useCheckBackend()
+  // 后端就绪后再拉取工作台数据（任务 / 笔记库），避免启动期探测失败被误判为接口未合并
+  useWorkspaceBootstrap(initialized)
 
   // 在后端初始化完成后执行系统检查
   useEffect(() => {
@@ -70,8 +81,15 @@ function App() {
         <Suspense fallback={<div className="flex h-screen items-center justify-center">加载中…</div>}>
           <Routes>
             <Route path="/onboarding" element={<Onboarding />} />
+            <Route path="/briefing" element={<BriefingPage />} />
             <Route path="/" element={<OnboardingGuard><Index /></OnboardingGuard>}>
               <Route index element={<HomePage />} />
+              <Route element={<WorkbenchLayout />}>
+                <Route path="inbox" element={<InboxPage />} />
+                <Route path="queue" element={<QueuePage />} />
+                <Route path="library" element={<LibraryPage />} />
+                <Route path="library/:id" element={<DocumentDetailPage />} />
+              </Route>
               <Route path="settings" element={<SettingPage />}>
                 <Route index element={<Navigate to="model" replace />} />
                 <Route path="model" element={<Model />}>
@@ -82,6 +100,8 @@ function App() {
                   <Route path=":id" element={<DownloaderForm />} />
                 </Route>
                 <Route path="transcriber" element={<TranscriberPage />} />
+                <Route path="knowledge" element={<KnowledgePage />} />
+                <Route path="desktop" element={<DesktopPage />} />
                 <Route path="monitor" element={<Monitor />}></Route>
                 <Route path="about" element={<AboutPage />}></Route>
                 <Route path="*" element={<NotFoundPage />} />

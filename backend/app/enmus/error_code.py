@@ -48,6 +48,8 @@ class TaskErrorCode(str, enum.Enum):
     # ---- 系统层 ----
     DISK_IO_ERROR = "disk_io_error"
     DATABASE_ERROR = "database_error"
+    # 服务重启导致未完成任务中断（可从任务列表重试）
+    TASK_INTERRUPTED = "task_interrupted"
 
     UNKNOWN = "unknown"
 
@@ -163,6 +165,11 @@ class TaskErrorCode(str, enum.Enum):
                 "数据库出错",
                 "写入任务记录失败（数据库锁 / 文件损坏）",
                 "重启后端服务后再试",
+            ),
+            cls.TASK_INTERRUPTED: (
+                "任务被中断",
+                "服务重启时该任务还没执行完，已停止",
+                "在任务列表里点「重试」重新生成",
             ),
             # 兜底
             cls.UNKNOWN: (

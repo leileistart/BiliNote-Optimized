@@ -60,6 +60,27 @@ const BackendHealthIndicator = () => {
     }
   }, [isTauri])
 
+  // 托盘「打开日志」在找不到 app.log 文件时会退回内置面板（Rust 侧 emit tray-open-logs）
+  useEffect(() => {
+    if (!isTauri) return
+    let cancelled = false
+    let unlisten: (() => void) | null = null
+    import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen('tray-open-logs', () => setOpen(true)).then(fn => {
+          if (cancelled) fn()
+          else unlisten = fn
+        }),
+      )
+      .catch(() => {
+        /* 拿不到事件 API 时忽略，托盘菜单仍然可用 */
+      })
+    return () => {
+      cancelled = true
+      unlisten?.()
+    }
+  }, [isTauri])
+
   if (!isTauri) return null
 
   const health: Health = (() => {

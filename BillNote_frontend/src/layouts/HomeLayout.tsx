@@ -1,4 +1,4 @@
-import React, { FC, useRef, useState } from 'react'
+import React, { FC, useEffect, useRef, useState } from 'react'
 import { SlidersHorizontal, PanelLeftClose, PanelLeftOpen, History as HistoryIcon } from 'lucide-react'
 import {
   Tooltip,
@@ -20,12 +20,31 @@ interface IProps {
   History: React.ReactNode
 }
 
+/** 左栏表单最小宽度（px）：再窄下去模型/风格、上传区就会被挤成一团 */
+const LEFT_MIN_WIDTH = 280
+
 const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   const [, setShowSettings] = useState(false)
   const [isLeftCollapsed, setIsLeftCollapsed] = useState(false)
   const [isMiddleCollapsed, setIsMiddleCollapsed] = useState(false)
   const leftPanelRef = useRef<ImperativePanelHandle>(null)
   const middlePanelRef = useRef<ImperativePanelHandle>(null)
+
+  // ResizablePanel 的尺寸单位是百分比，这里按窗口宽度把 280px 换算成百分比，
+  // 窗口变化时重新计算，保证左栏任何时候都不窄于 LEFT_MIN_WIDTH。
+  const calcLeftMinSize = () => {
+    if (typeof window === 'undefined') return 20
+    const percent = (LEFT_MIN_WIDTH / window.innerWidth) * 100
+    // 上限 40：极窄窗口下别把左栏锁死到没有右侧空间
+    return Math.min(40, Math.max(16, Math.round(percent)))
+  }
+  const [leftMinSize, setLeftMinSize] = useState(calcLeftMinSize)
+
+  useEffect(() => {
+    const onResize = () => setLeftMinSize(calcLeftMinSize())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   // 三栏布局宽度记忆：把比例存到 localStorage，刷新后恢复；折叠态(0)不持久化，避免重载后无法展开
   const LAYOUT_KEY = 'bilinote-home-layout'
@@ -49,22 +68,22 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
         <ResizablePanel
           ref={leftPanelRef}
           defaultSize={savedLayout?.[0] ?? 23}
-          minSize={10}
+          minSize={leftMinSize}
           maxSize={35}
           collapsible
           collapsedSize={0}
           onCollapse={() => setIsLeftCollapsed(true)}
           onExpand={() => setIsLeftCollapsed(false)}
         >
-          <aside className="bg-background flex h-full flex-col overflow-hidden border-r border-border">
-            <header className="flex h-16 items-center justify-between px-6">
-              <div className="flex items-center gap-2">
-                <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl">
+          <aside className="bg-background text-foreground flex h-full min-h-0 flex-col overflow-hidden border-r border-border">
+            <header className="flex h-14 shrink-0 items-center justify-between px-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-2xl">
                   <img src={logo} alt="logo" className="h-full w-full object-contain" />
                 </div>
-                <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
+                <div className="truncate text-xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 <ThemeToggle />
                 <TooltipProvider>
                   <Tooltip>
@@ -72,6 +91,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                       <button
                         onClick={() => leftPanelRef.current?.collapse()}
                         className="text-muted-foreground hover:text-primary hover:bg-accent cursor-pointer rounded p-1"
+                        aria-label="收起工作区"
                       >
                         <PanelLeftClose className="h-5 w-5" />
                       </button>
@@ -84,7 +104,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger onClick={() => setShowSettings(true)}>
-                      <Link to={'/settings'}>
+                      <Link to={'/settings'} aria-label="打开全局配置">
                         <SlidersHorizontal className="text-muted-foreground hover:text-primary cursor-pointer" />
                       </Link>
                     </TooltipTrigger>
@@ -95,9 +115,8 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                 </TooltipProvider>
               </div>
             </header>
-            <ScrollArea className="flex-1 overflow-auto">
-              <div className="p-4">{NoteForm}</div>
-            </ScrollArea>
+            {/* 表单自己管滚动：顶部状态条 + 可滚动字段 + 底部固定操作条 */}
+            <div className="min-h-0 flex-1">{NoteForm}</div>
           </aside>
         </ResizablePanel>
 

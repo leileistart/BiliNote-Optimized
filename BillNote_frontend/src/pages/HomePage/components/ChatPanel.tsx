@@ -16,6 +16,9 @@ interface ChatPanelProps {
   taskId: string
   mode: ChatMode
   onModeChange: (mode: ChatMode) => void
+  /** 笔记库详情页没有生成任务上下文时，由外部直接传入模型配置 */
+  providerId?: string
+  modelName?: string
 }
 
 function SourceBadges({ sources }: { sources: ChatSource[] }) {
@@ -48,7 +51,7 @@ function SourceBadges({ sources }: { sources: ChatSource[] }) {
   )
 }
 
-export default function ChatPanel({ taskId, mode, onModeChange }: ChatPanelProps) {
+export default function ChatPanel({ taskId, mode, onModeChange, providerId, modelName }: ChatPanelProps) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null)
@@ -103,9 +106,9 @@ export default function ChatPanel({ taskId, mode, onModeChange }: ChatPanelProps
       const question = value.trim()
       if (!question || loading) return
 
-      const providerId = currentTask?.formData?.provider_id
-      const modelName = currentTask?.formData?.model_name
-      if (!providerId || !modelName) {
+      const activeProviderId = providerId || currentTask?.formData?.provider_id
+      const activeModelName = modelName || currentTask?.formData?.model_name
+      if (!activeProviderId || !activeModelName) {
         toast.error('无法获取模型配置，请确认任务已完成')
         return
       }
@@ -120,8 +123,8 @@ export default function ChatPanel({ taskId, mode, onModeChange }: ChatPanelProps
           task_id: taskId,
           question,
           history,
-          provider_id: providerId,
-          model_name: modelName,
+          provider_id: activeProviderId,
+          model_name: activeModelName,
         })
         addMessage(taskId, {
           role: 'assistant',
@@ -134,7 +137,7 @@ export default function ChatPanel({ taskId, mode, onModeChange }: ChatPanelProps
         setLoading(false)
       }
     },
-    [loading, taskId, currentTask, messages, addMessage],
+    [loading, taskId, currentTask, messages, addMessage, providerId, modelName],
   )
 
   // 转换为 Bubble.List 的数据格式

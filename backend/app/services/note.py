@@ -18,6 +18,7 @@ from app.downloaders.douyin_downloader import DouyinDownloader
 from app.downloaders.local_downloader import LocalDownloader
 from app.downloaders.youtube_downloader import YoutubeDownloader
 from app.db.video_task_dao import delete_task_by_video, insert_video_task
+from app.db.task_dao import sync_task_status
 from app.enmus.exception import NoteErrorEnum, ProviderErrorEnum
 from app.enmus.error_code import TaskErrorCode
 from app.enmus.task_status_enums import TaskStatus
@@ -190,6 +191,11 @@ SUB = {
     "TRANSCRIBE_DONE": "转录完成",
     # SUMMARIZING
     "LLM_CALLING": "调用 LLM 生成笔记",
+    "CHAPTER_PLANNING": "规划章节结构",
+    "CHAPTER_CARDS": "生成章节要点卡",
+    "THREADS_MERGING": "归并全局主线",
+    "NOTE_COMPOSING": "组装七段式成稿",
+    "QUALITY_CHECKING": "质量校验",
     "LLM_MERGING": "合并分段笔记",
     "SUMMARIZE_DONE": "总结完成",
     # SAVING
@@ -237,6 +243,7 @@ class NoteGenerator:
         video_understanding: bool = False,
         video_interval: int = 0,
         grid_size: Optional[List[int]] = None,
+        quality_tier: Optional[str] = None,
     ) -> NoteResult | None:
         """
         主流程：按步骤依次下载、转写、GPT 总结、截图/链接处理、存库、返回 NoteResult。
@@ -395,6 +402,7 @@ class NoteGenerator:
                 style=style,
                 extras=extras,
                 video_img_urls=self.video_img_urls,
+                quality_tier=quality_tier,
             )
 
             # 4. 截图 & 链接替换
@@ -625,8 +633,23 @@ class NoteGenerator:
             try:
                 with status_file.open('w', encoding='utf-8') as f:
                     f.write(f"Error writing status: {str(e)}")
+
             except Exception as fe:
                 logger.error(f"回写错误状态文件也失败 (task_id={task_id}): {fe}")
+
+        # 镜像到 SQLite 任务队列，供任务列表 / 详情 / 重启恢复使用。
+        # 状态文件仍是前端权威来源，这里出错只记日志，不影响生成流程。
+        try:
+            sync_task_status(
+                task_id,
+                status_value,
+                stage=sub,
+                progress=progress,
+                error_code=code.value if code is not None else None,
+                message=message,
+            )
+        except Exception as e:
+            logger.warning(f"任务状态同步数据库失败 (task_id={task_id})：{e}")
 
     def _emit_event(
         self,
@@ -1054,10 +1077,15 @@ class NoteGenerator:
         formats: List[str],
         style: Optional[str],
         extras: Optional[str],
-            video_img_urls: List[str],
+        video_img_urls: List[str],
+        quality_tier: Optional[str] = None,
     ) -> str | None:
         """
         调用 GPT 对转写结果进行总结，生成 Markdown 文本并缓存。
+
+        长视频（或显式指定质量档位）走分层摘要流水线：
+        章节规划 → 章节要点卡 → 全局主线 → 七段式成稿；
+        短视频保持原有一次性总结 + 分片合并逻辑不变。
 
         :param audio_meta: AudioDownloadResult 元信息
         :param transcript: TranscriptResult 转写结果
@@ -1068,25 +1096,13 @@ class NoteGenerator:
         :param formats: 包含 'link' 或 'screenshot' 的列表
         :param style: GPT 输出风格
         :param extras: GPT 额外参数
+        :param quality_tier: 质量档位 economy / standard / fine（空则按视频长度自动判断）
         :return: 生成的 Markdown 字符串
         """
         # markdown_cache_file 形如 {task_id}_markdown.md，stem 是 "{task_id}_markdown"，
         # 必须去掉后缀才是真正的 task_id（否则状态会写到 _markdown.status.json 去）
         task_id = markdown_cache_file.stem.replace("_markdown", "")
         self._update_status(task_id, TaskStatus.SUMMARIZING, sub="LLM_CALLING")
-
-        source = GPTSource(
-            title=audio_meta.title,
-            segment=transcript.segments,
-            tags=audio_meta.raw_info.get("tags", []),
-            screenshot=screenshot,
-            video_img_urls=video_img_urls,
-            link=link,
-            _format=formats,
-            style=style,
-            extras=extras,
-            checkpoint_key=task_id,
-        )
 
         model_name_display = getattr(gpt, "model", None) or "LLM"
 
@@ -1097,20 +1113,47 @@ class NoteGenerator:
         except OSError:
             pass
         on_chunk, flush_stream = _create_stream_sink(task_id, stream_file)
-        stream_enabled = _supports_stream(gpt)
-        if stream_enabled:
-            self._emit_event(
-                task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
-                message=f"调用模型 {model_name_display} 生成笔记（内容会实时显示）",
-            )
-        else:
-            self._emit_event(
-                task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
-                message=f"调用模型 {model_name_display} 生成笔记（长视频可能需要几分钟）",
-            )
+
+        use_long_video = self._should_use_long_pipeline(transcript, audio_meta, quality_tier)
 
         try:
-            markdown = gpt.summarize(source, on_chunk=on_chunk) if stream_enabled else gpt.summarize(source)
+            if use_long_video:
+                markdown = self._summarize_long_video(
+                    audio_meta=audio_meta,
+                    transcript=transcript,
+                    gpt=gpt,
+                    task_id=task_id,
+                    quality_tier=quality_tier,
+                    link=link,
+                    formats=formats,
+                    on_chunk=on_chunk,
+                )
+            else:
+                source = GPTSource(
+                    title=audio_meta.title,
+                    segment=transcript.segments,
+                    tags=audio_meta.raw_info.get("tags", []),
+                    screenshot=screenshot,
+                    video_img_urls=video_img_urls,
+                    link=link,
+                    _format=formats,
+                    style=style,
+                    extras=extras,
+                    checkpoint_key=task_id,
+                )
+                stream_enabled = _supports_stream(gpt)
+                if stream_enabled:
+                    self._emit_event(
+                        task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
+                        message=f"调用模型 {model_name_display} 生成笔记（内容会实时显示）",
+                    )
+                else:
+                    self._emit_event(
+                        task_id, "progress", TaskStatus.SUMMARIZING.value, sub="LLM_CALLING",
+                        message=f"调用模型 {model_name_display} 生成笔记（长视频可能需要几分钟）",
+                    )
+                markdown = gpt.summarize(source, on_chunk=on_chunk) if stream_enabled else gpt.summarize(source)
+
             flush_stream()
             markdown_cache_file.write_text(markdown, encoding="utf-8")
             logger.info(f"GPT 总结并缓存成功 ({markdown_cache_file})")
@@ -1129,6 +1172,128 @@ class NoteGenerator:
             logger.error(f"GPT 总结失败：{exc}")
             self._handle_exception(task_id, exc)
             raise
+
+    @staticmethod
+    def _should_use_long_pipeline(
+        transcript: TranscriptResult,
+        audio_meta: AudioDownloadResult,
+        quality_tier: Optional[str],
+    ) -> bool:
+        """判断是否走长视频分层摘要。
+
+        - 显式指定质量档位（非 auto）时强制使用，方便用户/测试按档位验证
+        - 否则按时长或转写字符数触发，阈值可用环境变量调整
+        """
+        enabled = os.getenv("LONG_VIDEO_PIPELINE_ENABLED", "true").strip().lower()
+        if enabled in ("0", "false", "no", "off"):
+            return False
+
+        raw_tier = str(quality_tier or "").strip().lower()
+        explicit_tiers = {
+            "economy", "cheap", "standard", "normal", "fine", "detailed",
+            "省钱", "标准", "精细",
+        }
+        if raw_tier in explicit_tiers:
+            return True
+
+        segments = transcript.segments or []
+        duration = float(getattr(audio_meta, "duration", 0) or 0)
+        if duration <= 0 and segments:
+            duration = max(float(getattr(seg, "end", 0) or 0) for seg in segments)
+        chars = len(getattr(transcript, "full_text", "") or "")
+
+        min_seconds = int(os.getenv("LONG_VIDEO_MIN_SECONDS", "1500"))
+        min_chars = int(os.getenv("LONG_VIDEO_MIN_CHARS", "12000"))
+        return duration >= min_seconds or chars >= min_chars
+
+    def _summarize_long_video(
+        self,
+        audio_meta: AudioDownloadResult,
+        transcript: TranscriptResult,
+        gpt: GPT,
+        task_id: str,
+        quality_tier: Optional[str],
+        link: bool,
+        formats: List[str],
+        on_chunk,
+    ) -> str:
+        """执行长视频分层摘要，并把结构化中间产物落到任务 artifacts 目录。"""
+        from app.services.long_video.artifacts import ArtifactStore
+        from app.services.long_video.llm import UniversalGPTTextAdapter
+        from app.services.long_video.pipeline import LongVideoNotePipeline
+        from app.services.long_video.quality import get_quality_profile
+
+        profile = get_quality_profile(quality_tier)
+        self._emit_event(
+            task_id, "progress", TaskStatus.SUMMARIZING.value, sub="CHAPTER_PLANNING",
+            message=f"长视频分层摘要（{profile.label}档）：先规划章节，再逐章生成要点卡",
+        )
+
+        pipeline = LongVideoNotePipeline(
+            llm=UniversalGPTTextAdapter(gpt),
+            store=ArtifactStore(NOTE_OUTPUT_DIR, task_id),
+            profile=profile,
+            title=audio_meta.title or "",
+            max_request_bytes=int(
+                getattr(gpt, "max_request_bytes", 45 * 1024 * 1024) or 45 * 1024 * 1024
+            ),
+            # 同一 task_id 重试时复用已成功产物，只重跑失败/缺失章节
+            rerun_failed=True,
+            include_content_markers=bool(link or "link" in (formats or [])),
+            on_chunk=on_chunk,
+            on_stage=lambda stage, message, progress: self._emit_long_stage(
+                task_id, stage, message, progress
+            ),
+        )
+        result = pipeline.run(transcript=transcript, duration=float(audio_meta.duration or 0))
+        logger.info(
+            f"长视频分层摘要完成 (task_id={task_id}, tier={profile.tier.value}, "
+            f"章节={len(result.outline.chapters)}, 失败章节={result.failed_chapters}, "
+            f"LLM 调用={result.llm_calls}, artifacts={result.artifacts_dir})"
+        )
+        if result.failed_chapters:
+            logger.warning(
+                f"长视频分层摘要存在失败章节 (task_id={task_id})：{result.failed_chapters}，"
+                "重试同一 task_id 将只重跑这些章节"
+            )
+        return result.markdown
+
+    def _emit_long_stage(
+        self,
+        task_id: str,
+        stage: str,
+        message: str,
+        progress: Optional[int],
+    ) -> None:
+        """把流水线阶段映射成前端认识的 sub，并推送进度事件。"""
+        from app.services.long_video.types import (
+            STAGE_ASSEMBLE,
+            STAGE_BODY,
+            STAGE_CARDS,
+            STAGE_COMPOSE,
+            STAGE_OUTLINE,
+            STAGE_QA,
+            STAGE_THREADS,
+        )
+
+        sub_map = {
+            STAGE_OUTLINE: "CHAPTER_PLANNING",
+            STAGE_CARDS: "CHAPTER_CARDS",
+            STAGE_THREADS: "THREADS_MERGING",
+            STAGE_COMPOSE: "NOTE_COMPOSING",
+            STAGE_BODY: "NOTE_COMPOSING",
+            STAGE_ASSEMBLE: "NOTE_COMPOSING",
+            STAGE_QA: "QUALITY_CHECKING",
+        }
+        sub = sub_map.get(stage, "LLM_CALLING")
+        if progress is not None:
+            self._update_status(
+                task_id, TaskStatus.SUMMARIZING, sub=sub, progress=progress, append_event=False
+            )
+        self._emit_event(
+            task_id, "progress", TaskStatus.SUMMARIZING.value,
+            sub=sub, message=message, progress=progress,
+        )
 
     def _post_process_markdown(
         self,
