@@ -1,12 +1,9 @@
-"""知识库调度器骨架。
+"""知识库调度器：到点触发每日简报 / 每周回顾。
 
-当前只负责「到点触发」与配置读取：
-  - 每日简报（默认 21:30）
-  - 每周回顾（默认周日 20:00）
-
-简报 / 周报的生成逻辑尚未实现（产品模板未定），所以两个任务只写日志并返回
-``skipped_template_pending``，等模板确定后再往 `_run_daily_brief` /
-`_run_weekly_review` 里填内容即可。
+  - 每日简报（默认 21:30）→ <vault>/BiliNote/Daily/YYYY-MM-DD.md
+  - 每周回顾（默认周日 20:00）→ <vault>/BiliNote/Weekly/YYYY-Www.md
+  - 真正的生成逻辑在 app.services.knowledge_briefing.BriefingService，本类只负责
+    读配置、判断到点、调用服务与隔离异常
 
 约束：
   - 跑在后端进程内的 daemon 线程里，stop() 不阻塞进程退出
@@ -31,9 +28,11 @@ class KnowledgeScheduler:
         self,
         config_manager: Optional[KnowledgeConfigManager] = None,
         tick_seconds: float = DEFAULT_TICK_SECONDS,
+        briefing_service: Any = None,
     ):
         self.config_manager = config_manager or knowledge_config_manager
         self.tick_seconds = tick_seconds
+        self.briefing_service = briefing_service
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
@@ -61,7 +60,7 @@ class KnowledgeScheduler:
             )
             self._thread.start()
             self._state["running"] = True
-        logger.info("知识库调度器已启动（每日简报 / 每周回顾为占位实现）")
+        logger.info("知识库调度器已启动（每日简报 / 每周回顾）")
         return True
 
     def stop(self) -> None:
@@ -148,16 +147,31 @@ class KnowledgeScheduler:
             with self._lock:
                 self._state["last_error"] = f"{job_name} 失败：{type(e).__name__}: {e}"
 
-    # ---------------- 占位任务 ----------------
-    # 产品模板确定后在这里接入真实生成逻辑（读 daily/weekly 范围内的导出记录等）。
+    # ---------------- 具体任务 ----------------
+
+    def _service(self):
+        if self.briefing_service is not None:
+            return self.briefing_service
+        # 延迟导入，避免调度器模块在应用启动时拉起 LLM / 服务依赖
+        from app.services.knowledge_briefing import BriefingService
+
+        return BriefingService()
 
     def _run_daily_brief(self, now: datetime) -> Dict[str, Any]:
-        logger.info(f"[知识库调度] 触发每日简报 @ {now.isoformat(timespec='seconds')}（生成逻辑待实现）")
-        return {"job": "daily_brief", "status": "skipped_template_pending"}
+        result = self._service().generate_daily(now.date())
+        logger.info(
+            f"[知识库调度] 每日简报 @ {now.date()} -> {result.get('status')}"
+            f"（{result.get('message', '')}）"
+        )
+        return result
 
     def _run_weekly_review(self, now: datetime) -> Dict[str, Any]:
-        logger.info(f"[知识库调度] 触发每周回顾 @ {now.isoformat(timespec='seconds')}（生成逻辑待实现）")
-        return {"job": "weekly_review", "status": "skipped_template_pending"}
+        result = self._service().generate_weekly(now.date())
+        logger.info(
+            f"[知识库调度] 每周回顾 @ {now.date()} -> {result.get('status')}"
+            f"（{result.get('message', '')}）"
+        )
+        return result
 
 
 knowledge_scheduler = KnowledgeScheduler()

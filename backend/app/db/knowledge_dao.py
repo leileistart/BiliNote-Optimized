@@ -244,6 +244,24 @@ def get_document(document_id: str, db: Optional[Session] = None) -> Optional[Dic
         return _doc_to_dict(row, session)
 
 
+def list_documents_between(
+    start: datetime,
+    end: datetime,
+    limit: int = 500,
+    db: Optional[Session] = None,
+) -> List[Dict[str, Any]]:
+    """按 created_at 半开区间 [start, end) 读取文档，供简报 / 周报使用。"""
+    with _session_scope(db) as session:
+        rows = (
+            session.query(Document)
+            .filter(Document.created_at >= start, Document.created_at < end)
+            .order_by(Document.created_at.desc(), Document.id.desc())
+            .limit(limit)
+            .all()
+        )
+        return [_doc_to_dict(row, session) for row in rows]
+
+
 def upsert_document(
     document_id: str,
     task_id: Optional[str] = None,

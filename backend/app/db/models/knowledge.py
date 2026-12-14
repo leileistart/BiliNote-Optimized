@@ -37,11 +37,11 @@ class KnowledgeExport(Base):
     __tablename__ = "knowledge_exports"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    # 与 documents.document_id 一致（地基里等于 task_id）
+    # 单篇笔记为 documents.document_id；简报 / 周报为 briefing:daily:... / briefing:weekly:...
     document_id = Column(String, nullable=False)
     file_path = Column(String, nullable=False, default="")
     exported_at = Column(DateTime, server_default=func.now())
-    # success / partial_update / conflict / failed
+    # success / partial_update / conflict / failed / skipped（简报 0 篇）
     status = Column(String, nullable=False)
     # 失败原因、冲突提示或 partial_update 说明（成功时为空）
     error = Column(Text, nullable=False, default="")

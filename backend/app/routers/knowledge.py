@@ -1,10 +1,12 @@
-"""知识库（Obsidian 导出）路由。
+"""知识库（Obsidian 导出 / 简报）路由。
 
 接口：
   GET  /api/knowledge/config            读取配置（含调度器状态）
   PUT  /api/knowledge/config            局部更新配置
   POST /api/knowledge/export/{document_id}  手动导出（document_id 也兼容历史 task_id）
   GET  /api/knowledge/exports?document_id=  查询导出记录
+  POST /api/knowledge/briefing/run?type=daily|weekly&date=  手动生成简报 / 周报
+  GET  /api/knowledge/briefing?type=&date=                  读取简报 / 周报
 """
 
 from typing import Optional
@@ -15,6 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.db.engine import get_db
 from app.db import knowledge_dao
+from app.services.knowledge_briefing import (
+    BriefingError,
+    BriefingService,
+    parse_briefing_date,
+)
 from app.services.knowledge_config_manager import (
     KnowledgeConfigError,
     knowledge_config_manager,
@@ -105,3 +112,49 @@ def list_exports(
         logger.error(f"查询导出记录失败：{e}", exc_info=True)
         return R.error(msg=f"查询导出记录失败：{e}")
     return R.success(data={"items": items, "count": len(items)})
+
+
+@router.post("/briefing/run")
+def run_briefing(
+    briefing_type: str = Query(alias="type", description="daily 或 weekly"),
+    date: Optional[str] = Query(default=None, description="YYYY-MM-DD，默认今天"),
+    db: Session = Depends(get_db),
+):
+    """手动生成每日简报 / 每周回顾；与调度器走同一个服务。"""
+    try:
+        target = parse_briefing_date(date)
+        if briefing_type == "daily":
+            result = BriefingService().generate_daily(target, db=db)
+        elif briefing_type == "weekly":
+            result = BriefingService().generate_weekly(target, db=db)
+        else:
+            return R.error(msg="type 只能是 daily 或 weekly")
+    except BriefingError as e:
+        return R.error(msg=str(e))
+    except Exception as e:
+        logger.error(f"生成 {briefing_type} 简报失败：{e}", exc_info=True)
+        return R.error(msg=f"生成简报失败：{e}")
+
+    if result["status"] == "failed":
+        return R.error(msg=result["message"], data=result)
+    return R.success(data=result, msg=result["message"])
+
+
+@router.get("/briefing")
+def get_briefing(
+    briefing_type: str = Query(alias="type", description="daily 或 weekly"),
+    date: Optional[str] = Query(default=None, description="YYYY-MM-DD，默认今天"),
+    db: Session = Depends(get_db),
+):
+    """读取已生成的简报 / 周报（文件不存在时 exists=false，不报错）。"""
+    try:
+        target = parse_briefing_date(date)
+        if briefing_type not in ("daily", "weekly"):
+            return R.error(msg="type 只能是 daily 或 weekly")
+        result = BriefingService().read_briefing(briefing_type, target, db=db)
+    except BriefingError as e:
+        return R.error(msg=str(e))
+    except Exception as e:
+        logger.error(f"读取 {briefing_type} 简报失败：{e}", exc_info=True)
+        return R.error(msg=f"读取简报失败：{e}")
+    return R.success(data=result)
