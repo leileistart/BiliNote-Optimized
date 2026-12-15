@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { sendMessage } from 'webext-bridge/popup'
 import { detectPlatform } from '~/logic/platform'
 import { settings, settingsReady, tasks, tasksReady, upsertTask } from '~/logic/storage'
 import { generateNote, resolveImageUrl } from '~/logic/api'
 import { fetchBilibiliSubtitle } from '~/logic/bilibili-subtitle'
-import { NOTE_FORMATS, NOTE_STYLES, type NoteFormat, type TaskRecord } from '~/logic/types'
+import { PREFETCH_MESSAGE, attachPrefetch, awaitPagePrefetch, prefetchTarget, supportsPrefetch } from '~/logic/prefetch'
+import { NOTE_FORMATS, NOTE_STYLES, type NoteFormat, type Platform, type TaskRecord } from '~/logic/types'
 import { getTaskDisplayTitle, normalizeVideoTitle } from '~/logic/task-display'
 import { useTaskPolling } from '~/composables/useTaskPolling'
 
@@ -33,6 +35,12 @@ async function loadActiveTab() {
   }
 }
 
+async function requestPagePrefetch(platform: Platform, tabId?: number): Promise<unknown> {
+  if (!tabId || !supportsPrefetch(platform))
+    return null
+  return awaitPagePrefetch(() => sendMessage(PREFETCH_MESSAGE, {}, prefetchTarget(tabId)))
+}
+
 async function start() {
   errorMsg.value = ''
   if (!supported.value) {
@@ -47,8 +55,10 @@ async function start() {
   try {
     // B 站：在用户浏览器里直接抓字幕（带本地登录态 cookie），跳过后端的 download_subtitles 与音频转写
     const prefetched = platform.value === 'bilibili' ? await fetchBilibiliSubtitle(tabUrl.value) : null
+    // 小红书 / 小宇宙：页面内预取的元信息，拿不到就回落
+    const pagePrefetch = await requestPagePrefetch(platform.value!, tabId.value)
     const formats = settings.value.formats || []
-    const { task_id } = await generateNote({
+    const { task_id } = await generateNote(attachPrefetch({
       video_url: tabUrl.value,
       platform: platform.value!,
       quality: settings.value.quality,
@@ -64,7 +74,7 @@ async function start() {
       video_interval: settings.value.video_understanding ? settings.value.video_interval : undefined,
       grid_size: settings.value.video_understanding ? settings.value.grid_size : undefined,
       prefetched_transcript: prefetched ?? undefined,
-    })
+    }, platform.value!, pagePrefetch))
     activeTaskId.value = task_id
     upsertTask({
       taskId: task_id,
@@ -125,6 +135,15 @@ function selectTask(id: string) {
 const activeCover = computed(() => activeTask.value?.result?.audio_meta?.cover_url as string | undefined)
 const activeTitle = computed(() => getTaskDisplayTitle(activeTask.value, tabTitle.value))
 
+// 内容形态以后端返回的 media_type 为准（小红书图文/视频、小宇宙音频）
+const MEDIA_TYPE_LABELS: Record<string, string> = { video: '视频', images: '图文', audio: '音频' }
+const activeMediaType = computed(() => {
+  const raw = activeTask.value?.result?.media_type
+  if (!raw)
+    return ''
+  return MEDIA_TYPE_LABELS[raw] || raw
+})
+
 function fmtTime(ts?: number) {
   if (!ts)
     return ''
@@ -153,6 +172,7 @@ onUnmounted(() => {
       <div class="flex items-center gap-2">
         <span class="font-semibold text-base">BiliNote</span>
         <PlatformBadge :platform="platform" />
+        <span v-if="activeMediaType" class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{{ activeMediaType }}</span>
       </div>
       <button class="text-xs text-gray-500 hover:text-gray-800" @click="openOptions">设置</button>
     </header>
@@ -162,7 +182,7 @@ onUnmounted(() => {
     </div>
 
     <div v-if="!supported" class="text-xs text-amber-700 bg-amber-50 p-2 rounded">
-      当前页面不是 BiliNote 支持的视频链接（Bilibili / YouTube / Douyin / Kuaishou）
+      当前页面不是 BiliNote 支持的视频链接（Bilibili / YouTube / Douyin / Kuaishou / 小红书 / 小宇宙）
     </div>
 
     <fieldset class="border rounded p-2 flex flex-col gap-2" :disabled="!supported || submitting">
