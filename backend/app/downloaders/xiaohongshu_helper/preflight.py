@@ -92,13 +92,13 @@ def resolve_note_url(url: str) -> str:
     return resolved
 
 
-def preflight(
+def fetch_note_page(
     url: str,
     cookie: Optional[str],
     session: Optional[requests.Session] = None,
     timeout: float = 10,
-) -> str:
-    """下载前预检，返回可用于取流的笔记地址。
+) -> tuple:
+    """抓取笔记页并完成鉴权 / 风控检查，返回 (最终地址, 页面 HTML)。
 
     网络层异常（超时 / 连不上）保持原样抛出，交给上层归类成网络错误；
     只有「没有 Cookie / Cookie 失效 / 被风控」换成明确的小红书错误码。
@@ -141,6 +141,17 @@ def preflight(
         )
 
     logger.info(f"小红书预检通过：{final_url}")
+    return final_url, text
+
+
+def preflight(
+    url: str,
+    cookie: Optional[str],
+    session: Optional[requests.Session] = None,
+    timeout: float = 10,
+) -> str:
+    """下载前预检，返回可用于取流的笔记地址。"""
+    final_url, _text = fetch_note_page(url, cookie, session=session, timeout=timeout)
     return final_url
 
 

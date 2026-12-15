@@ -1,12 +1,14 @@
 import json
 import logging
 import os
+import re
 import threading
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple, Union, Any, Callable
+from urllib.parse import quote
 
 from fastapi import HTTPException
 from pydantic import HttpUrl
@@ -66,6 +68,16 @@ IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL", "/static/screenshots")
 # 关键：这个值不影响前端看到的流畅度——实时推送走内存事件队列，与落盘完全解耦。
 # 想更护盘就调大（如 5），想更频繁就调小（如 1）。
 STREAM_FLUSH_SECONDS = float(os.getenv("STREAM_FLUSH_SECONDS", "2"))
+
+# 图文笔记：模型偶尔仍会输出时间戳 / 截图标记，这里统一清掉
+# （图文没有时间轴，截图标记也没有对应视频帧）。
+_CONTENT_MARKER_RE = re.compile(
+    r"\*?Content-(?:\[(\d{2}):(\d{2})\]|(\d{2}):(\d{2}))\*?"
+)
+_SCREENSHOT_MARKER_RE = re.compile(
+    r"\*?Screenshot-(?:\[(\d{2}):(\d{2})\]|(\d{2}):(\d{2}))\*?"
+)
+
 
 # 日志配置
 logger = logging.getLogger(__name__)
@@ -177,6 +189,8 @@ SUB = {
     "URL_VALIDATING": "URL 校验中",
     "TRANSCRIBER_READY_CHECK": "转写引擎就绪检查",
     "PLATFORM_PARSED": "平台信息已解析",
+    "IMAGES_PARSING": "解析图文笔记",
+    "IMAGES_READY": "图文配图已就绪",
     # DOWNLOADING
     "SUBTITLE_TRYING": "尝试抓取平台字幕",
     "SUBTITLE_GOT": "已抓到字幕，跳过音频下载",
@@ -297,101 +311,127 @@ class NoteGenerator:
             audio_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_audio.json"
             transcript_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_transcript.json"
             markdown_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_markdown.md"
-            # 1. 获取字幕/转写：优先缓存 → 平台字幕 → 音频转写
-            transcript = None
 
-            # 尝试读取缓存
-            if transcript_cache_file.exists():
-                logger.info(f"检测到转写缓存 ({transcript_cache_file})，尝试读取")
-                try:
-                    data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
-                    segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
-                    transcript = TranscriptResult(
-                        language=data.get("language"),
-                        full_text=data["full_text"],
-                        segments=segments,
-                    )
-                    logger.info(f"已从缓存加载转写结果，共 {len(segments)} 段")
-                except Exception as e:
-                    logger.warning(f"加载转写缓存失败: {e}")
-
-            # 缓存没有，尝试获取平台字幕
-            if transcript is None:
-                logger.info("尝试获取平台字幕（优先于音频下载）...")
-                self._update_status(task_id, TaskStatus.PARSING, sub="SUBTITLE_TRYING")
-                try:
-                    transcript = downloader.download_subtitles(video_url)
-                    if transcript and transcript.segments:
-                        logger.info(f"成功获取平台字幕，共 {len(transcript.segments)} 段")
-                        self._emit_event(
-                            task_id, "success", TaskStatus.PARSING.value,
-                            sub="SUBTITLE_GOT",
-                            message=f"已抓到平台字幕（{len(transcript.segments)} 段），跳过音频下载",
-                        )
-                        transcript_cache_file.write_text(
-                            json.dumps(asdict(transcript), ensure_ascii=False, indent=2),
-                            encoding="utf-8",
-                        )
-                    else:
-                        transcript = None
-                        logger.info("平台无可用字幕，将下载音频后转写")
-                        self._emit_event(
-                            task_id, "info", TaskStatus.DOWNLOADING.value,
-                            sub="SUBTITLE_MISSING",
-                            code=TaskErrorCode.SUBTITLE_UNAVAILABLE,
-                            message="原视频没有字幕文件，将下载音频后用 Whisper 转录",
-                        )
-                except Exception as e:
-                    logger.warning(f"获取平台字幕失败: {e}，将下载音频后转写")
-                    self._emit_event(
-                        task_id, "warning", TaskStatus.DOWNLOADING.value,
-                        sub="SUBTITLE_MISSING",
-                        code=TaskErrorCode.SUBTITLE_DOWNLOAD_FAILED,
-                        message=f"字幕获取失败（{type(e).__name__}），已自动切换 Whisper",
-                    )
-                    transcript = None
-
-            # 2. 下载音频/视频
-            # 有字幕时只提取元信息，不下载音视频文件（除非需要截图/视频理解）
-            has_transcript = transcript is not None
-            need_full_download = not has_transcript or screenshot or video_understanding
-
-            if need_full_download:
-                _media_label = "视频" if (screenshot or video_understanding) else "音频"
-                _start_msg = f"开始下载{_media_label}"
-            else:
-                _start_msg = "已有字幕，仅获取视频标题等基本信息（不下载文件）"
-            self._emit_event(
-                task_id, "info", TaskStatus.DOWNLOADING.value,
-                sub="AUDIO_FETCHING",
-                message=_start_msg,
-            )
-            audio_meta = self._download_media(
-                downloader=downloader,
-                video_url=video_url,
-                quality=quality,
-                audio_cache_file=audio_cache_file,
-                status_phase=TaskStatus.DOWNLOADING,
-                platform=platform,
-                output_path=output_path,
-                screenshot=screenshot,
-                video_understanding=video_understanding,
-                video_interval=video_interval,
-                grid_size=grid_size,
-                skip_download=not need_full_download,
-            )
-
-            # 3. 如果前面没拿到字幕，走转写流程
-            if transcript is None:
-                transcript = self._get_transcript(
+            # 0. 图文通道：小红书图文笔记没有音视频，直接取配图 + 正文进入总结，
+            #    跳过 _download_media / _get_transcript（也就不碰 ffmpeg 与转写器）。
+            #    note_type 显式为 video 时一律走视频通道；显式 images 时解析失败直接报错。
+            normalized_note_type = str(note_type or "").strip().lower()
+            image_source = None
+            if platform == "xiaohongshu" and normalized_note_type != "video":
+                image_source = self._try_build_image_source(
                     downloader=downloader,
                     video_url=video_url,
-                    audio_file=audio_meta.file_path,
-                    transcript_cache_file=transcript_cache_file,
-                    status_phase=TaskStatus.TRANSCRIBING,
-                    task_id=task_id,
-                    duration=float(audio_meta.duration or 0),
+                    explicit=normalized_note_type == "images",
                 )
+
+            if image_source is not None:
+                audio_meta = image_source
+                transcript = self._build_image_transcript(audio_meta)
+                self._update_status(
+                    task_id, TaskStatus.PARSING, sub="IMAGES_READY",
+                    media_type="images",
+                    message=f"已解析图文笔记：{len(audio_meta.images or [])} 张配图",
+                )
+                self._emit_event(
+                    task_id, "success", TaskStatus.PARSING.value, sub="IMAGES_READY",
+                    message=f"图文笔记解析完成，共 {len(audio_meta.images or [])} 张配图（跳过音频下载与转写）",
+                )
+            else:
+                # 1. 获取字幕/转写：优先缓存 → 平台字幕 → 音频转写
+                transcript = None
+
+                # 尝试读取缓存
+                if transcript_cache_file.exists():
+                    logger.info(f"检测到转写缓存 ({transcript_cache_file})，尝试读取")
+                    try:
+                        data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
+                        segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
+                        transcript = TranscriptResult(
+                            language=data.get("language"),
+                            full_text=data["full_text"],
+                            segments=segments,
+                        )
+                        logger.info(f"已从缓存加载转写结果，共 {len(segments)} 段")
+                    except Exception as e:
+                        logger.warning(f"加载转写缓存失败: {e}")
+
+                # 缓存没有，尝试获取平台字幕
+                if transcript is None:
+                    logger.info("尝试获取平台字幕（优先于音频下载）...")
+                    self._update_status(task_id, TaskStatus.PARSING, sub="SUBTITLE_TRYING")
+                    try:
+                        transcript = downloader.download_subtitles(video_url)
+                        if transcript and transcript.segments:
+                            logger.info(f"成功获取平台字幕，共 {len(transcript.segments)} 段")
+                            self._emit_event(
+                                task_id, "success", TaskStatus.PARSING.value,
+                                sub="SUBTITLE_GOT",
+                                message=f"已抓到平台字幕（{len(transcript.segments)} 段），跳过音频下载",
+                            )
+                            transcript_cache_file.write_text(
+                                json.dumps(asdict(transcript), ensure_ascii=False, indent=2),
+                                encoding="utf-8",
+                            )
+                        else:
+                            transcript = None
+                            logger.info("平台无可用字幕，将下载音频后转写")
+                            self._emit_event(
+                                task_id, "info", TaskStatus.DOWNLOADING.value,
+                                sub="SUBTITLE_MISSING",
+                                code=TaskErrorCode.SUBTITLE_UNAVAILABLE,
+                                message="原视频没有字幕文件，将下载音频后用 Whisper 转录",
+                            )
+                    except Exception as e:
+                        logger.warning(f"获取平台字幕失败: {e}，将下载音频后转写")
+                        self._emit_event(
+                            task_id, "warning", TaskStatus.DOWNLOADING.value,
+                            sub="SUBTITLE_MISSING",
+                            code=TaskErrorCode.SUBTITLE_DOWNLOAD_FAILED,
+                            message=f"字幕获取失败（{type(e).__name__}），已自动切换 Whisper",
+                        )
+                        transcript = None
+
+                # 2. 下载音频/视频
+                # 有字幕时只提取元信息，不下载音视频文件（除非需要截图/视频理解）
+                has_transcript = transcript is not None
+                need_full_download = not has_transcript or screenshot or video_understanding
+
+                if need_full_download:
+                    _media_label = "视频" if (screenshot or video_understanding) else "音频"
+                    _start_msg = f"开始下载{_media_label}"
+                else:
+                    _start_msg = "已有字幕，仅获取视频标题等基本信息（不下载文件）"
+                self._emit_event(
+                    task_id, "info", TaskStatus.DOWNLOADING.value,
+                    sub="AUDIO_FETCHING",
+                    message=_start_msg,
+                )
+                audio_meta = self._download_media(
+                    downloader=downloader,
+                    video_url=video_url,
+                    quality=quality,
+                    audio_cache_file=audio_cache_file,
+                    status_phase=TaskStatus.DOWNLOADING,
+                    platform=platform,
+                    output_path=output_path,
+                    screenshot=screenshot,
+                    video_understanding=video_understanding,
+                    video_interval=video_interval,
+                    grid_size=grid_size,
+                    skip_download=not need_full_download,
+                )
+
+                # 3. 如果前面没拿到字幕，走转写流程
+                if transcript is None:
+                    transcript = self._get_transcript(
+                        downloader=downloader,
+                        video_url=video_url,
+                        audio_file=audio_meta.file_path,
+                        transcript_cache_file=transcript_cache_file,
+                        status_phase=TaskStatus.TRANSCRIBING,
+                        task_id=task_id,
+                        duration=float(audio_meta.duration or 0),
+                    )
 
             # 3. GPT 总结
             markdown = self._summarize_text(
@@ -406,10 +446,15 @@ class NoteGenerator:
                 extras=extras,
                 video_img_urls=self.video_img_urls,
                 quality_tier=quality_tier,
+                note_type=audio_meta.media_type,
+                images=audio_meta.images or [],
             )
 
-            # 4. 截图 & 链接替换
-            if _format:
+            # 4. 产物后处理：图文补配图位（无截图占位 / 无时间戳链接），
+            #    其余形态按用户勾选的 link / screenshot 处理。
+            if audio_meta.media_type == "images":
+                markdown = self._finalize_image_markdown(markdown, audio_meta)
+            elif _format:
                 markdown = self._post_process_markdown(
                     markdown=markdown,
                     video_path=self.video_path,
@@ -439,7 +484,7 @@ class NoteGenerator:
 
             # 6. 完成
             self._update_status(task_id, TaskStatus.SUCCESS, sub="SAVING_DONE",
-                                message="笔记生成成功")
+                                message="笔记生成成功", media_type=audio_meta.media_type)
             # 通知 SSE 订阅方：任务结束，可以关闭连接去拉最终结果了
             TaskEventBus.finish(task_id, TaskStatus.SUCCESS.value)
             logger.info(f"笔记生成成功 (task_id={task_id})")
@@ -532,6 +577,7 @@ class NoteGenerator:
         sub: Optional[str] = None,
         progress: Optional[int] = None,
         append_event: bool = True,
+        media_type: Optional[str] = None,
     ):
         """创建或更新 {task_id}.status.json。
 
@@ -568,6 +614,16 @@ class NoteGenerator:
             "events": events,
             "updated_at": now,
         }
+        if media_type is not None:
+            data["media_type"] = media_type
+        elif status_file.exists():
+            # 保留之前写入的内容形态（后续状态更新没有显式传时不要丢）
+            try:
+                previous = json.loads(status_file.read_text(encoding="utf-8"))
+                if previous.get("media_type"):
+                    data["media_type"] = previous["media_type"]
+            except Exception:
+                pass
         if sub is not None:
             data["sub"] = sub
         if progress is not None:
@@ -677,16 +733,18 @@ class NoteGenerator:
         events: List[dict] = []
         current_sub = sub
         current_progress = progress
+        current_media_type = None
         if status_file.exists():
             try:
                 existing = json.loads(status_file.read_text(encoding="utf-8"))
                 if isinstance(existing.get("events"), list):
                     events = existing["events"]
-                # 不覆盖既有 sub / progress，只在未传时保留
+                # 不覆盖既有 sub / progress / media_type，只在未传时保留
                 if current_sub is None:
                     current_sub = existing.get("sub")
                 if current_progress is None:
                     current_progress = existing.get("progress")
+                current_media_type = existing.get("media_type")
             except Exception:
                 pass
 
@@ -723,6 +781,8 @@ class NoteGenerator:
             data["sub"] = current_sub
         if current_progress is not None:
             data["progress"] = max(0, min(100, int(current_progress)))
+        if current_media_type:
+            data["media_type"] = current_media_type
         if code is not None:
             data["code"] = code.value
             title, detail, suggestion = TaskErrorCode.description(code)
@@ -1116,6 +1176,78 @@ class NoteGenerator:
             self._handle_exception(task_id, exc)
             raise
 
+    def _try_build_image_source(
+        self,
+        downloader: Downloader,
+        video_url: Union[str, HttpUrl],
+        explicit: bool = False,
+    ) -> Optional[AudioDownloadResult]:
+        """尝试走图文通道：拿到配图即返回，视频笔记返回 None 交回视频通道。"""
+        builder = getattr(downloader, "build_image_source", None)
+        if not callable(builder):
+            if explicit:
+                raise NoteError(
+                    code=NoteErrorEnum.PLATFORM_NOT_SUPPORTED.code,
+                    message="该平台暂不支持图文模式",
+                )
+            return None
+        logger.info(f"尝试图文通道解析（explicit={explicit}）")
+        return builder(str(video_url), explicit=explicit)
+
+    @staticmethod
+    def _build_image_transcript(audio_meta: AudioDownloadResult) -> TranscriptResult:
+        """把图文正文 + 配图信息组装成 segments（没有时间轴，start 统一为 0）。
+
+        保证 segments 非空：每段正文一条，每张配图一条；两者都没有时给一条兜底文案，
+        否则下游 GPT 的 chunk 逻辑会因为空列表直接报错。
+        """
+        raw_info = audio_meta.raw_info or {}
+        desc = str(raw_info.get("description") or "").strip()
+        segments: List[TranscriptSegment] = []
+        for line in desc.splitlines():
+            text = line.strip()
+            if text:
+                segments.append(TranscriptSegment(start=0, end=0, text=text))
+        for idx, _url in enumerate(audio_meta.images or []):
+            segments.append(TranscriptSegment(start=0, end=0, text=f"配图 {idx + 1}"))
+        if not segments:
+            segments.append(TranscriptSegment(start=0, end=0, text="（该图文笔记没有文字正文）"))
+
+        full_text = "\n".join(seg.text for seg in segments)
+        return TranscriptResult(
+            language="zh",
+            full_text=full_text,
+            segments=segments,
+            raw={"source": "xiaohongshu_images", "images": audio_meta.images or []},
+        )
+
+    @staticmethod
+    def _proxy_image_url(url: str) -> str:
+        """本地图片代理地址：前端直接请求可绕过小红书等站点的 Referer 校验。"""
+        return f"/api/image_proxy?url={quote(str(url), safe='')}"
+
+    def _finalize_image_markdown(self, markdown: str, audio_meta: AudioDownloadResult) -> str:
+        """图文产物收尾：清掉时间戳/截图标记，追加配图区（保证至少 1 张图）。"""
+        text = _CONTENT_MARKER_RE.sub(
+            lambda m: f"[{m.group(1) or m.group(3)}:{m.group(2) or m.group(4)}]",
+            markdown or "",
+        )
+        text = _SCREENSHOT_MARKER_RE.sub("", text).rstrip()
+
+        images = list(audio_meta.images or [])
+        if not images:
+            # 0 图降级：纯文字笔记，不报错也不留空的配图标题
+            return text
+
+        truncated = int((audio_meta.raw_info or {}).get("images_truncated") or 0)
+        lines = ["", "## 配图", ""]
+        for idx, url in enumerate(images):
+            lines.append(f"![配图 {idx + 1}]({self._proxy_image_url(url)})")
+            lines.append("")
+        if truncated:
+            lines.append(f"> 本篇笔记共 {len(images) + truncated} 张图，仅保留前 {len(images)} 张。")
+        return text + "\n" + "\n".join(lines)
+
     def _summarize_text(
         self,
         audio_meta: AudioDownloadResult,
@@ -1129,6 +1261,8 @@ class NoteGenerator:
         extras: Optional[str],
         video_img_urls: List[str],
         quality_tier: Optional[str] = None,
+        note_type: Optional[str] = None,
+        images: Optional[List[str]] = None,
     ) -> str | None:
         """
         调用 GPT 对转写结果进行总结，生成 Markdown 文本并缓存。
@@ -1147,14 +1281,23 @@ class NoteGenerator:
         :param style: GPT 输出风格
         :param extras: GPT 额外参数
         :param quality_tier: 质量档位 economy / standard / fine（空则按视频长度自动判断）
+        :param note_type: 内容形态 video / audio / images（透传给 Prompt，避免措辞错位）
+        :param images: 图文笔记的配图地址
         :return: 生成的 Markdown 字符串
         """
         # markdown_cache_file 形如 {task_id}_markdown.md，stem 是 "{task_id}_markdown"，
         # 必须去掉后缀才是真正的 task_id（否则状态会写到 _markdown.status.json 去）
         task_id = markdown_cache_file.stem.replace("_markdown", "")
-        self._update_status(task_id, TaskStatus.SUMMARIZING, sub="LLM_CALLING")
+        self._update_status(task_id, TaskStatus.SUMMARIZING, sub="LLM_CALLING",
+                            media_type=note_type)
 
         model_name_display = getattr(gpt, "model", None) or "LLM"
+        is_images = (note_type or "") == "images"
+        if is_images:
+            # 图文没有时间轴与视频帧：即使用户勾了跳转/截图也不让模型产出标记
+            formats = []
+            link = False
+            screenshot = False
 
         # 流式输出准备：正文实时推前端（内存），同时 append 方式节流落盘
         stream_file = NOTE_OUTPUT_DIR / f"{task_id}.stream.md"
@@ -1190,6 +1333,8 @@ class NoteGenerator:
                     style=style,
                     extras=extras,
                     checkpoint_key=task_id,
+                    note_type=note_type,
+                    images=images or [],
                 )
                 stream_enabled = _supports_stream(gpt)
                 if stream_enabled:

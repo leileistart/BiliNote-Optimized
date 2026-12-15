@@ -90,6 +90,38 @@ class VideoRequest(BaseModel):
 NOTE_OUTPUT_DIR = os.getenv("NOTE_OUTPUT_DIR", "note_results")
 UPLOAD_DIR = "uploads"
 
+# 图片代理白名单：域名 -> 拉图时需要带的 Referer。
+# 只放行这些图片 CDN，避免 /api/image_proxy 变成可访问任意地址的开放代理。
+IMAGE_PROXY_REFERERS = {
+    "hdslb.com": "https://www.bilibili.com/",
+    "bilibili.com": "https://www.bilibili.com/",
+    "xhscdn.com": "https://www.xiaohongshu.com/",
+    "xiaohongshu.com": "https://www.xiaohongshu.com/",
+    "xyzcdn.net": "https://www.xiaoyuzhoufm.com/",
+    "xiaoyuzhoufm.com": "https://www.xiaoyuzhoufm.com/",
+    "ytimg.com": "https://www.youtube.com/",
+    "douyinpic.com": "https://www.douyin.com/",
+    "douyinstatic.com": "https://www.douyin.com/",
+    "kuaishou.com": "https://www.kuaishou.com/",
+}
+
+
+def get_image_proxy_referer(url: str) -> Optional[str]:
+    """按来源域名返回 Referer；不在白名单内返回 None（调用方应拒绝）。"""
+    try:
+        parsed = urlparse(str(url or ""))
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return None
+    for suffix, referer in IMAGE_PROXY_REFERERS.items():
+        if host == suffix or host.endswith("." + suffix):
+            return referer
+    return None
+
 
 def _task_params_snapshot(data: VideoRequest) -> dict:
     """任务参数快照：只存生成所需参数，不包含任何 API Key / 字幕全文。
@@ -406,6 +438,8 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         "message": status_content.get("message", ""),
         "events": status_content.get("events", []),
         "updated_at": status_content.get("updated_at"),
+        # 内容形态：video / audio / images，前端据此隐藏截图等不适用的产物入口
+        "media_type": status_content.get("media_type") or "video",
     }
     # 错误信息（仅失败时存在）：code 供前端做 i18n，title/detail/suggestion 是直接能显示的中文
     if status_content.get("code"):
@@ -436,6 +470,10 @@ def get_task_status(task_id: str):
                     result_content = json.load(rf)
                 payload = _task_payload(status_content, task_id, status)
                 payload["result"] = result_content
+                # 以结果里的 audio_meta 为准（状态文件可能没来得及写 media_type）
+                meta_media_type = (result_content.get("audio_meta") or {}).get("media_type")
+                if meta_media_type:
+                    payload["media_type"] = meta_media_type
                 return R.success(payload)
             else:
                 # 理论上不会出现，保险处理
@@ -562,8 +600,14 @@ def task_stream(task_id: str):
 
 @router.get("/image_proxy")
 async def image_proxy(request: Request, url: str):
+    # 域名白名单 + 按来源设置 Referer：小红书 / 小宇宙的图片 CDN 会校验 Referer，
+    # 同时拒绝非白名单地址，避免变成开放代理。
+    referer = get_image_proxy_referer(url)
+    if not referer:
+        raise HTTPException(status_code=403, detail="图片域名不在白名单内，已拒绝代理")
+
     headers = {
-        "Referer": "https://www.bilibili.com/",
+        "Referer": referer,
         "User-Agent": request.headers.get("User-Agent", ""),
     }
 

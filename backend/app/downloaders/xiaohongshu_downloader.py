@@ -10,15 +10,20 @@ Netscape 格式临时文件注入（与 B 站下载器同一套做法）。
 
 图文笔记通道（`build_image_source`）见 PR-4，视频通道不解析图片。
 """
+import json
 import os
+import re
 import tempfile
 from typing import Optional, Union
+
 
 import yt_dlp
 
 from app.downloaders.base import Downloader, DownloadQuality
 from app.downloaders.xiaohongshu_helper.preflight import (
     XhsPreflightError,
+    check_note_detail,
+    fetch_note_page,
     preflight,
 )
 from app.enmus.error_code import TaskErrorCode
@@ -33,6 +38,10 @@ logger = get_logger(__name__)
 
 XHS_HOME = "https://www.xiaohongshu.com/"
 XHS_COOKIE_DOMAIN = ".xiaohongshu.com"
+# 图文笔记最多保留的配图数量（超出截断，并在笔记末尾注明）
+XHS_MAX_IMAGES = int(os.getenv("XHS_MAX_IMAGES", "9"))
+
+_INITIAL_STATE_RE = re.compile(r"window\.__INITIAL_STATE__\s*=\s*", re.S)
 
 
 class XiaohongshuDownloadError(Exception):
@@ -184,6 +193,162 @@ class XiaohongshuDownloader(Downloader):
     def download_subtitles(self, video_url: str, output_dir: str = None,
                            langs: list = None) -> Optional[TranscriptResult]:
         """小红书没有可抓的字幕文件，统一走音频转写。"""
+        return None
+
+    # ---------------- 图文通道 ----------------
+
+    def build_image_source(self, video_url: str, explicit: bool = False) -> Optional[AudioDownloadResult]:
+        """解析图文笔记，返回 images 形态的元信息。
+
+        :param explicit: 客户端明确指定了「图文」模式。
+            为 False（自动识别）时，若该笔记其实是视频笔记则返回 None，
+            交给视频通道下载；为 True 时直接报错提示改成视频模式。
+        :return: AudioDownloadResult(media_type="images") 或 None
+        """
+        _final_url, html = fetch_note_page(video_url, self._cookie)
+        note = self._parse_note(html)
+        check_note_detail(note)
+
+        if self._is_video_note(note):
+            if explicit:
+                raise XiaohongshuDownloadError(
+                    "该链接是视频笔记，请把「内容形态」切换为视频后重试",
+                    TaskErrorCode.XHS_PARSE_FAILED,
+                )
+            return None
+
+        note_id = note.get("noteId") or extract_xiaohongshu_note_id(video_url) or "xiaohongshu"
+        desc = str(note.get("desc") or "").strip()
+        title = str(note.get("title") or "").strip() or self._title_from_desc(desc) or note_id
+
+        all_images = self._extract_images(note)
+        images = all_images[:XHS_MAX_IMAGES]
+        truncated = max(0, len(all_images) - len(images))
+        if truncated:
+            logger.info(
+                "小红书图文共 %d 张，按 XHS_MAX_IMAGES=%d 截断（丢弃 %d 张）",
+                len(all_images), XHS_MAX_IMAGES, truncated,
+            )
+
+        return AudioDownloadResult(
+            file_path="",
+            title=title,
+            duration=0,
+            cover_url=images[0] if images else None,
+            platform="xiaohongshu",
+            video_id=note_id,
+            raw_info={
+                "tags": ["小红书图文"],
+                "description": desc,
+                "images_truncated": truncated,
+                "images_total": len(all_images),
+                "webpage_url": self._canonical_url(note_id),
+            },
+            video_path=None,
+            media_type="images",
+            images=images,
+        )
+
+    @staticmethod
+    def _canonical_url(note_id: str) -> str:
+        return f"{XHS_HOME}explore/{note_id}"
+
+    @staticmethod
+    def _title_from_desc(desc: str) -> Optional[str]:
+        for line in (desc or "").splitlines():
+            text = line.strip().lstrip("#").strip()
+            if text:
+                return text[:60]
+        return None
+
+    @staticmethod
+    def _is_video_note(note: dict) -> bool:
+        return str(note.get("type") or "").lower() == "video" or bool(note.get("video"))
+
+    @staticmethod
+    def _extract_images(note: dict) -> list:
+        urls = []
+        for item in note.get("imageList") or []:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("urlDefault") or item.get("url") or item.get("urlPre")
+            if not url:
+                info_list = item.get("infoList") or []
+                if info_list and isinstance(info_list[0], dict):
+                    url = info_list[0].get("url")
+            if url:
+                urls.append(url)
+        return urls
+
+    @staticmethod
+    def _parse_note(html: str) -> Optional[dict]:
+        """从页面里取出笔记详情节点。
+
+        优先 `window.__INITIAL_STATE__.note.noteDetailMap`；页面结构变动时
+        退回递归查找「带 imageList / desc 的 note 节点」。
+        """
+        state = XiaohongshuDownloader._extract_initial_state(html)
+        note_map = (((state or {}).get("note") or {}).get("noteDetailMap")
+                    or (state or {}).get("noteDetailMap")
+                    or {})
+        if isinstance(note_map, dict) and note_map:
+            for entry in note_map.values():
+                note = entry.get("note") if isinstance(entry, dict) else None
+                if isinstance(note, dict) and note:
+                    return note
+        return XiaohongshuDownloader._find_note_node(state)
+
+    @staticmethod
+    def _extract_initial_state(html: str) -> Optional[dict]:
+        match = _INITIAL_STATE_RE.search(html or "")
+        if not match:
+            return None
+        raw = XiaohongshuDownloader._balanced_json(html, match.end())
+        if not raw:
+            return None
+        # 页面里的 JS 字面量会带 undefined，JSON 不接受
+        raw = re.sub(r"\bundefined\b", "null", raw)
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+
+    @staticmethod
+    def _balanced_json(text: str, start: int, limit: int = 4_000_000) -> Optional[str]:
+        """从 start 位置开始做括号配平，截出完整的 JSON 对象字符串。"""
+        depth = 0
+        in_str = False
+        escape = False
+        for idx in range(start, min(len(text), start + limit)):
+            ch = text[idx]
+            if in_str:
+                if escape:
+                    escape = False
+                elif ch == "\\":
+                    escape = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:idx + 1]
+        return None
+
+    @staticmethod
+    def _find_note_node(node, depth: int = 0) -> Optional[dict]:
+        if depth > 9 or not isinstance(node, dict):
+            return None
+        if ("imageList" in node or "desc" in node) and ("noteId" in node or "title" in node):
+            return node
+        for value in node.values():
+            found = XiaohongshuDownloader._find_note_node(value, depth + 1)
+            if found:
+                return found
         return None
 
     # ---------------- 错误映射 ----------------
