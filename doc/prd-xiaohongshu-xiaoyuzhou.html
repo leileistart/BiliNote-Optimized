@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>需求单｜新增「小红书 + 小宇宙」平台支持 · BiliNote-Optimized</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a21; --panel2:#1b212b; --line:#2a3240;
+    --tx:#e6e9ef; --tx2:#9aa6b6; --tx3:#6c7a8c;
+    --acc:#4f8cff; --ok:#26b57a; --warn:#e0a03a; --bad:#e2565c; --vio:#9b7bf0;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-size:15px;line-height:1.72;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1160px;margin:0 auto;padding:44px 26px 90px}
+  header.top{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:26px}
+  .kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);font-weight:600}
+  h1{font-size:29px;line-height:1.32;margin:12px 0 8px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:14px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .chip{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--tx2);background:var(--panel)}
+  h2{font-size:20px;margin:46px 0 14px;padding-left:12px;border-left:3px solid var(--acc)}
+  h3{font-size:16px;margin:26px 0 10px;color:#cdd6e3}
+  h4{font-size:14px;margin:18px 0 8px;color:#c3cede}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0 10px 22px;padding:0}
+  li{margin:6px 0}
+  code{font-family:var(--mono);font-size:12.5px;background:#0b0e13;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#bcd0ee}
+  pre{background:#0b0e13;border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.6;color:#c8d6ea}
+  pre code{background:none;border:0;padding:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:16px 0}
+  .grid .card{margin:0;border-left:3px solid var(--acc)}
+  .grid .card.ok{border-left-color:var(--ok)} .grid .card.warnb{border-left-color:var(--warn)} .grid .card.bad{border-left-color:var(--bad)}
+  .grid h4{margin:0 0 6px;font-size:12.5px;color:var(--tx2);letter-spacing:.04em}
+  .grid .big{font-size:18px;font-weight:700;margin-bottom:4px}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:var(--panel2);color:#c9d3e2;font-weight:600;font-size:12.5px}
+  tbody tr:nth-child(even){background:#131820}
+  .b{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:4px;font-weight:600;white-space:nowrap}
+  .b-v{background:rgba(38,181,122,.14);color:#5fd6a4;border:1px solid rgba(38,181,122,.4)}
+  .b-a{background:rgba(224,160,58,.14);color:#f0bb63;border:1px solid rgba(224,160,58,.4)}
+  .b-p0{background:rgba(226,86,92,.15);color:#ff8b90;border:1px solid rgba(226,86,92,.4)}
+  .b-p1{background:rgba(224,160,58,.13);color:#f0bb63;border:1px solid rgba(224,160,58,.4)}
+  .b-p2{background:rgba(155,123,240,.15);color:#b9a2ff;border:1px solid rgba(155,123,240,.4)}
+  .b-no{background:rgba(226,86,92,.12);color:#ff8b90;border:1px solid rgba(226,86,92,.35)}
+  .b-s{background:rgba(79,140,255,.14);color:#8ab4ff;border:1px solid rgba(79,140,255,.4)}
+  .note{background:rgba(79,140,255,.07);border:1px solid rgba(79,140,255,.28);border-radius:8px;padding:12px 16px;margin:14px 0}
+  .warn{background:rgba(224,160,58,.08);border:1px solid rgba(224,160,58,.3);border-radius:8px;padding:12px 16px;margin:14px 0}
+  .danger{background:rgba(226,86,92,.07);border:1px solid rgba(226,86,92,.3);border-radius:8px;padding:12px 16px;margin:14px 0}
+  .note p,.warn p,.danger p{margin:4px 0}
+  .path{font-family:var(--mono);font-size:12.5px;color:#9db8dd}
+  .small{font-size:12.5px;color:var(--tx3)}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-size:13px}
+  .flow .step{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+  .flow .arrow{color:var(--tx3)}
+  .flow .step.hot{border-color:rgba(79,140,255,.5);color:#a8c6ff}
+  .flow .step.alt{border-color:rgba(224,160,58,.45);color:#f0bb63}
+  hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+  footer{margin-top:54px;border-top:1px solid var(--line);padding-top:18px;color:var(--tx3);font-size:12.5px}
+  .toc{columns:2;column-gap:28px;font-size:13.5px}
+  .toc a{color:#a9c1e6;text-decoration:none;display:block;padding:3px 0;border-bottom:1px dashed rgba(42,50,64,.7)}
+  .toc a:hover{color:#dce6f5}
+  @media (max-width:820px){.toc{columns:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Product Requirement · 待评审</div>
+  <h1>需求单：新增「小红书 + 小宇宙（音频播客）」平台支持</h1>
+  <div class="sub">BiliNote-Optimized ｜ 目标：把「贴链接 → 得到 Markdown 笔记」扩展到<b>图文笔记</b>与<b>纯音频播客</b>两种新内容形态，且不回归既有 4 平台链路。</div>
+  <div class="meta">
+    <span class="chip">版本 v1.0</span>
+    <span class="chip">2026-12-15</span>
+    <span class="chip">状态：待开发评审 / 待排期</span>
+    <span class="chip">前置文档：平台支持核对报告</span>
+    <span class="chip">不改业务代码</span>
+  </div>
+</header>
+
+<div class="card">
+  <h4 style="margin-top:0">文档阅读约定</h4>
+  <p class="small"><span class="b b-v">已核实</span> 有代码或实测请求作为证据，附路径/行号/命令结果。　<span class="b b-a">假设·待验证</span> 受环境（无账号 Cookie、无外网样本）限制无法确证，已写明验证方式与责任方。　<span class="b b-no">非目标</span> 本期明确不做，避免范围蔓延。</p>
+  <p class="small">优先级：<span class="b b-p0">P0</span> 不做则功能不可用　<span class="b b-p1">P1</span> 影响体验/可用性　<span class="b b-p2">P2</span> 可延后。成本：<span class="b b-s">S</span> 小 / <span class="b b-s">M</span> 中 / <span class="b b-s">L</span> 大（工作量级别，不含时间估算）。</p>
+</div>
+
+<h2>目录</h2>
+<div class="toc">
+  <a href="#s1">1. 背景与目标</a>
+  <a href="#s2">2. 深度调研结论（先结论后细节）</a>
+  <a href="#s3">3. 目标用户与使用场景</a>
+  <a href="#s4">4. 范围与非目标</a>
+  <a href="#s5">5. 功能清单</a>
+  <a href="#s6">6. 关键交互流程</a>
+  <a href="#s7">7. 接口与数据字段变更</a>
+  <a href="#s8">8. PR 拆分与优先级</a>
+  <a href="#s9">9. 可观察的验收标准</a>
+  <a href="#s10">10. 风险与开放问题</a>
+  <a href="#s11">11. 附录：调研证据与代码映射</a>
+</div>
+
+<h2 id="s1">1. 背景与目标</h2>
+
+<h3>1.1 现状</h3>
+<p>当前产品实际支持 4 个平台 + 本地文件入口：哔哩哔哩、YouTube、抖音、快手、本地视频。平台注册表在 <span class="path">backend/app/services/constant.py#L7-L14</span>，主链路在 <span class="path">backend/app/services/note.py#L223-L441</span>「下载 → 抽音频 → 转写 → LLM 总结 → 截图/时间戳链接」。</p>
+<p>两类内容形态目前<b>完全无法进入</b>：</p>
+<ul>
+  <li><b>图文笔记</b>（小红书主力形态）：没有音轨，现有链路第一步就无输入。</li>
+  <li><b>纯音频长节目</b>（小宇宙播客）：能下载音频，但产品把它当"视频"处理，截图与"回到原片某秒"的卖点都不成立。</li>
+</ul>
+
+<h3>1.2 为什么现在做</h3>
+<ul>
+  <li><b>成本低于预期（已核实）</b>：仓库锁定的 <code>yt-dlp==2025.3.31</code>（<span class="path">backend/requirements.txt#L128</span>）<b>已内置小红书 extractor</b>，视频笔记无需从零写签名客户端；小宇宙页面<b>匿名可抓</b>，音频直链在页面结构化数据里。</li>
+  <li><b>用户请求高频</b>：小红书是中文内容的主要来源之一，用户当前只能"复制正文 → 手动喂给模型"。</li>
+  <li><b>产品一致性</b>：插件已能在视频页一键生成笔记，缺了图文与播客，用户会认为"插件坏了"。</li>
+</ul>
+
+<h3>1.3 目标（可度量）</h3>
+<table>
+  <thead><tr><th>编号</th><th>目标</th><th>度量方式</th><th>目标值</th></tr></thead>
+  <tbody>
+    <tr><td>G1</td><td>平台覆盖面扩展</td><td>支持平台数（不含本地入口）</td><td>4 → 6（+小红书、+小宇宙）</td></tr>
+    <tr><td>G2</td><td>新增内容形态</td><td>可成功生成的产物类型</td><td>视频笔记、图文笔记、音频单集笔记 三类均可用</td></tr>
+    <tr><td>G3</td><td>零回归</td><td>既有 5 条链路（B站/YouTube/抖音/快手/本地）用例</td><td>100% 通过</td></tr>
+    <tr><td>G4</td><td>失败可解释</td><td>新增平台的失败任务中命中中文三段文案（title/detail/suggestion）的比例</td><td>100%，无英文堆栈直出</td></tr>
+    <tr><td>G5</td><td>入口可发现</td><td>前端平台下拉可选项、插件悬浮按钮出现率</td><td>两平台均在下拉中；插件在两平台页面均出现按钮</td></tr>
+  </tbody>
+</table>
+
+<h2 id="s2">2. 深度调研结论</h2>
+
+<h3>2.1 结论总览（先看这张表）</h3>
+<table>
+  <thead><tr><th>能力</th><th>结论</th><th>关键依赖</th><th>证据等级</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>小红书 · 视频笔记</td>
+      <td><b>可做</b>，复用 yt-dlp 内置 extractor，无需自研签名</td>
+      <td>有效 Cookie（<code>a1</code> + <code>web_session</code>）+ 链接中的 <code>xsec_token</code></td>
+      <td><span class="b b-v">已核实</span> 源码 + 匿名实测被拦</td>
+    </tr>
+    <tr>
+      <td>小红书 · 图文笔记</td>
+      <td><b>可做，但必须新开一条通道</b>：yt-dlp 只把图片当缩略图，无视频即报错</td>
+      <td>页面 <code>__INITIAL_STATE__</code> 的 <code>imageList</code> + Cookie</td>
+      <td><span class="b b-v">已核实</span>（extractor 源码）/ 图片字段完整性 <span class="b b-a">待验证</span></td>
+    </tr>
+    <tr>
+      <td>小红书 · 短链 <code>xhslink</code></td>
+      <td>需自行解析跳转；跳转后的长链<b>必须保留 <code>xsec_token</code></b></td>
+      <td><code>requests</code> 跟随 302</td>
+      <td>机制 <span class="b b-v">已核实</span>；路径集合 <span class="b b-a">待验证</span>（<code>/o/</code>、<code>/a/</code>、<code>xhslink.cn</code>）</td>
+    </tr>
+    <tr>
+      <td>小宇宙 · 单集</td>
+      <td><b>可稳定获取</b>：页面公开、无需登录，<code>og:audio</code> / <code>__NEXT_DATA__</code> 直接给出 m4a</td>
+      <td>无（建议带常规 UA）</td>
+      <td><span class="b b-v">已核实</span> 4/4 样本实测</td>
+    </tr>
+    <tr>
+      <td>小宇宙 · 短链 <code>xyzfm.link</code></td>
+      <td>域存在并会路由（<code>/s/</code> 无效码跳 <code>/err</code>），具体路径需样本确认</td>
+      <td>跟随跳转即可，不依赖具体路径</td>
+      <td><span class="b b-a">待验证</span></td>
+    </tr>
+    <tr>
+      <td>小宇宙 · 整档播客 / 付费节目</td>
+      <td><span class="b b-no">非目标</span></td>
+      <td>—</td>
+      <td>未调研（明确不做，避免承诺）</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><b>一句话结论：</b>「小红书视频」是<b>低成本复用</b>（yt-dlp 已有），「小红书图文」是<b>新增通道</b>（必须绕开转写），「小宇宙」是<b>最干净的一条链路</b>（公开页面 + 直链 m4a，无签名）。三者共同的真难点只有一个：<b>内容形态不同导致的产物与开关差异</b>，而不是取流。</p>
+</div>
+
+<h3>2.2 小红书：链接形态与数据来源</h3>
+<table>
+  <thead><tr><th>项</th><th>内容</th><th>证据</th></tr></thead>
+  <tbody>
+    <tr><td>PC 笔记链接</td><td><code>https://www.xiaohongshu.com/explore/{24位hex}</code><br><code>https://www.xiaohongshu.com/discovery/item/{24位hex}?xsec_token=...&amp;xsec_source=pc_share</code></td><td><span class="b b-v">已核实</span> yt-dlp extractor 的 <code>_VALID_URL</code> 仅匹配这两种路径，且要求 <code>www.</code> 前缀</td></tr>
+    <tr><td>分享短链</td><td><code>https://xhslink.com/o/xxxx</code>、<code>https://xhslink.com/a/xxxx</code>、<code>xhslink.cn/...</code></td><td>形态 <span class="b b-v">已核实</span>（公开资料一致）；路径集合与跳转参数 <span class="b b-a">待验证</span></td></tr>
+    <tr><td><code>xsec_token</code></td><td><b>强制校验</b>。裸链（无 token）会被拦截，提示「当前笔记无法浏览」/跳登录</td><td><span class="b b-v">已核实</span>：我们的匿名实测被重定向到 <code>/404?...error_code=300031&amp;error_msg=当前笔记暂时无法浏览</code></td></tr>
+    <tr><td>页面数据</td><td><code>window.__INITIAL_STATE__</code> → <code>note.noteDetailMap[{note_id}].note</code><br>内含 <code>video.media.stream[].masterUrl / backupUrls</code>、<code>video.consumer.originVideoKey</code>、<code>imageList[].urlDefault / urlPre</code>、<code>title</code>、<code>desc</code>、<code>tagList[].name</code>、<code>user.userId</code></td><td><span class="b b-v">已核实</span>：yt-dlp 2025.3.31 <code>yt_dlp/extractor/xiaohongshu.py</code> 的 <code>_real_extract()</code></td></tr>
+    <tr><td>Cookie 要求</td><td><code>a1</code>、<code>web_session</code> 等登录态；<code>X-s</code>、<code>X-t</code>、<code>x-s-common</code> 签名主要用于 <code>/api/sns/web/**</code> 接口路径，网页 SSR 路径通常只需 Cookie</td><td><span class="b b-v">已核实</span>：匿名访问需拦截；<span class="b b-a">待验证</span>：仅 Cookie 是否足够（取决于是否走网页路径）</td></tr>
+    <tr><td>视频格式</td><td>多档 <code>masterUrl/backupUrls</code>（含 codec/bitrate/qualityType），另有原画 <code>sns-video-bd.xhscdn.com/{originVideoKey}</code></td><td><span class="b b-v">已核实</span> 源码</td></tr>
+    <tr><td>图文形态</td><td>页面有 <code>imageList</code>，但 yt-dlp 只把它写成 <code>thumbnails</code>，<code>formats</code> 为空 → 抛 <code>No video formats found!</code></td><td><span class="b b-v">已核实</span>：extractor 分支 + yt-dlp <code>YoutubeDL.py#L1140</code></td></tr>
+  </tbody>
+</table>
+
+<div class="danger">
+  <p><b>实测记录（2026-12-15，本环境匿名访问）：</b>对 <code>/explore/6411cf99...</code> 与带 <code>xsec_token</code> 的 <code>/discovery/item/67405174...</code> 发起 GET（Chrome UA、无 Cookie）→ 两条均被 302 到 <code>/404?error_code=300031</code>，落地页 <code>__INITIAL_STATE__.note.noteDetailMap = {}</code>（空）。</p>
+  <p>结论：<b>无 Cookie 时 yt-dlp 必然失败</b>，且报错是"没有可用格式"而非"需要登录"——这决定了我们必须自己先做<b>前置可读性检查与错误翻译</b>（见 §7.7）。</p>
+</div>
+
+<h3>2.3 小宇宙：链接形态与数据来源</h3>
+<table>
+  <thead><tr><th>项</th><th>内容</th><th>证据</th></tr></thead>
+  <tbody>
+    <tr><td>单集链接</td><td><code>https://www.xiaoyuzhoufm.com/episode/{24位hex}</code></td><td><span class="b b-v">已核实</span> 实测 200</td></tr>
+    <tr><td>播客主页</td><td><code>https://www.xiaoyuzhoufm.com/podcast/{24位hex}</code></td><td><span class="b b-v">已核实</span> 实测 200，含 15 条单集 <code>eid</code></td></tr>
+    <tr><td>分享短链</td><td><code>https://xyzfm.link/{path}/{code}</code>（<code>/s/</code> 会被路由，无效码跳 <code>/err</code>）</td><td>域与路由 <span class="b b-v">已核实</span>；具体路径格式 <span class="b b-a">待验证</span></td></tr>
+    <tr><td>结构化数据</td><td><code>__NEXT_DATA__.props.pageProps.episode</code>：<code>eid</code>、<code>pid</code>、<code>title</code>、<code>description</code>、<code>shownotes</code>（HTML）、<code>duration</code>（<b>秒</b>）、<code>enclosure.url</code>、<code>media.{size,mimeType}</code>、<code>pubDate</code>、<code>podcast.{title,author,image.picUrl}</code></td><td><span class="b b-v">已核实</span> 实测解析（样本集 eid=69731018…，duration=2067，media 33.4MB，<code>audio/mp4</code>）</td></tr>
+    <tr><td>音频直链</td><td><code>https://media.xyzcdn.net/{pid}/{key}.m4a</code>；同时出现在 <code>&lt;meta property="og:audio"&gt;</code>（可作兜底）</td><td><span class="b b-v">已核实</span> 4 个单集样本均有 <code>og:audio</code></td></tr>
+    <tr><td>防盗链 / 签名</td><td>样本 URL <b>无签名参数、无时效 token</b>；<code>HEAD</code> 返回 200 <code>audio/mp4</code>、<code>accept-ranges: bytes</code>；不带 UA 用 <code>Range</code> 请求返回 <code>206</code>；封面 <code>image.xyzcdn.net</code> 无 Referer 也 200</td><td><span class="b b-v">已核实</span>（仅样本范围）</td></tr>
+    <tr><td>错误语义</td><td>无效 eid → <code>404</code>（干净可映射）</td><td><span class="b b-v">已核实</span></td></tr>
+    <tr><td>稳定性判断</td><td>页面为 Next.js 单页，数据在 <code>__NEXT_DATA__</code>；<b>改版风险中等</b>，但解析点有两个（NEXT_DATA + og:audio），单点失效可降级</td><td>判断基于实测结构</td></tr>
+    <tr><td>付费 / 会员节目</td><td>是否可播、是否限流<b>未验证</b></td><td><span class="b b-a">待验证</span></td></tr>
+  </tbody>
+</table>
+
+<h3>2.4 对现有代码的复用判断</h3>
+<table>
+  <thead><tr><th>平台/形态</th><th>复用</th><th>复用点</th><th>必须新写</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>小红书 · 视频</td>
+      <td>高</td>
+      <td>yt-dlp 取元信息/音频/视频；Cookie 写 Netscape 文件可照搬 <span class="path">bilibili_downloader.py#L34-L48</span>；<code>skip_download</code> 接口约定照搬</td>
+      <td><code>xiaohongshu_downloader.py</code>（薄壳）、短链解析、可读性预检</td>
+    </tr>
+    <tr>
+      <td>小红书 · 图文</td>
+      <td>低（仅总结层）</td>
+      <td><code>GPTSource</code> + <code>UniversalGPT</code> 的多模态 <code>image_url</code> 通道（<span class="path">universal_gpt.py#L60-L78</span>）；<code>/api/image_proxy</code> 已有</td>
+      <td>图文分支（跳过下载/转写）、图片代理白名单与 Referer、产物无需时间戳的处理</td>
+    </tr>
+    <tr>
+      <td>小宇宙 · 单集</td>
+      <td>中</td>
+      <td>下载器基类、转写、总结、状态机、SSE 全部复用；音频转 mp3 可照搬 <span class="path">local_downloader.py#L59-L100</span></td>
+      <td><code>xiaoyuzhou_downloader.py</code>（页面解析 + m4a 下载）</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="s3">3. 目标用户与使用场景</h2>
+
+<h3>3.1 用户画像</h3>
+<table>
+  <thead><tr><th>画像</th><th>特征</th><th>核心诉求</th><th>对应功能</th></tr></thead>
+  <tbody>
+    <tr><td>U1 学生 / 自学者</td><td>B 站 + 播客混合学习，习惯把内容整理进笔记库</td><td>1 小时播客要有可检索的文字稿与要点</td><td>小宇宙单集、长音频转写</td></tr>
+    <tr><td>U2 内容运营 / 研究者</td><td>高频刷小红书做选题与竞品分析</td><td>把图文笔记的正文+配图整理成结构化摘要</td><td>小红书图文、多模态总结</td></tr>
+    <tr><td>U3 通勤 / 运动场景用户</td><td>只用插件，在手机上收藏、电脑上整理</td><td>在页面上一键提交，无需复制链接</td><td>插件识别与悬浮按钮</td></tr>
+    <tr><td>U4 现有 B 站/YouTube 用户</td><td>不关心新平台，但怕功能回归</td><td>既有链路不变、失败原因更清楚</td><td>G3 零回归、错误文案</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 关键场景（含成功标准）</h3>
+<table>
+  <thead><tr><th>编号</th><th>场景</th><th>用户动作</th><th>期望结果</th><th>成功标准</th></tr></thead>
+  <tbody>
+    <tr><td>S1</td><td>小红书视频笔记</td><td>粘贴 App 分享的 <code>xhslink</code> 短链，选「小红书」，勾选截图</td><td>得到含时间戳要点与截图的 Markdown</td><td>任务 SUCCESS；笔记含来源链接；截图正常渲染</td></tr>
+    <tr><td>S2</td><td>小红书图文笔记</td><td>粘贴短链，不做任何额外设置</td><td>得到「正文摘要 + 配图」的 Markdown，<b>不提示要转写、不等几分钟</b></td><td>任务 SUCCESS；Markdown 含 ≥1 张图；日志无 ffmpeg/whisper 调用</td></tr>
+    <tr><td>S3</td><td>小宇宙单集</td><td>粘贴 <code>/episode/...</code> 链接</td><td>得到带时间戳分段的长文笔记</td><td>任务 SUCCESS；笔记按时间戳分段；无"截图/视频理解"入口</td></tr>
+    <tr><td>S4</td><td>插件一键</td><td>在小红书/小宇宙页面点悬浮按钮</td><td>侧边栏显示实时进度与最终笔记</td><td>按钮出现；提交成功；进度阶段可见</td></tr>
+    <tr><td>S5</td><td>未配 Cookie</td><td>首次用小红书，未配置登录态</td><td>失败但<b>看得懂</b>，知道去哪里配</td><td><code>code=xhs_cookie_required</code> + 中文建议 + 可跳转设置页</td></tr>
+    <tr><td>S6</td><td>长播客 + Groq 引擎</td><td>1 小时以上单集，转写引擎为 Groq</td><td>明确提示超限并建议换引擎，而不是静默失败</td><td>返回 <code>audio_too_long_for_engine</code> 文案</td></tr>
+  </tbody>
+</table>
+
+<h2 id="s4">4. 范围与非目标</h2>
+<div class="grid">
+  <div class="card ok">
+    <h4>范围内</h4>
+    <ul style="margin:6px 0 0 18px">
+      <li>平台识别、URL 规范化、短链解析</li>
+      <li>小红书视频/图文取流；小宇宙单集取流</li>
+      <li>转写接入与长音频约束提示</li>
+      <li>产物差异（截图/时间轴/图片来源）</li>
+      <li>前端入口、插件入口</li>
+      <li>错误码与中文文案</li>
+      <li>测试与验收</li>
+    </ul>
+  </div>
+  <div class="card bad">
+    <h4>非目标（本期不做）</h4>
+    <ul style="margin:6px 0 0 18px">
+      <li>小红书：搜索/话题/用户主页批量抓取、评论、直播、商品笔记、发布</li>
+      <li>小红书图文 OCR / 图中文字提取（列为 P2 候选）</li>
+      <li>小宇宙：整档播客批量、付费/会员内容、评论</li>
+      <li>任何代理池、打码、账号池等对抗性方案</li>
+      <li>改变既有 4 平台的行为与产物</li>
+      <li>新增第三方付费数据 API（自研解析优先）</li>
+    </ul>
+  </div>
+</div>
+<div class="warn">
+  <p><b>关于 OCR：</b>小红书图文常把关键信息放在图片里。但 OCR 会引入新依赖与成本，且多模态模型已能读图（<span class="path">universal_gpt.py#L60-L78</span> 的 <code>image_url</code>）。所以本期用「图片直接进多模态」，<b>不引入 OCR 组件</b>；若评测发现纯图信息丢失，再单独立项。</p>
+</div>
+
+<h2 id="s5">5. 功能清单</h2>
+<table>
+  <thead><tr><th>编号</th><th>功能</th><th>需求描述</th><th>优先级</th><th>成本</th><th>验收</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>F1</td>
+      <td>平台识别与 URL 规范化</td>
+      <td>服务端新增 <code>detect_platform(url)</code>，以 URL 为准判定平台（不再信任客户端 <code>platform</code> 字段）；规范化 <code>m.xiaohongshu.com</code> → <code>www.</code>、补全 scheme、去掉无关跟踪参数</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>AC1、AC2</td>
+    </tr>
+    <tr>
+      <td>F2</td>
+      <td>短链解析</td>
+      <td><code>xhslink.com</code> / <code>xhslink.cn</code> / <code>xyzfm.link</code> 跟随 302 取最终 URL；<b>必须完整保留 <code>xsec_token</code> 与 <code>xsec_source</code></b></td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>AC2</td>
+    </tr>
+    <tr>
+      <td>F3</td>
+      <td>小红书视频笔记取流</td>
+      <td>基于 yt-dlp 内置 extractor 取元信息与音频/视频；Cookie 以 Netscape 文件注入；支持 <code>skip_download</code>（有字幕时不下载；小红书实际无字幕，主要用于元信息探测）</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>AC3</td>
+    </tr>
+    <tr>
+      <td>F4</td>
+      <td>小红书图文通道</td>
+      <td>识别「无视频但有 imageList」→ 走图文分支：取 <code>desc</code> + <code>imageList</code>，跳过音频下载与转写，直接多模态总结</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>AC4</td>
+    </tr>
+    <tr>
+      <td>F5</td>
+      <td>小宇宙单集取流</td>
+      <td>解析 <code>__NEXT_DATA__</code> 取 <code>eid/pid/title/description/shownotes/duration/enclosure.url/podcast</code>；下载 m4a → ffmpeg 转 mp3；<code>og:audio</code> 作为兜底路径</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>AC5</td>
+    </tr>
+    <tr>
+      <td>F6</td>
+      <td>纯音频链路适配</td>
+      <td>内容形态为 audio 时：隐藏/禁用「原片截图」「视频理解」，不下载视频，时间轴链接降级（见 §6.5）</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>AC8</td>
+    </tr>
+    <tr>
+      <td>F7</td>
+      <td>图文产物适配</td>
+      <td>Markdown 内嵌正文图片；图片经 <code>/api/image_proxy</code> 输出，按来源域名设置 Referer 并做域名白名单（防 SSRF）</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>AC4、AC12</td>
+    </tr>
+    <tr>
+      <td>F8</td>
+      <td>前端入口与表单联动</td>
+      <td>平台下拉新增两项 + 图标；按平台动态禁用不适用开关；提示文案与 README 同步；Cookie 配置页自动出现两项</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>AC13</td>
+    </tr>
+    <tr>
+      <td>F9</td>
+      <td>浏览器插件</td>
+      <td>识别 <code>xiaohongshu.com</code> / <code>xhslink.com</code> / <code>xiaoyuzhoufm.com</code> / <code>xyzfm.link</code>；悬浮按钮、右键菜单、Cookie 同步域名</td>
+      <td><span class="b b-p1">P1</span></td><td><span class="b b-s">M</span></td><td>AC11</td>
+    </tr>
+    <tr>
+      <td>F10</td>
+      <td>错误码与中文文案</td>
+      <td>新增 6 个错误码并接入 <code>_classify_exception()</code>；失败一律走「success + status=FAILED + 三段文案」，不直出英文异常</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>AC6、AC7</td>
+    </tr>
+    <tr>
+      <td>F11</td>
+      <td>长音频引擎约束提示</td>
+      <td>转写引擎为 Groq 且音频超 18MB 阈值时，给出可执行建议（换本地 whisper / 必剪），不静默失败</td>
+      <td><span class="b b-p1">P1</span></td><td><span class="b b-s">S</span></td><td>AC9</td>
+    </tr>
+    <tr>
+      <td>F12</td>
+      <td>插件页面预取（可选）</td>
+      <td>类比 <span class="path">bilibili-subtitle.ts</span>，在小宇宙/小红书页内读取结构化数据，作为预取内容传给后端，降低服务端风控请求</td>
+      <td><span class="b b-p2">P2</span></td><td><span class="b b-s">M</span></td><td>—</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="s6">6. 关键交互流程</h2>
+
+<h3>6.1 小红书 · 视频笔记</h3>
+<div class="flow">
+  <span class="step">粘贴短链</span><span class="arrow">→</span>
+  <span class="step">服务端识别平台</span><span class="arrow">→</span>
+  <span class="step">短链 302 → 保留 xsec_token</span><span class="arrow">→</span>
+  <span class="step hot">Cookie 预检</span><span class="arrow">→</span>
+  <span class="step">yt-dlp 取元信息</span><span class="arrow">→</span>
+  <span class="step alt">下载音频</span><span class="arrow">→</span>
+  <span class="step alt">转写</span><span class="arrow">→</span>
+  <span class="step">LLM 总结</span><span class="arrow">→</span>
+  <span class="step">截图/时间戳</span><span class="arrow">→</span>
+  <span class="step">入库</span>
+</div>
+<ol>
+  <li>用户粘贴链接（App 分享的短链是最常见形态）。前端不做平台判断，交给服务端。</li>
+  <li>服务端 <code>detect_platform()</code> 判定 <code>xiaohongshu</code>，解析短链拿最终长链，<b>保留 <code>xsec_token</code></b>。</li>
+  <li><b>Cookie 预检</b>（新增）：未配置 <code>xiaohongshu</code> Cookie 时<b>不进入下载</b>，直接失败并给引导（避免走 30 秒后报"没有可用格式"）。</li>
+  <li>yt-dlp 取元信息（标题、时长、封面、tags）。若返回的 <code>formats</code> 为空 → 进入 F4 图文通道，而不是报错。</li>
+  <li>下载音频 → 转写 → 总结 → 按需截图 → 写入 <code>note_results/</code> 与库。</li>
+</ol>
+
+<h3>6.2 小红书 · 图文笔记</h3>
+<div class="flow">
+  <span class="step">粘贴短链</span><span class="arrow">→</span>
+  <span class="step">识别为图文</span><span class="arrow">→</span>
+  <span class="step hot">取 desc + imageList</span><span class="arrow">→</span>
+  <span class="step">图片走代理</span><span class="arrow">→</span>
+  <span class="step">多模态总结</span><span class="arrow">→</span>
+  <span class="step">Markdown（图文混排）</span>
+</div>
+<ul>
+  <li><b>跳过</b>音频下载、ffmpeg、转写三件事——这是本需求最大的体验差异点（从分钟级降到秒级，具体耗时取决于模型）。</li>
+  <li>图文没有时间轴：<b>不生成</b> <code>Content-mm:ss</code> 链接；「原片跳转」「原片截图」两个开关置灰（见 §6.5）。</li>
+  <li>产物结构建议：<code>&gt; 来源链接</code> + 一句话摘要 + 分点要点 + 原图（按 <code>imageList</code> 顺序，最多 N 张，N 由配置项控制，默认 9）。</li>
+</ul>
+
+<h3>6.3 小宇宙 · 单集</h3>
+<div class="flow">
+  <span class="step">粘贴 /episode 或短链</span><span class="arrow">→</span>
+  <span class="step">识别 xiaoyuzhou</span><span class="arrow">→</span>
+  <span class="step">解析 NEXT_DATA</span><span class="arrow">→</span>
+  <span class="step hot">下载 m4a</span><span class="arrow">→</span>
+  <span class="step">ffmpeg → mp3</span><span class="arrow">→</span>
+  <span class="step alt">长音频转写</span><span class="arrow">→</span>
+  <span class="step">LLM 总结</span><span class="arrow">→</span>
+  <span class="step">纯音频产物</span>
+</div>
+<ul>
+  <li>无字幕通道，直接转写；<code>shownotes</code>（HTML）清洗后作为「节目介绍」附在笔记末尾或作为 LLM 的补充上下文（建议后者，避免正文冗长）。</li>
+  <li>纯音频：不下载视频、不截图；「视频理解」入口隐藏。</li>
+  <li>长音频（60–90 分钟）是常态，需在 UI 上给出预期（阶段文案保留「转录中… x%，共 xx 分 xx 秒」的现有能力）。</li>
+</ul>
+
+<h3>6.4 失败与降级矩阵</h3>
+<table>
+  <thead><tr><th>触发条件</th><th>当前会发生什么</th><th>目标行为</th><th>错误码</th></tr></thead>
+  <tbody>
+    <tr><td>小红书未配 Cookie</td><td>yt-dlp 报「No video formats found!」，用户看不懂</td><td>下载前拦截 + 引导去设置页</td><td><code>xhs_cookie_required</code></td></tr>
+    <tr><td>Cookie 过期 / 被风控</td><td>同上，或 300031 落地页</td><td>提示「登录态失效，请重新同步 Cookie」</td><td><code>xhs_cookie_expired</code></td></tr>
+    <tr><td>短链解析失败</td><td>找不到 note_id，静默失败</td><td>提示「短链已失效，请重新从 App 分享」</td><td><code>url_invalid</code>（复用）</td></tr>
+    <tr><td>图文笔记无图片</td><td>—</td><td>按纯文字笔记处理（用 <code>desc</code>），不报错</td><td>不报错</td></tr>
+    <tr><td>小宇宙单集不存在</td><td>404 未分类</td><td>映射为「内容不存在」</td><td><code>video_not_found</code>（复用）</td></tr>
+    <tr><td>小宇宙页面结构变更</td><td>解析异常</td><td>「暂时无法解析该节目」，并保留原始错误到日志</td><td><code>xyz_parse_failed</code></td></tr>
+    <tr><td>长音频 + Groq</td><td>超 18MB，压缩后仍超限，报错含糊</td><td>下载前/转写前预检并给建议</td><td><code>audio_too_long_for_engine</code></td></tr>
+    <tr><td>平台与链接不匹配</td><td>进错下载器，报错误导</td><td>服务端按 URL 纠正（F1）</td><td>—</td></tr>
+  </tbody>
+</table>
+
+<h3>6.5 产物差异对照（三种内容形态）</h3>
+<table>
+  <thead><tr><th>产物元素</th><th>视频笔记（现有 + 小红书视频）</th><th>图文笔记（小红书）</th><th>音频单集（小宇宙）</th></tr></thead>
+  <tbody>
+    <tr><td>来源链接</td><td>✅ 首行</td><td>✅ 首行</td><td>✅ 首行</td></tr>
+    <tr><td>时间戳分段</td><td>✅（转写提供）</td><td>❌ 无</td><td>✅（转写提供）</td></tr>
+    <tr><td>「原片跳转」链接</td><td>✅ B站/YouTube 支持到秒；抖音/快手退化为纯文本</td><td>❌ 置灰</td><td>⚠️ 退化为纯文本 <code>[mm:ss]</code>（平台是否支持带时间的深链<b>待验证</b>）</td></tr>
+    <tr><td>「原片截图」</td><td>✅ 需下视频</td><td>❌ 置灰（图片已是正文）</td><td>❌ 置灰（无视频帧）</td></tr>
+    <tr><td>正文图片</td><td>仅截图模式</td><td>✅ 原图内嵌（经代理）</td><td>❌ 无</td></tr>
+    <tr><td>「视频理解」（拼图）</td><td>✅</td><td>❌ 置灰</td><td>❌ 置灰</td></tr>
+    <tr><td>转写</td><td>有字幕用字幕，否则转写</td><td>❌ 跳过</td><td>✅ 必转写</td></tr>
+  </tbody>
+</table>
+
+<h2 id="s7">7. 接口与数据字段变更</h2>
+
+<h3>7.1 请求侧（<span class="path">backend/app/routers/note.py#L40-L58</span>）</h3>
+<pre><code>POST /api/generate_note
+{
+  "video_url": "https://xhslink.com/o/xxxx",   // 或小宇宙 /episode/{eid}
+  "platform": "xiaohongshu",                    // 新增枚举值；服务端以 URL 为准纠正
+  "quality": "medium",                          // 纯音频平台无意义 → 前端隐藏
+  "model_name": "deepseek-chat",
+  "provider_id": "xxx",
+  "format": ["toc", "summary"],                 // 图文/纯音频时 screenshot、link 由服务端忽略
+  "style": "xiaohongshu",
+  "extras": null,
+  "note_type": null                             // 新增，可选：null=服务端判定 / "video" / "images"
+}</code></pre>
+<ul>
+  <li><b>向后兼容</b>：<code>note_type</code>、新 platform 值均为可选；旧客户端不传时行为不变。</li>
+  <li><b>服务端纠正</b>：<code>detect_platform(url)</code> 结果与传入 <code>platform</code> 冲突时，以 URL 为准并记一条 warning 日志（不阻断）。</li>
+</ul>
+
+<h3>7.2 数据模型变更</h3>
+<table>
+  <thead><tr><th>模型/位置</th><th>变更</th><th>说明</th><th>兼容性</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>AudioDownloadResult</code><br><span class="path">backend/app/models/audio_model.py#L5-L14</span></td>
+      <td>新增 <code>media_type: str = "video"</code>（<code>video|audio|images</code>）<br>新增 <code>images: list[str] | None = None</code></td>
+      <td>承载「这条内容是视频/纯音频/图文」的事实，供状态推送与产物处理判定</td>
+      <td>有默认值，旧调用不受影响</td>
+    </tr>
+    <tr>
+      <td><code>GPTSource</code><br><span class="path">backend/app/models/gpt_model.py#L7-L18</span></td>
+      <td>新增 <code>note_type: str | None = None</code>、<code>images: list[str] | None = None</code></td>
+      <td>图文走 <code>images</code>；同时给 prompt 一个形态提示，避免输出「本视频讲述了…」</td>
+      <td>有默认值</td>
+    </tr>
+    <tr>
+      <td><code>video_tasks</code> 表<br><span class="path">backend/app/db/models/video_tasks.py#L7-L15</span></td>
+      <td><b>一期不改</b>：<code>video_id</code> 存 note_id / eid，<code>platform</code> 存新值</td>
+      <td>若后续要按类型筛选/统计，再加 <code>note_type</code> 列并处理历史数据</td>
+      <td>无迁移成本</td>
+    </tr>
+    <tr>
+      <td>任务状态 payload<br><span class="path">backend/app/routers/note.py#L271-L292</span></td>
+      <td>新增 <code>media_type</code> 字段</td>
+      <td>前端据此渲染「内容形态」标签与禁用开关；不影响旧字段</td>
+      <td>新增字段，旧前端忽略</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>7.3 平台标识与 Cookie</h3>
+<table>
+  <thead><tr><th>项</th><th>值/位置</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>平台标识</td><td><code>xiaohongshu</code>、<code>xiaoyuzhou</code></td><td>注册到 <span class="path">services/constant.py#L7-L14</span>；顺手移除死键 <code>tiktok</code>（避免误判"已支持"）</td></tr>
+    <tr><td>Cookie 键</td><td><code>config/downloader.json</code> → <code>xiaohongshu</code></td><td>复用 <span class="path">services/cookie_manager.py#L24-L31</span>；<b>小宇宙默认不需要 Cookie</b>，不新增配置项</td></tr>
+    <tr><td>Cookie 注入</td><td>Netscape 文件 → yt-dlp <code>cookiefile</code></td><td>照搬 <span class="path">bilibili_downloader.py#L34-L48</span> 的写法，域名换成 <code>.xiaohongshu.com</code></td></tr>
+  </tbody>
+</table>
+
+<h3>7.4 错误码新增（<span class="path">backend/app/enmus/error_code.py</span>）</h3>
+<table>
+  <thead><tr><th>code</th><th>title</th><th>detail / suggestion（要点）</th></tr></thead>
+  <tbody>
+    <tr><td><code>xhs_cookie_required</code></td><td>小红书需要登录 Cookie</td><td>detail：该平台限制未登录访问；suggestion：去「设置 → 下载配置」粘贴或从浏览器同步</td></tr>
+    <tr><td><code>xhs_cookie_expired</code></td><td>小红书登录态已失效</td><td>suggestion：重新登录网页版后同步 Cookie；不要使用他人账号</td></tr>
+    <tr><td><code>xhs_risk_control</code></td><td>触发了平台风控</td><td>suggestion：降低频率、更换自己的小号 Cookie 后重试</td></tr>
+    <tr><td><code>xhs_parse_failed</code></td><td>无法解析该小红书笔记</td><td>detail：可能是图文笔记结构变化；suggestion：换一条链接重试并反馈</td></tr>
+    <tr><td><code>xyz_parse_failed</code></td><td>无法解析该播客节目</td><td>detail：页面结构可能已更新；suggestion：确认链接可在浏览器打开</td></tr>
+    <tr><td><code>audio_too_long_for_engine</code></td><td>音频超出当前转写引擎上限</td><td>detail：Groq 单次约 18MB；suggestion：切到本地 Whisper 或必剪引擎</td></tr>
+  </tbody>
+</table>
+<p class="small">映射点：<span class="path">services/note.py#L713-L764</span> <code>_classify_exception()</code>。前端与插件无需改文案，读 <code>title/detail/suggestion</code> 渲染即可（<span class="path">hooks/useTaskPolling.ts#L129-L167</span>）。</p>
+
+<h3>7.5 前端与插件字段</h3>
+<table>
+  <thead><tr><th>位置</th><th>变更</th></tr></thead>
+  <tbody>
+    <tr><td><span class="path">BillNote_frontend/src/constant/note.ts#L29-L35</span></td><td><code>videoPlatforms</code> 增 <code>{label:'小红书', value:'xiaohongshu'}</code>、<code>{label:'小宇宙', value:'xiaoyuzhou'}</code>；新增对应 logo 组件（<span class="path">components/Icons/platform.tsx</span>）</td></tr>
+    <tr><td><span class="path">NoteForm.tsx#L548-L551</span></td><td><code>disabledMap</code> 扩展：<code>xiaohongshu</code> 时禁用 <code>screenshot</code>；<code>xiaoyuzhou</code> 时禁用 <code>screenshot</code> + <code>video_understanding</code>；图文（<code>media_type==='images'</code>）时禁用 <code>link</code></td></tr>
+    <tr><td><span class="path">NoteForm.tsx#L292</span></td><td>提示文案改为明确列举支持平台（避免"等平台"引发误解）</td></tr>
+    <tr><td><span class="path">BillNote_extension/src/logic/platform.ts#L4-L16</span></td><td><code>detectPlatform()</code> 增四个域名；<code>PLATFORM_LABELS</code> 增中文名；<code>types.ts</code> 的 <code>Platform</code> 联合类型同步</td></tr>
+    <tr><td><span class="path">BillNote_extension/src/background/main.ts#L150-L166</span></td><td>右键菜单 <code>documentUrlPatterns</code> 增四域名</td></tr>
+    <tr><td><span class="path">BillNote_extension/src/logic/cookies.ts#L5-L18</span></td><td>Cookie 同步仅新增 <code>.xiaohongshu.com</code>（小宇宙不需要）</td></tr>
+  </tbody>
+</table>
+
+<h2 id="s8">8. PR 拆分与优先级</h2>
+<p>受仓库「单个 PR 只改一个工作区」约束，后端能力先落地、前端入口后开。目标：<b>每个 PR 可独立合并，后端合并后功能处于"可调用但未暴露"状态</b>，前端 PR 合入即完成开关，出问题可单独回滚前端。</p>
+<table>
+  <thead><tr><th>PR</th><th>工作区</th><th>内容</th><th>优先级</th><th>成本</th><th>依赖</th><th>合并后状态</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>PR-1<br><b>平台骨架</b></td><td>backend</td>
+      <td>F1 识别与规范化、F2 短链解析、<code>constant.py</code> 注册两平台（下载器先给最小实现，抛「未实现」）、清理 <code>tiktok</code> 死键、URL 校验白名单</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>—</td>
+      <td>链接能被识别，任务会以明确错误码失败</td>
+    </tr>
+    <tr>
+      <td>PR-2<br><b>小红书视频 + 错误码</b></td><td>backend</td>
+      <td>F3 取流（yt-dlp + cookiefile + <code>skip_download</code>）、Cookie 预检、F10 错误码与分类、可读性预检（300031 落地页识别）</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>PR-1</td>
+      <td>小红书视频笔记端到端可用（API 级）</td>
+    </tr>
+    <tr>
+      <td>PR-3<br><b>小宇宙单集</b></td><td>backend</td>
+      <td>F5 页面解析 + m4a → mp3、F6 纯音频适配（<code>media_type</code>）、F11 长音频约束提示</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>PR-1</td>
+      <td>播客单集端到端可用（API 级）</td>
+    </tr>
+    <tr>
+      <td>PR-4<br><b>图文通道</b></td><td>backend</td>
+      <td>F4 图文分支、F7 图片代理白名单与 Referer、<code>GPTSource.note_type/images</code>、<code>generate()</code> 分支、状态 payload 增 <code>media_type</code></td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">M</span></td><td>PR-2</td>
+      <td>图文笔记端到端可用（API 级）</td>
+    </tr>
+    <tr>
+      <td>PR-5<br><b>测试补齐</b></td><td>backend</td>
+      <td>短链/ID 解析单测、图文分支不触发转写的断言、错误码映射单测、URL 校验回归</td>
+      <td><span class="b b-p0">P0</span></td><td><span class="b b-s">S</span></td><td>PR-1~4</td>
+      <td>可回归、可防风控类改动</td>
+    </tr>
+    <tr>
+      <td>PR-6<br><b>前端入口</b></td><td>frontend</td>
+      <td>F8 平台项与图标、开关联动、文案与 README、Cookie 配置项自动出现</td>
+      <td><span class="b b-p1">P1</span></td><td><span class="b b-s">S</span></td><td>PR-1、PR-4（避免"能选但必失败"）</td>
+      <td>用户可见入口打开</td>
+    </tr>
+    <tr>
+      <td>PR-7<br><b>插件入口</b></td><td>extension</td>
+      <td>F9 识别、悬浮按钮、右键菜单、Cookie 同步域名</td>
+      <td><span class="b b-p1">P1</span></td><td><span class="b b-s">M</span></td><td>PR-1、PR-2</td>
+      <td>插件可见入口打开</td>
+    </tr>
+    <tr>
+      <td>PR-8<br><b>可选优化</b></td><td>extension</td>
+      <td>F12 页面内预取</td>
+      <td><span class="b b-p2">P2</span></td><td><span class="b b-s">M</span></td><td>PR-7</td>
+      <td>降低风控请求次数</td>
+    </tr>
+  </tbody>
+</table>
+<div class="warn">
+  <p><b>排期顺序提醒：</b>PR-2 与 PR-3 可并行（不同下载器、不同文件，冲突面小）；PR-4 依赖 PR-2 的错误码与预检；<b>PR-6 必须在 PR-4 之后合入</b>，否则前端会出现"能选小红书但图文必失败"的窗口期。若排期紧张，可先只做 PR-1/2/3/6（小红书仅视频 + 小宇宙），图文作为第二阶段——但需在 UI 上对图文笔记给出明确提示，而不是静默失败。</p>
+</div>
+
+<h2 id="s9">9. 可观察的验收标准</h2>
+<table>
+  <thead><tr><th>编号</th><th>验收项</th><th>通过标准（可观察/可复现）</th><th>验证方式</th></tr></thead>
+  <tbody>
+    <tr><td>AC1</td><td>平台识别</td><td>小红书（<code>/explore/</code>、<code>/discovery/item/</code>、<code>xhslink</code>）与小宇宙（<code>/episode/</code>、<code>/podcast/</code>、<code>xyzfm.link</code>）均被识别为对应平台；不传 <code>platform</code> 也能正确识别</td><td>单测 + 手工 5 条链接</td></tr>
+    <tr><td>AC2</td><td>短链解析</td><td>10 条 <code>xhslink</code> 样本中 ≥9 条解析出 note_id，且最终 URL <b>仍带 <code>xsec_token</code></b>；失败返回 <code>url_invalid</code></td><td>脚本批量 + 断言 query 含 token</td></tr>
+    <tr><td>AC3</td><td>小红书视频笔记</td><td>任务 SUCCESS；<code>note_results/{task_id}.json</code> 中 <code>audio_meta.platform == 'xiaohongshu'</code>、<code>media_type == 'video'</code>；Markdown 首行为来源链接</td><td>接口端到端</td></tr>
+    <tr><td>AC4</td><td>小红书图文笔记</td><td>任务 SUCCESS；<code>media_type == 'images'</code>；Markdown 含 ≥1 张图；<b>日志中无 ffmpeg / transcriber 调用</b>；耗时明显短于视频任务</td><td>日志断言 + 单测 monkeypatch</td></tr>
+    <tr><td>AC5</td><td>小宇宙单集</td><td>任务 SUCCESS；<code>media_type == 'audio'</code>；笔记含时间戳分段；标题/时长与页面一致（±1s）</td><td>接口端到端 + 与页面字段比对</td></tr>
+    <tr><td>AC6</td><td>未配 Cookie</td><td>失败返回 <code>code=xhs_cookie_required</code>，含 <code>title/detail/suggestion</code> 三段中文；<b>响应与前端均无英文异常串</b></td><td>清空配置后提交</td></tr>
+    <tr><td>AC7</td><td>风控/失效</td><td>用过期 Cookie 提交 → <code>xhs_cookie_expired</code> 或 <code>xhs_risk_control</code>，不落到 <code>unknown</code></td><td>使用失效 Cookie 复现</td></tr>
+    <tr><td>AC8</td><td>纯音频形态</td><td>小宇宙任务中<b>不调用</b> <code>download_video()</code>；前端不显示「截图/视频理解」；产物无截图标记</td><td>日志断言 + UI 检查</td></tr>
+    <tr><td>AC9</td><td>长音频约束</td><td>超阈值 + Groq 引擎时返回 <code>audio_too_long_for_engine</code> 并给出可执行建议；切到本地 Whisper 后任务可跑通</td><td>长单集 + 两种引擎各一次</td></tr>
+    <tr><td>AC10</td><td>零回归</td><td>B 站 / YouTube / 抖音 / 快手 / 本地 五条链路全部通过；<span class="path">backend/tests/test_video_url_support.py</span> 原用例不改仍通过</td><td>完整跑既有用例</td></tr>
+    <tr><td>AC11</td><td>插件</td><td>小红书图文页、视频页、小宇宙单集页均出现悬浮按钮；提交后侧边栏显示进度并可展示最终笔记；右键菜单在以上页面可触发</td><td>手工 3 页面</td></tr>
+    <tr><td>AC12</td><td>图片代理</td><td>小红书图片经 <code>/api/image_proxy</code> 返回 200 且 Content-Type 为图片；非白名单域名被拒（不成为开放代理）</td><td>curl 两类 URL</td></tr>
+    <tr><td>AC13</td><td>前端联动</td><td>选「小宇宙」时截图/视频理解置灰；选「小红书」时「原片跳转」在图文任务中置灰；提示文案已列举全部平台</td><td>UI 走查</td></tr>
+    <tr><td>AC14</td><td>服务端纠正</td><td>POST <code>platform=bilibili</code> + 小红书链接 → 服务端按 URL 纠正为 <code>xiaohongshu</code>（日志可查），不会用 B 站下载器处理</td><td>构造请求</td></tr>
+    <tr><td>AC15</td><td>可观测性</td><td>失败任务在状态文件中保留原始异常到 <code>message</code>/<code>raw</code>，同时前端只展示中文文案</td><td>检查 <code>*.status.json</code></td></tr>
+  </tbody>
+</table>
+
+<h2 id="s10">10. 风险与开放问题</h2>
+
+<h3>10.1 风险</h3>
+<table>
+  <thead><tr><th>风险</th><th>影响</th><th>缓解措施</th><th>责任方</th></tr></thead>
+  <tbody>
+    <tr><td>小红书风控升级（token/签名/频率）</td><td>高：功能整体不可用</td><td>解析与错误翻译分层；错误码区分「需 Cookie / 失效 / 风控」；只依赖 yt-dlp 网页路径，不硬编码签名算法</td><td>后端</td></tr>
+    <tr><td>用户 Cookie 过期 / 账号被限</td><td>中：单用户不可用</td><td>预检 + 明确文案 + 一键重新同步（插件）；文案例外说明"建议使用小号"</td><td>后端 + 插件</td></tr>
+    <tr><td>图文笔记原图鉴权/防盗链</td><td>中：图片裂图</td><td>统一走 <code>image_proxy</code> + 域名白名单 + 正确 Referer；失败时降级为纯文字</td><td>后端</td></tr>
+    <tr><td>yt-dlp 版本漂移</td><td>中：升级后 extractor 行为变化</td><td>锁版本（现 <code>2025.3.31</code>）；升级需覆盖 AC3 回归；不依赖非公开内部函数</td><td>后端</td></tr>
+    <tr><td>小宇宙页面改版</td><td>中：解析失效</td><td>双解析路径（<code>__NEXT_DATA__</code> 主、<code>og:audio</code> 兜底）；解析失败给 <code>xyz_parse_failed</code> 并保留快照日志</td><td>后端</td></tr>
+    <tr><td>长音频资源消耗</td><td>中：转写慢、占 CPU、任务排队</td><td>沿用现有串行执行器；UI 展示时长与进度；Groq 超限前置提示</td><td>后端 + 前端</td></tr>
+    <tr><td>版权与合规</td><td>中：二次生成内容的边界</td><td>产物固定带来源链接；不提供整篇原文导出；不做批量抓取</td><td>产品</td></tr>
+    <tr><td>图文占小红书多数 → 只做视频会落差</td><td>高：入口体验断裂</td><td>图文与视频同批交付（PR-4 不延后），或 UI 明确告知"图文笔记暂不支持"</td><td>产品</td></tr>
+  </tbody>
+</table>
+
+<h3>10.2 开放问题（需评审拍板）</h3>
+<table>
+  <thead><tr><th>#</th><th>问题</th><th>备选方案</th><th>建议</th></tr></thead>
+  <tbody>
+    <tr><td>Q1</td><td>图文正文图片最多内嵌几张？</td><td>全部 / 前 9 张 / 可配置</td><td>可配置，默认 9（兼顾 token 成本）</td></tr>
+    <tr><td>Q2</td><td>小红书「原片跳转」是否支持到秒？</td><td>不带时间参数 / 纯文本时间戳</td><td>先纯文本，实测平台深链后再升级</td></tr>
+    <tr><td>Q3</td><td>小宇宙是否需要 Cookie 配置项？</td><td>不需要 / 预留</td><td>不需要（实测匿名可抓），出问题再加</td></tr>
+    <tr><td>Q4</td><td>是否支持整档播客批量？</td><td>不支持 / 列出单集让用户勾选</td><td>本期不支持，二期评估</td></tr>
+    <tr><td>Q5</td><td>图文是否引入 OCR？</td><td>不引入 / 引入</td><td>不引入，先用多模态读图</td></tr>
+    <tr><td>Q6</td><td>失败时是否引导用户去设置页？</td><td>仅文案 / 可点击跳转</td><td>可点击跳转（现有 <code>transcriber_model_not_ready</code> 已有先例）</td></tr>
+    <tr><td>Q7</td><td>是否允许插件自动同步小红书 Cookie？</td><td>自动 / 仅手动点击</td><td>仅手动点击，并在弹窗提示账号风险</td></tr>
+    <tr><td>Q8</td><td>yt-dlp 是否随上游升级？</td><td>锁版本 / 定期升级</td><td>锁版本，按季度评估升级并回归 AC3</td></tr>
+  </tbody>
+</table>
+
+<h3>10.3 待验证清单（交付前必须闭环）</h3>
+<table>
+  <thead><tr><th>#</th><th>待验证项</th><th>验证方式</th><th>影响的设计决策</th></tr></thead>
+  <tbody>
+    <tr><td>V1</td><td>仅带 Cookie（无 <code>X-s</code> 签名）能否让网页返回真实 <code>noteDetailMap</code></td><td>配置真实 Cookie 后 <code>curl</code> 或 <code>yt-dlp -J</code> 实测</td><td>决定是否需要签名模块</td></tr>
+    <tr><td>V2</td><td><code>xhslink</code> 全部路径形态与跳转是否稳定携带 <code>xsec_token</code></td><td>收集 10 条 App 分享链接</td><td>决定短链解析的兜底策略</td></tr>
+    <tr><td>V3</td><td>图文笔记 <code>imageList</code> 是否包含足够清晰的原图 URL</td><td>抓 5 篇图文样本比对字段</td><td>决定是否需要二次取图接口</td></tr>
+    <tr><td>V4</td><td>小红书图片是否校验 Referer（<code>sns-webpic-qc.xhscdn.com</code>）</td><td>带/不带 Referer 各请求一次</td><td>决定 <code>image_proxy</code> 的 Referer 策略</td></tr>
+    <tr><td>V5</td><td>小宇宙付费/会员单集是否可匿名取流</td><td>抽样 3 个付费节目</td><td>决定是否需要可见性提示</td></tr>
+    <tr><td>V6</td><td><code>xyzfm.link</code> 短链路径与跳转</td><td>收集 5 条 App 分享短链</td><td>决定是否 P0 支持短链</td></tr>
+    <tr><td>V7</td><td>Groq 18MB 阈值对 60–90 分钟单集的实际影响</td><td>取 2 个长单集跑一次</td><td>决定 F11 的判定位置（下载前 or 转写前）</td></tr>
+  </tbody>
+</table>
+
+<h2 id="s11">11. 附录：调研证据与代码映射</h2>
+
+<h3>11.1 实测记录（2026-12-15，本环境）</h3>
+<table>
+  <thead><tr><th>对象</th><th>请求</th><th>结果</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>小宇宙单集</td><td><code>GET /episode/69731018ef1cf272a702b54b</code></td><td>200，89KB；<code>og:audio</code> → <code>media.xyzcdn.net/...m4a</code>；<code>__NEXT_DATA__</code> 含完整 episode 字段</td><td>可匿名抓取</td></tr>
+    <tr><td>小宇宙批量</td><td>再抽 3 个 <code>eid</code></td><td>3/3 均为 200 且含 <code>og:audio</code>；duration 分别为 4414 / 1416 / 3766 秒</td><td>样本内稳定（4/4）</td></tr>
+    <tr><td>小宇宙无效 ID</td><td><code>GET /episode/000...0</code></td><td>404</td><td>错误语义干净可映射</td></tr>
+    <tr><td>小宇宙音频</td><td><code>HEAD</code> / <code>Range: bytes=0-1023</code></td><td>200 <code>audio/mp4</code> 33.4MB <code>accept-ranges</code>；无 UA 时 206</td><td>可直接下载、支持断点</td></tr>
+    <tr><td>小宇宙封面</td><td><code>GET image.xyzcdn.net/...jpg</code></td><td>200（无 Referer、带 bilibili Referer 均 200）</td><td>现有图片代理可直接用</td></tr>
+    <tr><td>小红书笔记（匿名）</td><td><code>GET /explore/6411cf99...</code></td><td>302 → <code>/404?error_code=300031&amp;error_msg=当前笔记暂时无法浏览</code>，落地页 <code>noteDetailMap={}</code></td><td>无 Cookie 必失败，须预检</td></tr>
+    <tr><td>小红书（匿名，带 token）</td><td><code>GET /discovery/item/67405174...?xsec_token=...</code></td><td>同样 300031</td><td>token 非万能，登录态仍是硬门槛</td></tr>
+    <tr><td>yt-dlp 版本</td><td>下载 <code>yt-dlp==2025.3.31</code> 轮子并解包</td><td>存在 <code>yt_dlp/extractor/xiaohongshu.py</code>（<code>XiaoHongShuIE</code>）；<b>不存在</b> xiaoyuzhou/podcast 相关 extractor</td><td>小红书视频可复用；小宇宙需自研</td></tr>
+    <tr><td>yt-dlp 行为</td><td>读 <code>_real_extract</code> 与 <code>YoutubeDL.py</code></td><td><code>_VALID_URL</code> 仅 <code>/explore/</code>、<code>/discovery/item/</code>；无视频时 <code>formats</code> 空 → <code>No video formats found!</code>（<code>YoutubeDL.py#L1140</code>）</td><td>图文必须自建通道</td></tr>
+  </tbody>
+</table>
+
+<h3>11.2 与现有代码的映射（实施时的落点）</h3>
+<table>
+  <thead><tr><th>改动点</th><th>现有位置</th></tr></thead>
+  <tbody>
+    <tr><td>平台注册</td><td><span class="path">backend/app/services/constant.py#L7-L14</span></td></tr>
+    <tr><td>下载器取用/主流程</td><td><span class="path">backend/app/services/note.py#L223-L441</span>、<code>_get_downloader()#L489-L510</code></td></tr>
+    <tr><td>字幕优先与 skip_download 探测</td><td><span class="path">note.py#L309-L384</span>、<code>#L79-L89</code></td></tr>
+    <tr><td>强制下载视频的判定</td><td><span class="path">note.py#L347-L348</span>、<code>#L857-L891</code></td></tr>
+    <tr><td>转写调用</td><td><span class="path">note.py#L916-L1045</span></td></tr>
+    <tr><td>总结输入组装</td><td><span class="path">note.py#L1046-L1131</span>、<span class="path">gpt/universal_gpt.py#L40-L78</span></td></tr>
+    <tr><td>时间戳链接替换</td><td><span class="path">utils/note_helper.py#L29-L60</span></td></tr>
+    <tr><td>错误分类</td><td><span class="path">note.py#L713-L764</span>、<span class="path">enmus/error_code.py</span></td></tr>
+    <tr><td>Cookie 存取 / 接口</td><td><span class="path">services/cookie_manager.py#L24-L31</span>、<span class="path">routers/config.py#L30-L45</span></td></tr>
+    <tr><td>URL 校验</td><td><span class="path">validators/video_url_validator.py#L13-L27</span></td></tr>
+    <tr><td>图片代理</td><td><span class="path">routers/note.py#L439-L461</span></td></tr>
+    <tr><td>前端平台项 / 开关</td><td><span class="path">BillNote_frontend/src/constant/note.ts#L29-L35</span>、<span class="path">NoteForm.tsx#L548-L551</span></td></tr>
+    <tr><td>插件识别 / 右键 / Cookie</td><td><span class="path">BillNote_extension/src/logic/platform.ts#L4-L16</span>、<code>background/main.ts#L150-L166</code>、<code>logic/cookies.ts#L5-L18</code></td></tr>
+  </tbody>
+</table>
+
+<h3>11.3 主要外部来源</h3>
+<ul class="small">
+  <li>yt-dlp 源文件（本机解包 <code>yt-dlp==2025.3.31</code>）：<code>yt_dlp/extractor/xiaohongshu.py</code>、<code>yt_dlp/YoutubeDL.py</code></li>
+  <li>小红书短链与 <code>xsec_token</code> 强制校验的公开说明（第三方整理）：<a href="https://www.tiaozhuxiansheng.com/xsec-token-v1-ad1f0f4/" style="color:#8ab4ff">小红书笔记外链必带 xsec_token</a></li>
+  <li>小红书签名字段构成（<code>a1/web_session/x-s/x-s-common/x-t</code>）的公开工具说明：<a href="https://openclawskills.wiki/skill/xiaohongshutools" style="color:#8ab4ff">xiaohongshutools 说明</a></li>
+  <li>小宇宙音频直链在页面 <code>&lt;head&gt;</code>、可直接下载的实践记录：<a href="https://blog.lckof.com/2024/10/24/xiaoyuzhoufm/" style="color:#8ab4ff">小宇宙FM 先看后听</a></li>
+  <li>小宇宙短链域名 <code>xyzfm.link</code> 的公开工具说明：<a href="https://awesome-dsh-plugin.com/p/jerryqx/dsh-xiaoyuzhou/" style="color:#8ab4ff">dsh-xiaoyuzhou</a></li>
+</ul>
+<p class="small">说明：以上外部来源仅用于佐证链接形态与字段存在性；<b>本需求单所有接口/字段结论以仓库代码与本环境实测为准</b>，未验证项已在 §10.3 标注。</p>
+
+<footer>
+  <p>本需求单为只读调研产出，<b>未修改仓库业务代码</b>；仅新增本文件。行号基于 2026-12-15 仓库快照。</p>
+  <p>文件位置：<code>doc/prd-xiaohongshu-xiaoyuzhou.html</code>　｜　关联文档：<code>doc/platform-support-and-xhs-plan.html</code></p>
+</footer>
+
+</div>
+</body>
+</html>
