@@ -739,6 +739,11 @@ class NoteGenerator:
     @staticmethod
     def _classify_exception(exc: BaseException) -> TaskErrorCode:
         """根据异常类型 / 字符串内容映射到 TaskErrorCode，用于错误三段文案。"""
+        # 平台下载器 / 预检显式带错误码时直接采用（如小红书 Cookie 失效、小宇宙整档播客）
+        task_code = getattr(exc, "task_error_code", None)
+        if isinstance(task_code, TaskErrorCode):
+            return task_code
+
         raw = str(exc).lower()
 
         # 网络层

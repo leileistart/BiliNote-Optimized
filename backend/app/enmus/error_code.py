@@ -32,9 +32,21 @@ class TaskErrorCode(str, enum.Enum):
     AUDIO_DOWNLOAD_FAILED = "audio_download_failed"
     VIDEO_DOWNLOAD_FAILED = "video_download_failed"
 
+    # ---- 小红书 ----
+    XHS_COOKIE_REQUIRED = "xhs_cookie_required"
+    XHS_COOKIE_EXPIRED = "xhs_cookie_expired"
+    XHS_RISK_CONTROL = "xhs_risk_control"
+    XHS_PARSE_FAILED = "xhs_parse_failed"
+
+    # ---- 小宇宙 ----
+    XYZ_PARSE_FAILED = "xyz_parse_failed"
+    XYZ_EPISODE_REQUIRED = "xyz_episode_required"
+
     # ---- 转写引擎 ----
     WHISPER_MODEL_NOT_READY = "whisper_model_not_ready"
     TRANSCRIBE_FAILED = "transcribe_failed"
+    # 音频超出当前转写引擎上限（如 Groq 单文件 18MB）
+    AUDIO_TOO_LONG_FOR_ENGINE = "audio_too_long_for_engine"
 
     # ---- LLM ----
     LLM_AUTH_FAILED = "llm_auth_failed"
@@ -108,6 +120,38 @@ class TaskErrorCode(str, enum.Enum):
                 "需要截图或视频理解时下载视频失败",
                 "取消勾选「插入截图」选项后重试，或换条链接",
             ),
+            # 小红书
+            cls.XHS_COOKIE_REQUIRED: (
+                "小红书需要登录凭证",
+                "小红书视频必须带登录 Cookie 才能取流，当前还没有配置",
+                "去「设置 → 下载器 Cookie」粘贴小红书 Cookie 后重试",
+            ),
+            cls.XHS_COOKIE_EXPIRED: (
+                "小红书 Cookie 已失效",
+                "请求被重定向到登录页，或笔记数据为空",
+                "重新登录小红书复制最新 Cookie，更新后重试",
+            ),
+            cls.XHS_RISK_CONTROL: (
+                "小红书风控拦截",
+                "请求被判定为异常流量（error_code=300031），常见于频率过高或 IP 被限制",
+                "等几分钟再试；仍失败请更换网络环境或重新获取 Cookie",
+            ),
+            cls.XHS_PARSE_FAILED: (
+                "小红书笔记解析失败",
+                "链接指向的不是可解析的笔记，或笔记已被删除 / 页面结构变化",
+                "确认链接能在浏览器正常打开；图文笔记请把「内容形态」切换为图文后重试",
+            ),
+            # 小宇宙
+            cls.XYZ_PARSE_FAILED: (
+                "小宇宙单集解析失败",
+                "单集页面结构变化、链接失效，或该单集已被下架",
+                "确认链接能在浏览器打开；换一期节目或稍后重试",
+            ),
+            cls.XYZ_EPISODE_REQUIRED: (
+                "请提供单集链接",
+                "小宇宙整档播客（/podcast/）不支持整档转写",
+                "打开想总结的那一期节目，复制该单集（/episode/）链接后重试",
+            ),
             # 转写
             cls.WHISPER_MODEL_NOT_READY: (
                 "转写模型还没准备好",
@@ -118,6 +162,11 @@ class TaskErrorCode(str, enum.Enum):
                 "音频转写失败",
                 "Whisper 处理音频时出错（音频损坏、磁盘满、显存不足都可能）",
                 "重试，或换个小的模型（如 tiny / small）",
+            ),
+            cls.AUDIO_TOO_LONG_FOR_ENGINE: (
+                "音频超出转写引擎上限",
+                "该音频超过了当前在线转写引擎允许的单个文件大小 / 时长",
+                "改用本地 Whisper（或必剪）转写引擎后重试，或换更短的一期节目",
             ),
             # LLM
             cls.LLM_AUTH_FAILED: (
