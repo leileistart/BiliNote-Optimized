@@ -120,6 +120,8 @@ const PLATFORM_LABEL: Record<string, string> = {
   youtube: 'YouTube',
   douyin: '抖音',
   kuaishou: '快手',
+  xiaohongshu: '小红书',
+  xiaoyuzhou: '小宇宙',
   local: '本地视频',
 }
 
@@ -137,6 +139,10 @@ export const platformClass = (platform?: string) => {
       return 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
     case 'kuaishou':
       return 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
+    case 'xiaohongshu':
+      return 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+    case 'xiaoyuzhou':
+      return 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
     default:
       return 'bg-muted text-muted-foreground'
   }
@@ -165,6 +171,8 @@ export const detectPlatform = (url: string): string => {
   if (/youtube\.com|youtu\.be/.test(value)) return 'youtube'
   if (/douyin\.com|iesdouyin\.com/.test(value)) return 'douyin'
   if (/kuaishou\.com|chenzhongtech\.com/.test(value)) return 'kuaishou'
+  if (/xiaohongshu\.com|xhslink\.com/.test(value)) return 'xiaohongshu'
+  if (/xiaoyuzhoufm\.com|xiaoyuzhou\.com/.test(value)) return 'xiaoyuzhou'
   return ''
 }
 
@@ -295,6 +303,7 @@ export const normalizeTask = (raw: any): WorkspaceTask | null => {
       firstString(raw.title, raw.video_title, audio.title, raw.name) ||
       (id ? `任务 ${id.slice(0, 8)}` : '未命名任务'),
     platform: firstString(raw.platform, audio.platform),
+    mediaType: firstString(raw.media_type, raw.mediaType, raw.note_type) || undefined,
     status,
     group: taskGroup(status),
     stage: firstString(raw.stage, raw.phase) || stageLabel(status, firstString(raw.sub) || undefined),
@@ -338,6 +347,7 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
       firstString(raw.title, raw.video_title, audio.title, raw.name) ||
       (id ? `笔记 ${id.slice(0, 8)}` : '未命名笔记'),
     platform: firstString(raw.platform, audio.platform),
+    mediaType: firstString(raw.media_type, raw.mediaType, raw.note_type) || undefined,
     content,
     versions,
     summary:
@@ -386,6 +396,7 @@ export const legacyTaskToWorkspaceTask = (raw: any): WorkspaceTask | null => {
     id: String(raw.id),
     title: firstString(audio.title, raw.title) || '未命名笔记',
     platform: firstString(raw.platform, audio.platform, raw.formData?.platform),
+    mediaType: firstString(raw.formData?.note_type, raw.mediaType) || undefined,
     status,
     group: taskGroup(status),
     stage: stageLabel(status, firstString(raw.sub) || undefined),
@@ -426,6 +437,7 @@ export const legacyTaskToDocument = (raw: any): WorkspaceDocument | null => {
     taskId: String(raw.id),
     title: firstString(audio.title, raw.title) || '未命名笔记',
     platform: firstString(raw.platform, audio.platform),
+    mediaType: firstString(raw.formData?.note_type, raw.mediaType) || undefined,
     content,
     versions,
     summary: stripMarkdown(content, 120),
@@ -469,6 +481,7 @@ export const documentToViewTask = (doc: WorkspaceDocument): NoteViewTask => ({
   },
   createdAt: doc.createdAt,
   platform: doc.platform,
+  mediaType: doc.mediaType,
   formData: {
     video_url: doc.videoUrl || '',
     platform: doc.platform,

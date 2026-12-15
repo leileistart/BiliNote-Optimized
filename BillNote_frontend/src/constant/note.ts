@@ -4,6 +4,8 @@ import {
   DouyinLogo,
   KuaishouLogo,
   LocalLogo,
+  XiaohongshuLogo,
+  XiaoyuzhouLogo,
   YoutubeLogo,
 } from '@/components/Icons/platform.tsx'
 
@@ -26,10 +28,36 @@ export const noteStyles = [
   { label: '会议纪要', value: 'meeting_minutes' },
 ] as const
 
+/** 内容形态：决定可用的笔记选项与阶段文案（后端用 media_type 回传） */
+export type MediaType = 'video' | 'image_text' | 'audio'
+
+export const mediaTypeLabels: Record<MediaType, string> = {
+  video: '视频',
+  image_text: '图文',
+  audio: '音频',
+}
+
+/**
+ * 平台清单。顺序即首页下拉顺序（7 项）。
+ * - mediaType：该平台主要产出的内容形态，提交时作为 note_type 透传给后端
+ * - cookie：是否需要在「设置 → 下载配置」填写 Cookie（小宇宙公开 RSS，无需 Cookie）
+ */
 export const videoPlatforms = [
-  { label: '哔哩哔哩', value: 'bilibili', logo: BiliBiliLogo },
-  { label: 'YouTube', value: 'youtube', logo: YoutubeLogo },
-  { label: '抖音', value: 'douyin', logo: DouyinLogo },
-  { label: '快手', value: 'kuaishou', logo: KuaishouLogo },
-  { label: '本地视频', value: 'local', logo: LocalLogo },
+  { label: '哔哩哔哩', value: 'bilibili', logo: BiliBiliLogo, mediaType: 'video', cookie: true },
+  { label: 'YouTube', value: 'youtube', logo: YoutubeLogo, mediaType: 'video', cookie: true },
+  { label: '抖音', value: 'douyin', logo: DouyinLogo, mediaType: 'video', cookie: true },
+  { label: '快手', value: 'kuaishou', logo: KuaishouLogo, mediaType: 'video', cookie: true },
+  { label: '小红书', value: 'xiaohongshu', logo: XiaohongshuLogo, mediaType: 'image_text', cookie: true },
+  { label: '小宇宙', value: 'xiaoyuzhou', logo: XiaoyuzhouLogo, mediaType: 'audio', cookie: false },
+  { label: '本地视频', value: 'local', logo: LocalLogo, mediaType: 'video', cookie: false },
 ] as const
+
+export const platformInfo = (value?: string) => videoPlatforms.find(p => p.value === value)
+
+/** 平台 → 内容形态（未知平台按视频处理，与后端默认值保持一致） */
+export const platformMediaType = (value?: string): MediaType =>
+  (platformInfo(value)?.mediaType as MediaType | undefined) ?? 'video'
+
+/** 内容形态 → 中文标签（视频 / 图文 / 音频），未知返回空串 */
+export const mediaTypeLabel = (value?: string): string =>
+  mediaTypeLabels[value as MediaType] ?? ''

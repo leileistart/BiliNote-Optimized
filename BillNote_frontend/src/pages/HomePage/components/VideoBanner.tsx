@@ -11,7 +11,9 @@ const platformLabel: Record<string, string> = {
   bilibili: '哔哩哔哩',
   youtube: 'YouTube',
   douyin: '抖音',
+  kuaishou: '快手',
   xiaohongshu: '小红书',
+  xiaoyuzhou: '小宇宙',
 }
 
 export default function VideoBanner({ audioMeta, videoUrl }: VideoBannerProps) {

@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/select.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
-import { noteStyles, noteFormats, videoPlatforms } from '@/constant/note.ts'
+import { noteStyles, noteFormats, videoPlatforms, platformMediaType, type MediaType } from '@/constant/note.ts'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -39,6 +39,8 @@ const formSchema = z
   .object({
     video_url: z.string().optional(),
     platform: z.string().nonempty('请选择平台'),
+    /** 内容形态：视频 / 图文 / 音频，由平台推导后透传给后端 */
+    note_type: z.enum(['video', 'image_text', 'audio']).optional(),
     quality: z.enum(['fast', 'medium', 'slow']),
     screenshot: z.boolean().optional(),
     link: z.boolean().optional(),
@@ -81,6 +83,7 @@ export type NoteFormValues = z.infer<typeof formSchema>
 const makeDefaultValues = (modelName = ''): NoteFormValues => ({
   platform: 'bilibili',
   video_url: '',
+  note_type: 'video',
   quality: 'medium',
   model_name: modelName,
   style: 'minimal',
@@ -167,6 +170,12 @@ const NoteForm = () => {
   const [isUploading, setIsUploading] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [linkHint, setLinkHint] = useState('')
+  /** 小红书未配置 Cookie 时的三段中文引导（提交失败后用） */
+  const [cookieError, setCookieError] = useState<{
+    title: string
+    detail: string
+    suggestion: string
+  } | null>(null)
   // 用户手动改过平台后，不再被链接自动识别覆盖（保留手动更正能力）
   const platformPinnedRef = useRef(false)
 
@@ -178,6 +187,10 @@ const NoteForm = () => {
   })
 
   const platform = (useWatch({ control: form.control, name: 'platform' }) as string) || 'bilibili'
+  /** 平台对应的内容形态：小宇宙=纯音频，小红书=图文，其余=视频 */
+  const mediaType: MediaType = platformMediaType(platform)
+  const isAudioPlatform = mediaType === 'audio'
+  const isImageTextPlatform = mediaType === 'image_text'
   const videoUrl = (useWatch({ control: form.control, name: 'video_url' }) as string) || ''
   const videoUnderstandingEnabled = useWatch({
     control: form.control,
@@ -213,6 +226,11 @@ const NoteForm = () => {
     form.setValue('platform', detectedPlatform)
   }, [detectedPlatform])
 
+  // 平台 → note_type 同步（含链接自动识别平台的场景），提交时透传给后端
+  useEffect(() => {
+    if (form.getValues('note_type') !== mediaType) form.setValue('note_type', mediaType)
+  }, [mediaType, form])
+
   // 选中历史任务时把参数回填到表单
   useEffect(() => {
     if (!currentTaskId || !currentTaskFormData) return
@@ -229,11 +247,21 @@ const NoteForm = () => {
   const handlePlatformChange = (value: string) => {
     platformPinnedRef.current = true
     form.setValue('platform', value)
-    // 切到本地视频时，「原片跳转」不再成立，顺手取消勾选，避免提交一个无效选项
-    if (value === 'local') {
+    setCookieError(null)
+    const nextMediaType = platformMediaType(value)
+    // 本地视频 / 小红书图文没有可跳转的原片时间点，顺手取消已勾选
+    if (value === 'local' || nextMediaType === 'image_text') {
       form.setValue(
         'format',
         (form.getValues('format') || []).filter(f => f !== 'link'),
+      )
+    }
+    // 小宇宙是纯音频，没有画面：关闭视频理解并取消截图
+    if (nextMediaType === 'audio') {
+      form.setValue('video_understanding', false)
+      form.setValue(
+        'format',
+        (form.getValues('format') || []).filter(f => f !== 'screenshot'),
       )
     }
   }
@@ -250,6 +278,8 @@ const NoteForm = () => {
   }
 
   const handleVideoUnderstandingChange = (checked: boolean) => {
+    // 纯音频平台（小宇宙）没有画面，忽略勾选
+    if (isAudioPlatform) return
     form.setValue('video_understanding', checked)
     // 关掉视频理解时，「原片截图」失去前提，取消勾选，避免留下一个禁用却勾选中的项
     if (!checked) {
@@ -277,6 +307,7 @@ const NoteForm = () => {
   if (platformMismatch) blockers.push(`链接与所选平台不一致，请更正为「${platformName(detectedPlatform!)}」`)
 
   const onSubmit = async (values: NoteFormValues) => {
+    setCookieError(null)
     if (platformMismatch) {
       toast.error('链接与所选平台不匹配，请先更正平台')
       return
@@ -292,6 +323,7 @@ const NoteForm = () => {
 
     const payload = {
       ...values,
+      note_type: platformMediaType(values.platform),
       video_url: values.video_url || '',
       grid_size: values.grid_size ?? [2, 2],
       model_name: model.model_name,
@@ -321,6 +353,22 @@ const NoteForm = () => {
         if (!downloading) navigate('/settings/transcriber')
         return
       }
+      // 小红书需要登录 Cookie：后端返回 cookie 类错误时，给出三段中文引导 +
+      // 直达「设置 → 下载配置 → 小红书」的入口，别让用户对着一条英文报错猜。
+      const errData = e?.data ?? {}
+      const errText = `${errData.code ?? errData.reason ?? e?.code ?? ''} ${errData.detail ?? ''} ${e?.msg ?? ''}`
+      if (values.platform === 'xiaohongshu' && /cookie/i.test(errText)) {
+        setCookieError({
+          title: errData.title || e?.msg || '小红书需要登录 Cookie',
+          detail:
+            errData.detail ||
+            '未检测到有效的小红书 Cookie，或 Cookie 已过期，无法抓取图文内容',
+          suggestion:
+            errData.suggestion ||
+            '请前往「设置 → 下载配置 → 小红书」粘贴浏览器中的 Cookie，保存后重试',
+        })
+        return
+      }
       console.error('提交任务失败：', e)
       toast.error(e?.msg || '提交失败，请稍后重试')
     }
@@ -347,8 +395,13 @@ const NoteForm = () => {
         PENDING: '任务排队中',
         RUNNING: '正在处理',
         PARSING: '正在解析链接',
-        DOWNLOADING: '正在下载音视频',
-        TRANSCRIBING: '正在转写文字',
+        DOWNLOADING:
+          mediaType === 'image_text'
+            ? '正在抓取图文'
+            : mediaType === 'audio'
+              ? '正在获取音频'
+              : '正在下载音视频',
+        TRANSCRIBING: mediaType === 'image_text' ? '正在整理文字' : '正在转写文字',
         SUMMARIZING: '正在总结内容',
         SAVING: '正在保存笔记',
       }
@@ -394,7 +447,9 @@ const NoteForm = () => {
   /* ---- 输出选项的禁用原因（直接写在页面上的可见文案，不藏在 tooltip 里） ---- */
   const disabledReasons: Record<string, string> = {}
   if (platform === 'local') disabledReasons.link = '本地视频没有原片链接'
-  if (!videoUnderstandingEnabled) disabledReasons.screenshot = '需先开启视频理解'
+  if (isImageTextPlatform) disabledReasons.link = '小红书图文不生成时间戳跳转'
+  if (isAudioPlatform) disabledReasons.screenshot = '纯音频没有画面可截图'
+  else if (!videoUnderstandingEnabled) disabledReasons.screenshot = '需先开启视频理解'
 
   /* -------------------- 渲染 -------------------- */
   return (
@@ -455,8 +510,8 @@ const NoteForm = () => {
               {/* 1. 链接 / 上传 */}
               <section>
                 <SectionTitle
-                  title="视频链接"
-                  desc="支持 B 站、YouTube、抖音、快手，也可以直接上传本地视频"
+                  title={isImageTextPlatform ? '图文链接' : isAudioPlatform ? '播客链接' : '视频链接'}
+                  desc="支持哔哩哔哩、YouTube、抖音、快手、小红书、小宇宙播客，也可以直接上传本地视频"
                 />
                 <div className="space-y-2">
                   <FormField
@@ -510,8 +565,14 @@ const NoteForm = () => {
                           <FormControl>
                             <Input
                               disabled={!!currentTaskId}
-                              placeholder="粘贴视频链接或整段分享文案，例如 https://www.bilibili.com/video/BV1xx411c7mD"
-                              aria-label="视频链接"
+                              placeholder={
+                                isImageTextPlatform
+                                  ? '粘贴小红书图文链接或整段分享文案，例如 https://www.xiaohongshu.com/explore/xxx'
+                                  : isAudioPlatform
+                                    ? '粘贴小宇宙播客链接，例如 https://www.xiaoyuzhoufm.com/episode/xxx'
+                                    : '粘贴视频链接或整段分享文案，例如 https://www.bilibili.com/video/BV1xx411c7mD'
+                              }
+                              aria-label={isImageTextPlatform ? '图文链接' : isAudioPlatform ? '播客链接' : '视频链接'}
                               value={field.value || ''}
                               onChange={e => handleLinkChange(e.target.value, field.onChange)}
                               onBlur={field.onBlur}
@@ -550,6 +611,26 @@ const NoteForm = () => {
                         更正为「{platformName(detectedPlatform!)}」
                       </button>
                     </Notice>
+                  )}
+
+                  {cookieError && (
+                    <div
+                      role="alert"
+                      className="border-destructive/40 bg-destructive/5 text-destructive rounded-md border px-2.5 py-2 text-xs leading-relaxed"
+                    >
+                      <p className="font-medium">{cookieError.title}</p>
+                      <p className="mt-1">{cookieError.detail}</p>
+                      <p className="mt-1">{cookieError.suggestion}</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="mt-2 h-7 text-xs"
+                        onClick={() => navigate('/settings/download/xiaohongshu')}
+                      >
+                        去「设置 → 下载配置」填写小红书 Cookie
+                      </Button>
+                    </div>
                   )}
 
                   {!!currentTaskId && (
@@ -726,11 +807,14 @@ const NoteForm = () => {
                             <div className="min-w-0">
                               <p className="text-sm">视频理解</p>
                               <p className="text-muted-foreground text-xs leading-relaxed">
-                                把视频截图交给多模态模型辅助分析，需使用支持图片的模型
+                                {isAudioPlatform
+                                  ? '小宇宙是纯音频内容，没有画面可供分析'
+                                  : '把视频截图交给多模态模型辅助分析，需使用支持图片的模型'}
                               </p>
                             </div>
                             <Checkbox
-                              checked={!!videoUnderstandingEnabled}
+                              checked={!!videoUnderstandingEnabled && !isAudioPlatform}
+                              disabled={isAudioPlatform}
                               onCheckedChange={c => handleVideoUnderstandingChange(!!c)}
                               aria-label="启用视频理解"
                             />

@@ -394,8 +394,10 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
       <div className="flex h-full w-full flex-col items-center justify-center space-y-3 text-neutral-500">
         <Idle />
         <div className="text-center">
-          <p className="text-lg font-bold">输入视频链接并点击"生成笔记"</p>
-          <p className="mt-2 text-xs text-neutral-500">支持哔哩哔哩、YouTube 、抖音等视频平台</p>
+          <p className="text-lg font-bold">输入视频 / 图文 / 播客链接并点击「生成笔记」</p>
+          <p className="mt-2 text-xs text-neutral-500">
+            支持哔哩哔哩、YouTube、抖音、快手、小红书、小宇宙播客
+          </p>
         </div>
       </div>
     )
@@ -421,6 +423,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
         setCurrentVerId={setCurrentVerId}
         modelName={modelName}
         style={style}
+        mediaType={currentTask?.mediaType}
         noteStyles={noteStyles}
         onCopy={handleCopy}
         onDownload={handleDownload}
@@ -503,8 +506,10 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
                 <div className="bg-primary-light mb-4 flex h-16 w-16 items-center justify-center rounded-full">
                   <ArrowRight className="text-primary h-8 w-8" />
                 </div>
-                <p className="mb-2 text-neutral-600">输入视频链接并点击"生成笔记"按钮</p>
-                <p className="text-xs text-neutral-500">支持哔哩哔哩、YouTube等视频网站</p>
+                <p className="mb-2 text-neutral-600">输入视频 / 图文 / 播客链接并点击"生成笔记"按钮</p>
+                <p className="text-xs text-neutral-500">
+                  支持哔哩哔哩、YouTube、抖音、快手、小红书、小宇宙
+                </p>
               </div>
             </div>
           )}

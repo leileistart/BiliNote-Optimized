@@ -130,6 +130,7 @@ export const useTaskPolling = (interval = 1500) => {
             suggestion,
             events,
             result,
+            media_type,
           } = res
 
           if (!status) continue
@@ -149,6 +150,7 @@ export const useTaskPolling = (interval = 1500) => {
                 markdown,
                 transcript,
                 audioMeta: audio_meta,
+                mediaType: media_type ?? result?.media_type ?? task.mediaType,
               })
             }
             continue
@@ -165,6 +167,7 @@ export const useTaskPolling = (interval = 1500) => {
                 errorTitle: title,
                 errorDetail: detail,
                 errorSuggestion: suggestion,
+                mediaType: media_type ?? task.mediaType,
               })
               console.warn(`⚠️ 任务 ${task.id} 失败：${code || '未知'} ${title || ''}`)
             }
@@ -173,7 +176,13 @@ export const useTaskPolling = (interval = 1500) => {
 
           // 进行中：status 常常没变，但 sub / progress / events 一直在变。
           // 必须每次都写回 —— 否则用户永远看不到「字幕下载中 → 转录 37%」这类细颗粒进度。
-          updateTaskContent(task.id, { status, sub, progress, events })
+          updateTaskContent(task.id, {
+            status,
+            sub,
+            progress,
+            events,
+            mediaType: media_type ?? task.mediaType,
+          })
         } catch (e) {
           const count = (failCountRef.current[task.id] ?? 0) + 1
           failCountRef.current[task.id] = count

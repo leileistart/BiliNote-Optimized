@@ -66,6 +66,8 @@ export interface Task {
   audioMeta: AudioMeta
   createdAt: string
   platform: string
+  /** 内容形态：video / 图文 image_text / 音频 audio（后端 media_type，缺省不展示标签） */
+  mediaType?: string
   /** 阶段内子状态（如 SUBTITLE_TRYING / AUDIO_FETCHING），用于显示"现在在干嘛" */
   sub?: string | null
   /** 当前阶段进度 0-100（如 Whisper 转录百分比） */
@@ -87,6 +89,8 @@ export interface Task {
     link: undefined | boolean
     screenshot: undefined | boolean
     platform: string
+    /** 内容形态（video / image_text / audio），提交时与后端约定 */
+    note_type?: string
     quality: string
     model_name: string
     provider_id: string
@@ -125,6 +129,7 @@ export const useTaskStore = create<TaskStore>()(
               status: 'PENDING',
               markdown: '',
               platform: platform,
+              mediaType: formData?.note_type,
               transcript: {
                 full_text: '',
                 language: '',
