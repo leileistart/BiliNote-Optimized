@@ -64,6 +64,13 @@ async def lifespan(app: FastAPI):
             f"           当前转写器: type={_cfg['transcriber_type']}, "
             f"model_size={_cfg['whisper_model_size']}"
         )
+        # 扫描「本地模型目录」：把用户已有的模型（whisper-base 之类的命名）归一化登记，
+        # 避免安装版因为目录/命名不一致而重复下载。失败只记日志，不影响启动。
+        try:
+            from app.transcriber.whisper_local_models import refresh_and_log
+            refresh_and_log()
+        except Exception:
+            logger.warning("[startup] 本地 whisper 模型目录扫描失败（不影响主服务）", exc_info=True)
 
         logger.info("[startup 5/6] seed_default_providers() — 初始化默认 LLM 供应商")
         seed_default_providers()

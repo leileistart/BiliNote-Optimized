@@ -55,6 +55,45 @@ export interface WhisperModelsResponse {
   custom: Record<string, string>
 }
 
+/** 本地模型目录扫描到的单个模型（后端 app/transcriber/whisper_local_models.py） */
+export interface LocalWhisperModel {
+  /** 归一化后的名称，如 whisper-base → base */
+  name: string
+  /** 真正传给 faster-whisper 的目录 */
+  path: string
+  root: string
+  source: 'local' | 'hf_cache'
+  /** 目录里有 model.bin，可直接加载 */
+  complete: boolean
+  size_mb: number
+}
+
+export interface WhisperLocalModelsResponse {
+  /** 用户在设置页填写的目录（空表示走默认/环境变量） */
+  configured_dir: string
+  /** WHISPER_MODEL_DIR 环境变量 */
+  env_dir: string
+  /** 安装版默认目录（%APPDATA%\BiliNote\models\whisper） */
+  default_dir: string
+  effective_dir: string
+  search_dirs: { path: string; exists: boolean }[]
+  models: LocalWhisperModel[]
+  /** 名称 → 本地路径（仅 complete 的） */
+  resolved: Record<string, string>
+}
+
+/** 列出「本地模型目录」的实际检查路径与检测到的模型 */
+export const getWhisperLocalModels = async (): Promise<WhisperLocalModelsResponse> => {
+  return await request.get('/whisper_local_models')
+}
+
+/** 保存「本地模型目录」（空字符串 = 恢复默认），保存后立即重扫 */
+export const setWhisperLocalModelDir = async (
+  model_dir: string,
+): Promise<WhisperLocalModelsResponse> => {
+  return await request.post('/whisper_local_models', { model_dir })
+}
+
 /** 列出内置 + 自定义 whisper 模型映射 */
 export const listWhisperModels = async (): Promise<WhisperModelsResponse> => {
   return await request.get('/whisper_models')

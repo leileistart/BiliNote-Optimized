@@ -110,6 +110,33 @@ def delete_whisper_model(name: str):
     return R.success(data={"custom": custom}, msg="已删除自定义模型")
 
 
+class WhisperLocalModelDirRequest(BaseModel):
+    # 空字符串 = 恢复默认目录
+    model_dir: str = ""
+
+
+@router.get("/whisper_local_models")
+def get_whisper_local_models():
+    """「本地模型目录」快照：实际检查路径 + 检测到的模型 + 归一化后的可用映射。
+
+    前端设置页 / 部署监控用它展示「到底在哪些目录找模型、找到了什么」，
+    避免用户把模型放好了却只看到「未下载」而无从判断。
+    """
+    from app.transcriber.whisper_local_models import snapshot
+    return R.success(data=snapshot())
+
+
+@router.post("/whisper_local_models")
+def update_whisper_local_models(data: WhisperLocalModelDirRequest):
+    """保存「本地模型目录」（可指向已有模型所在的任意目录），保存即重新扫描。"""
+    from app.transcriber.whisper_local_models import set_configured_dir
+    try:
+        snap = set_configured_dir(data.model_dir)
+    except ValueError as e:
+        return R.error(msg=str(e))
+    return R.success(data=snap, msg="本地模型目录已保存")
+
+
 @router.post("/transcriber_config")
 def update_transcriber_config(data: TranscriberConfigRequest):
     config = transcriber_config_manager.update_config(
@@ -160,6 +187,8 @@ def _check_whisper_model_exists(model_size: str, subdir: str = "whisper") -> boo
 
     先把模型名 resolve 成可加载标识，再按类型判定：
       - 本地路径模型 → 直接看该目录下有没有 model.bin
+        （含「本地模型目录」里 `whisper-base` 这类命名归一化后命中的情况，
+        resolve 会优先返回该本地目录）
       - HF repo_id → 看 HF cache 布局
         <model_dir>/models--{org}--{name}/snapshots/<hash>/model.bin
         （历史 modelscope 布局 <model_dir>/whisper-{size}/model.bin 也兼容识别）
@@ -169,6 +198,8 @@ def _check_whisper_model_exists(model_size: str, subdir: str = "whisper") -> boo
         is_local_target,
         hf_cache_dirname,
     )
+    from app.transcriber.whisper_local_models import get_effective_dir
+
     try:
         target = resolve_whisper_model(model_size)
     except Exception:
@@ -176,7 +207,7 @@ def _check_whisper_model_exists(model_size: str, subdir: str = "whisper") -> boo
     if is_local_target(target):
         return (Path(target) / "model.bin").exists()
 
-    model_dir = Path(get_model_dir(subdir))
+    model_dir = Path(get_effective_dir())
     # HF cache 布局（适配任意 org/repo，不再写死 Systran）
     hf_repo_dir = model_dir / hf_cache_dirname(target) / "snapshots"
     if hf_repo_dir.exists():
@@ -251,12 +282,13 @@ def _do_download_whisper(model_size: str):
     """
     from huggingface_hub import snapshot_download
     from app.transcriber.whisper_models import resolve_whisper_model, is_local_target
+    from app.transcriber.whisper_local_models import get_effective_dir
 
     try:
         dl_state.mark_downloading(model_size)
-        model_dir = get_model_dir("whisper")
+        model_dir = get_effective_dir()
 
-        # 已经下好就不重复下
+        # 已经下好 / 本地模型目录里已有有效模型 → 不再下载
         if _check_whisper_model_exists(model_size, "whisper"):
             dl_state.mark_done(model_size)
             return
@@ -464,6 +496,13 @@ async def deploy_status():
     }
 
     # Whisper 模型 / 转写器配置 + 本地下载状态
+    local_snapshot: dict = {}
+    try:
+        from app.transcriber.whisper_local_models import snapshot as _local_snapshot
+        local_snapshot = _local_snapshot()
+    except Exception as e:
+        logger.debug(f"本地 whisper 模型目录扫描失败（不影响监控页）: {e}")
+
     try:
         transcriber_cfg = transcriber_config_manager.get_config()
         size = transcriber_cfg["whisper_model_size"]
@@ -478,9 +517,22 @@ async def deploy_status():
             "model_size": size,
             "transcriber_type": ttype,
             "downloaded": downloaded,
+            # 下面几项把「模型到底在哪里找、找到了什么」透明化，便于用户自助排查
+            "model_dir": local_snapshot.get("effective_dir") or get_model_dir("whisper"),
+            "search_dirs": local_snapshot.get("search_dirs", []),
+            "local_models": local_snapshot.get("models", []),
+            "resolved_path": (local_snapshot.get("resolved") or {}).get(size),
         }
     except Exception:
-        whisper_info = {"model_size": None, "transcriber_type": None, "downloaded": False}
+        whisper_info = {
+            "model_size": None,
+            "transcriber_type": None,
+            "downloaded": False,
+            "model_dir": local_snapshot.get("effective_dir"),
+            "search_dirs": local_snapshot.get("search_dirs", []),
+            "local_models": local_snapshot.get("models", []),
+            "resolved_path": None,
+        }
 
     # FFmpeg 状态
     try:

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
-import { AudioLines, AlertTriangle, CheckCircle2, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes } from 'lucide-react'
+import { AudioLines, AlertTriangle, CheckCircle2, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import {
   getTranscriberConfig,
@@ -20,8 +20,11 @@ import {
   downloadModel,
   addWhisperModel,
   deleteWhisperModel,
+  getWhisperLocalModels,
+  setWhisperLocalModelDir,
   TranscriberConfig,
   ModelStatus,
+  WhisperLocalModelsResponse,
 } from '@/services/transcriber'
 
 const isWhisperType = (type: string) =>
@@ -40,6 +43,11 @@ export default function Transcriber() {
   const [newModelName, setNewModelName] = useState('')
   const [newModelTarget, setNewModelTarget] = useState('')
   const [addingModel, setAddingModel] = useState(false)
+  // 本地模型目录（指向已有模型所在的根目录，避免重复下载）
+  const [localModels, setLocalModels] = useState<WhisperLocalModelsResponse | null>(null)
+  const [localDirInput, setLocalDirInput] = useState('')
+  const [savingDir, setSavingDir] = useState(false)
+  const localDirTouchedRef = useRef(false)
   // 已提示过的下载失败 key（whisper 用 model_size，mlx 用 mlx-{size}）。
   // null 表示尚未首次加载——首次加载只建立基线、不对历史失败弹窗。
   const prevFailedRef = useRef<Set<string> | null>(null)
@@ -81,6 +89,17 @@ export default function Transcriber() {
     }
   }, [])
 
+  // 本地模型目录：拉取实际检查路径 + 检测到的模型（GET 每次都会重新扫描）
+  const fetchLocalModels = useCallback(async () => {
+    try {
+      const data = await getWhisperLocalModels()
+      setLocalModels(data)
+      if (!localDirTouchedRef.current) setLocalDirInput(data.configured_dir)
+    } catch {
+      // 静默：老版本后端没有该接口时不影响其余功能
+    }
+  }, [])
+
   useEffect(() => {
     const load = async () => {
       try {
@@ -96,7 +115,8 @@ export default function Transcriber() {
     }
     load()
     fetchModelsStatus()
-  }, [fetchModelsStatus])
+    fetchLocalModels()
+  }, [fetchModelsStatus, fetchLocalModels])
 
   // 有下载中的模型时自动轮询状态
   useEffect(() => {
@@ -107,6 +127,29 @@ export default function Transcriber() {
     const timer = setInterval(fetchModelsStatus, 3000)
     return () => clearInterval(timer)
   }, [modelStatuses, mlxModelStatuses, fetchModelsStatus])
+
+  // 本地模型目录：拉取实际检查路径 + 检测到的模型（GET 每次都会重新扫描）
+  const handleSaveLocalDir = async () => {
+    setSavingDir(true)
+    try {
+      const data = await setWhisperLocalModelDir(localDirInput.trim())
+      localDirTouchedRef.current = false
+      setLocalModels(data)
+      setLocalDirInput(data.configured_dir)
+      const readyCount = Object.keys(data.resolved || {}).length
+      toast.success(
+        readyCount > 0
+          ? `已保存，检测到 ${readyCount} 个可用本地模型`
+          : '已保存，但该目录下没找到含 model.bin 的模型',
+      )
+      await fetchModelsStatus()
+      await reloadConfig()
+    } catch {
+      // 后端的具体错误（目录不存在等）已由请求拦截器 toast
+    } finally {
+      setSavingDir(false)
+    }
+  }
 
   const handleSave = async () => {
     // 切到本地 whisper 引擎且选了未下载的模型时，提前 confirm，避免用户保存后到首次任务才发现要下 GB 级模型
@@ -352,6 +395,114 @@ export default function Transcriber() {
                 </div>
               ))}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 本地模型目录（fast-whisper）：已有模型直接复用，不重新下载 */}
+      {selectedType === 'fast-whisper' && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FolderOpen className="h-5 w-5" />
+              本地模型目录
+              <span className="text-sm font-normal text-neutral-400">已有模型直接复用，不重新下载</span>
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={() => fetchLocalModels()}>
+              <RefreshCw className="mr-1 h-4 w-4" />
+              重新扫描
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Alert className="text-sm">
+              <AlertDescription>
+                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
+                <code className="rounded bg-neutral-100 px-1">whisper-base</code>、
+                <code className="rounded bg-neutral-100 px-1">whisper-large-v3-turbo</code>
+                ），子文件夹里需要有 <code className="rounded bg-neutral-100 px-1">model.bin</code>。
+                保存后会自动识别 <code className="rounded bg-neutral-100 px-1">whisper-</code> /{' '}
+                <code className="rounded bg-neutral-100 px-1">faster-whisper-</code> 这类前缀并归一化，
+                检测到可用模型后不会再联网下载。留空则使用安装版默认目录（见下方「实际检查路径」）。
+              </AlertDescription>
+            </Alert>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                placeholder="例如 D:\BiliNote\backend\models\whisper（留空恢复默认）"
+                value={localDirInput}
+                onChange={e => {
+                  localDirTouchedRef.current = true
+                  setLocalDirInput(e.target.value)
+                }}
+                className="flex-1"
+              />
+              <Button onClick={handleSaveLocalDir} disabled={savingDir}>
+                {savingDir ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-1 h-4 w-4" />
+                )}
+                保存并扫描
+              </Button>
+            </div>
+
+            {localModels && (
+              <div className="space-y-3">
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">实际检查路径</div>
+                  <ul className="mt-1 space-y-1">
+                    {localModels.search_dirs.map(dir => (
+                      <li key={dir.path} className="flex items-start gap-2 break-all text-xs">
+                        {dir.exists ? (
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-500" />
+                        ) : (
+                          <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-300" />
+                        )}
+                        <span className={dir.exists ? 'font-mono' : 'font-mono text-neutral-400'}>
+                          {dir.path}
+                          {!dir.exists && '（不存在）'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">检测到的模型</div>
+                  {localModels.models.length === 0 ? (
+                    <p className="mt-1 text-xs text-neutral-400">
+                      没有检测到模型文件夹（子文件夹里需要有 model.bin）
+                    </p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {localModels.models.map(model => (
+                        <li
+                          key={`${model.name}-${model.path}`}
+                          className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs"
+                        >
+                          <span className="font-medium">{model.name}</span>
+                          {model.complete ? (
+                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">
+                              已就绪
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">缺 model.bin</Badge>
+                          )}
+                          {model.source === 'hf_cache' && (
+                            <Badge variant="secondary">HF 缓存布局</Badge>
+                          )}
+                          <span className="break-all font-mono text-neutral-400">{model.path}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-2 text-xs text-neutral-400">
+                    上方「Whisper 模型大小」要选与本地目录一致的档位（目录叫 whisper-base 就选 base），
+                    否则首次转写仍会去下载另一个档位。
+                  </p>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

@@ -204,6 +204,58 @@ export default function Monitor() {
                                             </span>
                                         </div>
                                     )}
+                                    {/* 本地模型目录透明化：到底在哪些目录找、找到了什么 */}
+                                    {status.whisper.model_dir && (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">模型目录:</span>
+                                            <span className="break-all text-right font-mono text-xs">{status.whisper.model_dir}</span>
+                                        </div>
+                                    )}
+                                    {status.whisper.resolved_path && (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">本地命中:</span>
+                                            <span className="break-all text-right font-mono text-xs text-green-600">{status.whisper.resolved_path}</span>
+                                        </div>
+                                    )}
+                                    {status.whisper.search_dirs && status.whisper.search_dirs.length > 0 && (
+                                        <div>
+                                            <div className="text-muted-foreground">检查路径:</div>
+                                            <ul className="mt-1 space-y-1">
+                                                {status.whisper.search_dirs.map(dir => (
+                                                    <li key={dir.path} className="flex items-start gap-1 break-all text-xs">
+                                                        {dir.exists ? (
+                                                            <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
+                                                        ) : (
+                                                            <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
+                                                        )}
+                                                        <span className="font-mono">
+                                                            {dir.path}
+                                                            {!dir.exists && '（不存在）'}
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
+                                    {status.whisper.local_models && status.whisper.local_models.length > 0 && (
+                                        <div>
+                                            <div className="text-muted-foreground">检测到的本地模型:</div>
+                                            <ul className="mt-1 space-y-1">
+                                                {status.whisper.local_models.map(model => (
+                                                    <li
+                                                        key={`${model.name}-${model.path}`}
+                                                        className="flex flex-wrap items-center gap-1 break-all text-xs"
+                                                    >
+                                                        <span className="font-medium">{model.name}</span>
+                                                        <span className={model.complete ? 'text-green-600' : 'text-amber-600'}>
+                                                            {model.complete ? '已就绪' : '缺 model.bin'}
+                                                        </span>
+                                                        <span className="font-mono text-neutral-400">{model.path}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
                                 </div>
                             ) : null}
                         </CardContent>

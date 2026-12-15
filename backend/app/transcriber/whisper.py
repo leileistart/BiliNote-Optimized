@@ -40,7 +40,7 @@ from app.transcriber.whisper_models import (
 )
 from app.utils.env_checker import is_cuda_available, is_torch_installed
 from app.utils.logger import get_logger
-from app.utils.path_helper import get_model_dir
+from app.transcriber.whisper_local_models import get_effective_dir
 
 from events import transcription_finished
 
@@ -77,7 +77,9 @@ class WhisperTranscriber(Transcriber):
         self.compute_type = compute_type or ("float16" if self.device == "cuda" else "int8")
         self.model_size = model_size
 
-        model_dir = get_model_dir("whisper")
+        # 「本地模型目录」可在设置页配置（设置项 > WHISPER_MODEL_DIR > %APPDATA%/backend 默认），
+        # 下载 / HF cache 判定都用这个目录，用户已有目录里的模型才不会被无视。
+        model_dir = get_effective_dir()
         try:
             self.model = self._build_model(model_size, model_dir)
         except Exception as e:

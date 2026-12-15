@@ -24,6 +24,19 @@ export const getSysHealth = async (): Promise<SysHealth> => {
 /** 保留旧 systemCheck 函数名（App.tsx 启动时仍调用），返回值同 getSysHealth。 */
 export const systemCheck = getSysHealth
 
+/** 后端扫描到的本地 whisper 模型（app/transcriber/whisper_local_models.py） */
+export interface LocalModelInfo {
+  /** 归一化后的名称，如 whisper-base → base */
+  name: string
+  /** 真正传给 faster-whisper 的目录 */
+  path: string
+  root: string
+  source: 'local' | 'hf_cache'
+  /** 目录里有 model.bin，可直接加载 */
+  complete: boolean
+  size_mb: number
+}
+
 export interface DeployStatus {
   backend: {
     status: string
@@ -41,6 +54,14 @@ export interface DeployStatus {
     transcriber_type: string
     /** 新增：模型是否已完整下载（fast-whisper 看 model.bin / mlx 看 config.json） */
     downloaded: boolean
+    /** 新增：生效的模型目录（设置页「本地模型目录」> WHISPER_MODEL_DIR > 安装版默认） */
+    model_dir?: string
+    /** 新增：实际检查过的全部目录（含安装目录下 backend/models/whisper 等候选） */
+    search_dirs?: { path: string; exists: boolean }[]
+    /** 新增：扫描到的模型（含缺 model.bin 的不完整目录，便于排查） */
+    local_models?: LocalModelInfo[]
+    /** 新增：当前档位解析到的本地模型目录（命不中为 null） */
+    resolved_path?: string | null
   }
   ffmpeg: {
     available: boolean

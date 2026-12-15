@@ -470,8 +470,10 @@ class NoteGenerator:
             logger.error(f"未找到支持的转写器：{self.transcriber_type}")
             raise Exception(f"不支持的转写器：{self.transcriber_type}")
 
-        logger.info(f"使用转写器：{self.transcriber_type}")
-        return get_transcriber(transcriber_type=self.transcriber_type)
+        logger.info(f"使用转写器：{self.transcriber_type}（模型 {self.model_size}）")
+        # 必须把设置页保存的模型大小传下去：此前只传类型，环境变量 / 默认 'base'
+        # 会盖掉用户选择，导致「设置页选了 tiny / base，实际加载的是另一个」。
+        return get_transcriber(transcriber_type=self.transcriber_type, model_size=self.model_size)
 
     def _get_gpt(self, model_name: Optional[str], provider_id: Optional[str]) -> GPT:
         """
