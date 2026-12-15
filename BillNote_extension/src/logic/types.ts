@@ -1,6 +1,8 @@
 // 与 backend/app/routers/note.py / provider.py / model.py 对齐
-export type Platform = 'bilibili' | 'youtube' | 'douyin' | 'kuaishou' | 'local'
+export type Platform = 'bilibili' | 'youtube' | 'douyin' | 'kuaishou' | 'xiaohongshu' | 'xiaoyuzhou' | 'local'
 export type Quality = 'fast' | 'medium' | 'slow'
+// 内容形态：小红书视频/图文、小宇宙音频；未识别时留空
+export type NoteType = 'video' | 'image' | 'audio'
 
 export type TaskStatus =
   | 'PENDING'
@@ -29,6 +31,17 @@ export interface Model {
   provider_id: string
 }
 
+// 插件在页面内预取的元信息，随提交带给后端；后端命中后不再请求页面。
+// 与 prefetched_transcript 同一思路，仅透传，不新增写库字段。
+export interface PrefetchedMeta {
+  title?: string
+  duration?: number
+  audio_url?: string
+  podcast?: string
+  desc?: string
+  images?: string[]
+}
+
 export interface GenerateRequest {
   video_url: string
   platform: Platform
@@ -43,6 +56,8 @@ export interface GenerateRequest {
   video_understanding?: boolean
   video_interval?: number
   grid_size?: [number, number]
+  note_type?: NoteType | null
+  prefetched_meta?: PrefetchedMeta
   // 客户端在浏览器里直接抓到的字幕，跳过后端的 download_subtitles + 音频转写
   prefetched_transcript?: {
     language: string
@@ -61,6 +76,8 @@ export interface NoteResult {
     cover_url?: string
     [k: string]: unknown
   }
+  // 后端解析出的内容形态（video / image / audio），popup 展示时读这里
+  media_type?: string
 }
 
 export interface TaskStatusResponse {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { getDownloaderCookie, setDownloaderCookie } from '~/logic/api'
-import { SUPPORTED_COOKIE_PLATFORMS, syncCookieToBackend } from '~/logic/cookies'
+import { type CookiePlatform, SUPPORTED_COOKIE_PLATFORMS, syncCookieToBackend } from '~/logic/cookies'
 import { PLATFORM_LABELS } from '~/logic/platform'
-import type { Platform } from '~/logic/types'
 
 interface Row {
   cookie: string
@@ -20,7 +19,7 @@ function ensureRow(p: string) {
   return rows[p]
 }
 
-async function refreshOne(p: Exclude<Platform, 'local'>) {
+async function refreshOne(p: CookiePlatform) {
   const r = ensureRow(p)
   try {
     r.cookie = (await getDownloaderCookie(p)) ?? ''
@@ -36,7 +35,7 @@ async function refreshAll() {
   refreshing.value = false
 }
 
-async function syncFromBrowser(p: Exclude<Platform, 'local'>) {
+async function syncFromBrowser(p: CookiePlatform) {
   const r = ensureRow(p)
   r.busy = true
   r.status = { kind: 'idle', text: '从浏览器读取并同步…' }
@@ -49,7 +48,7 @@ async function syncFromBrowser(p: Exclude<Platform, 'local'>) {
   r.busy = false
 }
 
-async function saveManual(p: Exclude<Platform, 'local'>) {
+async function saveManual(p: CookiePlatform) {
   const r = ensureRow(p)
   r.busy = true
   r.status = { kind: 'idle', text: '保存中…' }
@@ -98,6 +97,11 @@ onMounted(() => {
         >已配置</span>
         <span v-else class="tag bg-gray-100 text-gray-500">未配置</span>
       </div>
+
+      <p v-if="p === 'xiaohongshu'" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+        ⚠ 同步会把当前浏览器的小红书登录 Cookie 写入后端，自动化访问可能触发平台风控。
+        请先确认风险，建议使用小号，且只在需要时手动点击「从浏览器同步」，不会自动同步。
+      </p>
 
       <textarea
         v-model="rows[p].cookie"
