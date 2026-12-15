@@ -28,9 +28,9 @@ const XHS_PREFETCH = {
 }
 
 describe('attachPrefetch', () => {
-  it('小宇宙预取完整时带上 audio meta 与 note_type=audio', () => {
+  it('小宇宙预取完整时带上 audio meta，note_type 留空交由后端识别', () => {
     const body = attachPrefetch(BASE, 'xiaoyuzhou', XYZ_PREFETCH)
-    expect(body.note_type).toBe('audio')
+    expect(body.note_type).toBeNull()
     expect(body.prefetched_meta).toEqual(XYZ_PREFETCH)
   })
 
@@ -46,7 +46,7 @@ describe('attachPrefetch', () => {
 
   it('预取字段缺失时只透传可空 note_type，不附带 prefetched_meta', () => {
     const body = attachPrefetch(BASE, 'xiaoyuzhou', { ...XYZ_PREFETCH, audio_url: '' })
-    expect(body.note_type).toBe('audio')
+    expect(body.note_type).toBeNull()
     expect('prefetched_meta' in body).toBe(false)
   })
 
@@ -81,11 +81,11 @@ describe('attachPrefetch', () => {
 
     const hit = await submit(XYZ_PREFETCH)
     expect(hit.prefetched_meta.audio_url).toBe(XYZ_PREFETCH.audio_url)
-    expect(hit.note_type).toBe('audio')
+    expect(hit.note_type).toBeNull()
 
     const miss = await submit(null)
     expect(miss).not.toHaveProperty('prefetched_meta')
-    expect(miss.note_type).toBe('audio')
+    expect(miss.note_type).toBeNull()
   })
 })
 

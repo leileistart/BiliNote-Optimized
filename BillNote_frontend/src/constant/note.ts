@@ -76,10 +76,11 @@ export const platformMediaType = (value?: string): MediaType =>
   (platformInfo(value)?.mediaType as MediaType | undefined) ?? 'video'
 
 /**
- * 平台 → 提交给后端的 note_type。
+ * 平台 → 提交给后端的 note_type（后端只接受 null / video / images）。
  * - 小红书：前端无法从链接区分视频 / 图文，必须留空（null）交给后端识别；
  *   只有明确从图文入口进入时才传 'images'（当前首页没有该入口，故默认 null）
- * - 小宇宙：'audio'
+ * - 小宇宙：留空（null）。纯音频由平台决定，后端下载器会回传 media_type=audio；
+ *   传 'audio' 会被后端 note_type 校验拒绝（422）
  * - B 站 / YouTube / 抖音 / 快手 / 本地视频：'video'
  */
 export const platformNoteType = (
@@ -87,7 +88,7 @@ export const platformNoteType = (
   options?: { fromImageTextEntry?: boolean },
 ): NoteType | null => {
   if (value === 'xiaohongshu') return options?.fromImageTextEntry ? 'images' : null
-  if (value === 'xiaoyuzhou') return 'audio'
+  if (value === 'xiaoyuzhou') return null
   return 'video'
 }
 

@@ -37,9 +37,10 @@ export function normalizePagePrefetch(platform: Platform, raw: unknown): PagePre
 }
 
 export function resolveNoteType(platform: Platform, prefetch: PagePrefetch | null): NoteType | null {
-  // 小宇宙单集固定是音频
+  // 小宇宙单集固定是音频：后端 note_type 只接受 null / video / images，
+  // 传 'audio' 会被 422；音频形态由后端下载器回传 media_type=audio，这里留空。
   if (platform === 'xiaoyuzhou')
-    return 'audio'
+    return null
   if (platform === 'xiaohongshu' && prefetch && 'note_type' in prefetch)
     return prefetch.note_type
   return null
