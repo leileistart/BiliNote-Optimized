@@ -31,6 +31,9 @@ export const noteStyles = [
 /** 内容形态：决定可用的笔记选项与阶段文案（后端用 media_type 回传） */
 export type MediaType = 'video' | 'image_text' | 'audio'
 
+/** 提交给后端的 note_type 取值（小红书不确定内容形态时允许为 null） */
+export type NoteType = 'video' | 'audio' | 'images'
+
 export const mediaTypeLabels: Record<MediaType, string> = {
   video: '视频',
   image_text: '图文',
@@ -39,7 +42,7 @@ export const mediaTypeLabels: Record<MediaType, string> = {
 
 /**
  * 平台清单。顺序即首页下拉顺序（7 项）。
- * - mediaType：该平台主要产出的内容形态，提交时作为 note_type 透传给后端
+ * - mediaType：该平台主要产出的内容形态，用于前端表单联动与阶段文案
  * - cookie：是否需要在「设置 → 下载配置」填写 Cookie（小宇宙公开 RSS，无需 Cookie）
  */
 export const videoPlatforms = [
@@ -57,6 +60,22 @@ export const platformInfo = (value?: string) => videoPlatforms.find(p => p.value
 /** 平台 → 内容形态（未知平台按视频处理，与后端默认值保持一致） */
 export const platformMediaType = (value?: string): MediaType =>
   (platformInfo(value)?.mediaType as MediaType | undefined) ?? 'video'
+
+/**
+ * 平台 → 提交给后端的 note_type。
+ * - 小红书：前端无法从链接区分视频 / 图文，必须留空（null）交给后端识别；
+ *   只有明确从图文入口进入时才传 'images'（当前首页没有该入口，故默认 null）
+ * - 小宇宙：'audio'
+ * - B 站 / YouTube / 抖音 / 快手 / 本地视频：'video'
+ */
+export const platformNoteType = (
+  value?: string,
+  options?: { fromImageTextEntry?: boolean },
+): NoteType | null => {
+  if (value === 'xiaohongshu') return options?.fromImageTextEntry ? 'images' : null
+  if (value === 'xiaoyuzhou') return 'audio'
+  return 'video'
+}
 
 /** 内容形态 → 中文标签（视频 / 图文 / 音频），未知返回空串 */
 export const mediaTypeLabel = (value?: string): string =>

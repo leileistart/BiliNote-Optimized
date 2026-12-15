@@ -27,7 +27,14 @@ import {
 } from '@/components/ui/select.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
-import { noteStyles, noteFormats, videoPlatforms, platformMediaType, type MediaType } from '@/constant/note.ts'
+import {
+  noteStyles,
+  noteFormats,
+  videoPlatforms,
+  platformMediaType,
+  platformNoteType,
+  type MediaType,
+} from '@/constant/note.ts'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -39,8 +46,8 @@ const formSchema = z
   .object({
     video_url: z.string().optional(),
     platform: z.string().nonempty('请选择平台'),
-    /** 内容形态：视频 / 图文 / 音频，由平台推导后透传给后端 */
-    note_type: z.enum(['video', 'image_text', 'audio']).optional(),
+    /** 提交给后端的内容形态；小红书无法确定视频/图文时为 null，由后端识别 */
+    note_type: z.enum(['video', 'audio', 'images']).nullable().optional(),
     quality: z.enum(['fast', 'medium', 'slow']),
     screenshot: z.boolean().optional(),
     link: z.boolean().optional(),
@@ -189,6 +196,8 @@ const NoteForm = () => {
   const platform = (useWatch({ control: form.control, name: 'platform' }) as string) || 'bilibili'
   /** 平台对应的内容形态：小宇宙=纯音频，小红书=图文，其余=视频 */
   const mediaType: MediaType = platformMediaType(platform)
+  /** 提交给后端的 note_type：小红书为 null（由后端识别视频/图文） */
+  const noteType = platformNoteType(platform)
   const isAudioPlatform = mediaType === 'audio'
   const isImageTextPlatform = mediaType === 'image_text'
   const videoUrl = (useWatch({ control: form.control, name: 'video_url' }) as string) || ''
@@ -228,8 +237,8 @@ const NoteForm = () => {
 
   // 平台 → note_type 同步（含链接自动识别平台的场景），提交时透传给后端
   useEffect(() => {
-    if (form.getValues('note_type') !== mediaType) form.setValue('note_type', mediaType)
-  }, [mediaType, form])
+    if (form.getValues('note_type') !== noteType) form.setValue('note_type', noteType)
+  }, [noteType, form])
 
   // 选中历史任务时把参数回填到表单
   useEffect(() => {
@@ -323,7 +332,8 @@ const NoteForm = () => {
 
     const payload = {
       ...values,
-      note_type: platformMediaType(values.platform),
+      // 小红书留空交给后端识别；小宇宙 audio；其余 video
+      note_type: platformNoteType(values.platform),
       video_url: values.video_url || '',
       grid_size: values.grid_size ?? [2, 2],
       model_name: model.model_name,

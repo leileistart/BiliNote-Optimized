@@ -89,8 +89,8 @@ export interface Task {
     link: undefined | boolean
     screenshot: undefined | boolean
     platform: string
-    /** 内容形态（video / image_text / audio），提交时与后端约定 */
-    note_type?: string
+    /** 内容形态（video / audio / images），小红书提交时为 null 由后端识别 */
+    note_type?: string | null
     quality: string
     model_name: string
     provider_id: string
@@ -129,7 +129,7 @@ export const useTaskStore = create<TaskStore>()(
               status: 'PENDING',
               markdown: '',
               platform: platform,
-              mediaType: formData?.note_type,
+              mediaType: formData?.note_type ?? undefined,
               transcript: {
                 full_text: '',
                 language: '',
