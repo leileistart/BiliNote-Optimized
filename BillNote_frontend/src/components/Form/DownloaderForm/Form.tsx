@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { getDownloaderCookie, updateDownloaderCookie } from '@/services/downloader' // 你自定义的请求
 import { useParams } from 'react-router-dom'
-import { videoPlatforms } from '@/constant/note.ts'
+import { platformInfo, videoPlatforms } from '@/constant/note.ts'
 
 const CookieSchema = z.object({
   cookie: z.string().min(10, '请填写有效 Cookie'),
@@ -78,8 +78,26 @@ const DownloaderForm = () => {
               <FormItem className="flex flex-col gap-2">
                 <FormLabel>Cookie</FormLabel>
                 <FormControl>
-                  <Input {...field} placeholder="输入 Cookie" />
+                  <Input
+                    {...field}
+                    placeholder={
+                      id === 'xiaohongshu'
+                        ? '从浏览器登录小红书后复制 Cookie（需包含 web_session）'
+                        : '输入 Cookie'
+                    }
+                  />
                 </FormControl>
+                {platformInfo(id)?.cookie === false ? (
+                  <p className="text-xs text-neutral-500">
+                    「{videoPlatforms.find(item => item.value === id)?.label}」无需 Cookie，可直接生成笔记。
+                  </p>
+                ) : (
+                  id === 'xiaohongshu' && (
+                    <p className="text-xs text-neutral-500">
+                      小红书图文抓取依赖登录态：Cookie 失效时会提示前往本页重新填写。
+                    </p>
+                  )
+                )}
                 <FormMessage />
               </FormItem>
             )}

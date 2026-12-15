@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { delete_task, generateNote } from '@/services/note.ts'
+import { normalizeMediaType } from '@/constant/note.ts'
 import { v4 as uuidv4 } from 'uuid'
 import toast from 'react-hot-toast'
 import { get, set, del } from 'idb-keyval'
@@ -66,6 +67,8 @@ export interface Task {
   audioMeta: AudioMeta
   createdAt: string
   platform: string
+  /** 内容形态：video / images / audio（后端 media_type，缺省不展示标签） */
+  mediaType?: string
   /** 阶段内子状态（如 SUBTITLE_TRYING / AUDIO_FETCHING），用于显示"现在在干嘛" */
   sub?: string | null
   /** 当前阶段进度 0-100（如 Whisper 转录百分比） */
@@ -87,6 +90,8 @@ export interface Task {
     link: undefined | boolean
     screenshot: undefined | boolean
     platform: string
+    /** 内容形态（video / audio / images），小红书提交时为 null 由后端识别 */
+    note_type?: string | null
     quality: string
     model_name: string
     provider_id: string
@@ -125,6 +130,7 @@ export const useTaskStore = create<TaskStore>()(
               status: 'PENDING',
               markdown: '',
               platform: platform,
+              mediaType: normalizeMediaType(formData?.note_type),
               transcript: {
                 full_text: '',
                 language: '',

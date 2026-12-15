@@ -1,16 +1,44 @@
 import { FC, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button.tsx'
 import StepBar from '@/pages/HomePage/components/StepBar.tsx'
 import { Task, TaskEvent } from '@/store/taskStore'
 import { useTaskStore } from '@/store/taskStore'
 
-const steps = [
+const VIDEO_STEPS = [
   { label: '解析链接', key: 'PARSING' },
   { label: '下载音频', key: 'DOWNLOADING' },
   { label: '转写文字', key: 'TRANSCRIBING' },
   { label: '总结内容', key: 'SUMMARIZING' },
   { label: '保存完成', key: 'SUCCESS' },
 ]
+
+/**
+ * 图文没有视频下载 / 缩略图环节，纯音频也没有画面截图环节；
+ * 按 media_type 换一套阶段文案，避免图文、播客任务出现「已下载视频 / 已生成缩略图」这类无意义阶段。
+ */
+const IMAGE_TEXT_STEPS = [
+  { label: '解析链接', key: 'PARSING' },
+  { label: '抓取图文', key: 'DOWNLOADING' },
+  { label: '整理文字', key: 'TRANSCRIBING' },
+  { label: '总结内容', key: 'SUMMARIZING' },
+  { label: '保存完成', key: 'SUCCESS' },
+]
+
+const AUDIO_STEPS = [
+  { label: '解析链接', key: 'PARSING' },
+  { label: '获取音频', key: 'DOWNLOADING' },
+  { label: '转写文字', key: 'TRANSCRIBING' },
+  { label: '总结内容', key: 'SUMMARIZING' },
+  { label: '保存完成', key: 'SUCCESS' },
+]
+
+const stepsForMedia = (mediaType?: string) =>
+  mediaType === 'images'
+    ? IMAGE_TEXT_STEPS
+    : mediaType === 'audio'
+      ? AUDIO_STEPS
+      : VIDEO_STEPS
 
 /** 后端状态 → 进度条步骤 key（PENDING/RUNNING 等未知状态归到第一步，保证一提交就点亮） */
 const mapStatusToStepKey = (status: string): string => {
@@ -60,11 +88,13 @@ const formatElapsed = (seconds: number) => {
 }
 
 const TaskProgress: FC<{ task: Task }> = ({ task }) => {
+  const navigate = useNavigate()
   const retryTask = useTaskStore(state => state.retryTask)
   const [retrying, setRetrying] = useState(false)
 
   const events: TaskEvent[] = useMemo(() => task.events || [], [task.events])
   const running = !isFinished(task.status)
+  const steps = useMemo(() => stepsForMedia(task.mediaType), [task.mediaType])
 
   // 样式 A：任务进行中自动展开日志，结束后自动收起；用户手动点过之后尊重用户选择
   const [showLog, setShowLog] = useState(running)
@@ -92,8 +122,13 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
   const currentText = latest?.message || {
     PENDING: '任务排队中，马上开始…',
     PARSING: '正在解析视频链接…',
-    DOWNLOADING: '正在下载音频…',
-    TRANSCRIBING: '正在转录音频…',
+    DOWNLOADING:
+      task.mediaType === 'images'
+        ? '正在抓取图文…'
+        : task.mediaType === 'audio'
+          ? '正在获取音频…'
+          : '正在下载音频…',
+    TRANSCRIBING: task.mediaType === 'images' ? '正在整理文字…' : '正在转录音频…',
     SUMMARIZING: '正在总结内容…',
     SAVING: '正在保存笔记…',
   }[task.status] || '正在处理…'
@@ -115,6 +150,11 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
   }
 
   const failed = task.status === 'FAILED'
+  // 小红书 Cookie 类错误：三段文案之外再给一个直达设置页的入口
+  const cookieIssue =
+    /cookie/i.test(
+      `${task.code || ''} ${task.errorTitle || ''} ${task.errorDetail || ''} ${task.errorSuggestion || ''}`,
+    ) && (task.platform === 'xiaohongshu' || task.mediaType === 'images')
 
   return (
     <div className="w-full max-w-xl space-y-3">
@@ -181,6 +221,15 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
           <Button onClick={handleRetry} disabled={retrying} size="lg">
             {retrying ? '正在重试…' : '🔄 重试'}
           </Button>
+          {cookieIssue && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/settings/download/xiaohongshu')}
+            >
+              去「设置 → 下载配置」填写小红书 Cookie
+            </Button>
+          )}
         </div>
       )}
 

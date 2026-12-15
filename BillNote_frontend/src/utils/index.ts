@@ -16,6 +16,8 @@ const PLATFORM_HOSTS: Record<string, string[]> = {
   youtube: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   kuaishou: ['kuaishou.com', 'gifshow.com', 'chenzhongtech.com'],
+  xiaohongshu: ['xiaohongshu.com', 'xhslink.com'],
+  xiaoyuzhou: ['xiaoyuzhoufm.com', 'xiaoyuzhou.com'],
 }
 
 /**

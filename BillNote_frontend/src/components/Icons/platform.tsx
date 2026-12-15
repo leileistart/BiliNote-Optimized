@@ -141,6 +141,55 @@ export const YoutubeLogo = () => {
   )
 }
 
+export const XiaohongshuLogo = () => {
+  return (
+    <svg
+      className="icon"
+      viewBox="0 0 1024 1024"
+      version="1.1"
+      xmlns="http://www.w3.org/2000/svg"
+      width="200"
+      height="200"
+    >
+      <rect width="1024" height="1024" rx="224" fill="#FF2442"></rect>
+      <rect x="232" y="272" width="560" height="480" rx="72" fill="#FFFFFF"></rect>
+      <path
+        d="M336 400h352M336 512h352M336 624h224"
+        stroke="#FF2442"
+        strokeWidth="48"
+        strokeLinecap="round"
+      ></path>
+    </svg>
+  )
+}
+
+export const XiaoyuzhouLogo = () => {
+  return (
+    <svg
+      className="icon"
+      viewBox="0 0 1024 1024"
+      version="1.1"
+      xmlns="http://www.w3.org/2000/svg"
+      width="200"
+      height="200"
+    >
+      <rect width="1024" height="1024" rx="224" fill="#1B1F2A"></rect>
+      <ellipse
+        cx="512"
+        cy="512"
+        rx="340"
+        ry="132"
+        fill="none"
+        stroke="#38BDF8"
+        strokeWidth="28"
+        transform="rotate(-24 512 512)"
+      ></ellipse>
+      <circle cx="512" cy="512" r="150" fill="none" stroke="#6EE7B7" strokeWidth="32"></circle>
+      <circle cx="512" cy="512" r="72" fill="#A7F3D0"></circle>
+    </svg>
+  )
+}
+
 export const LocalLogo = () => {
   return (
     <svg

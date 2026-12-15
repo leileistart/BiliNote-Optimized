@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { documentToViewTask, formatDateTime, platformLabel } from '@/lib/workspace'
+import { mediaTypeLabel } from '@/constant/note.ts'
 import MarkdownViewer from '@/pages/HomePage/components/MarkdownViewer'
 import type { WorkspaceDocument } from '@/types/workspace'
 
@@ -70,6 +71,7 @@ const DocumentDetailPage: FC = () => {
           {doc && (
             <p className="text-muted-foreground text-[11px]">
               {platformLabel(doc.platform)} · {formatDateTime(doc.createdAt)}
+              {mediaTypeLabel(doc.mediaType) ? ` · ${mediaTypeLabel(doc.mediaType)}` : ''}
               {doc.source === 'local' ? ' · 本地历史' : ''}
             </p>
           )}

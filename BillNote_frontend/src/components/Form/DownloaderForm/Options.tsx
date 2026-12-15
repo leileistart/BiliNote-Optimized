@@ -17,15 +17,16 @@ const Provider = () => {
       <div>
         {videoPlatforms &&
           videoPlatforms.map((provider, index) => {
-            if (provider.value !== 'local')
-              return (
-                <ProviderCard
-                  key={index}
-                  providerName={provider.label}
-                  Icon={provider?.logo}
-                  id={provider.value}
-                />
-              )
+            // 本地视频无需 Cookie；小宇宙走公开 RSS，也不需要 Cookie 配置
+            if (provider.value === 'local' || provider.cookie === false) return null
+            return (
+              <ProviderCard
+                key={index}
+                providerName={provider.label}
+                Icon={provider?.logo}
+                id={provider.value}
+              />
+            )
           })}
       </div>
     </div>

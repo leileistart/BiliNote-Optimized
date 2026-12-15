@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTaskStore } from '@/store/taskStore'
 import { get_task_status } from '@/services/note.ts'
+import { normalizeMediaType } from '@/constant/note.ts'
 import toast from 'react-hot-toast'
 
 // 连续轮询失败达到该次数才判定任务真正失败，避免瞬时网络抖动误杀任务
@@ -130,9 +131,13 @@ export const useTaskPolling = (interval = 1500) => {
             suggestion,
             events,
             result,
+            media_type,
           } = res
 
           if (!status) continue
+
+          // 后端规范值为 video / images / audio；兼容旧值 image_text
+          const incomingMediaType = normalizeMediaType(media_type ?? result?.media_type)
 
           const statusChanged = status !== task.status
 
@@ -149,6 +154,7 @@ export const useTaskPolling = (interval = 1500) => {
                 markdown,
                 transcript,
                 audioMeta: audio_meta,
+                mediaType: incomingMediaType ?? task.mediaType,
               })
             }
             continue
@@ -165,6 +171,7 @@ export const useTaskPolling = (interval = 1500) => {
                 errorTitle: title,
                 errorDetail: detail,
                 errorSuggestion: suggestion,
+                mediaType: incomingMediaType ?? task.mediaType,
               })
               console.warn(`⚠️ 任务 ${task.id} 失败：${code || '未知'} ${title || ''}`)
             }
@@ -173,7 +180,13 @@ export const useTaskPolling = (interval = 1500) => {
 
           // 进行中：status 常常没变，但 sub / progress / events 一直在变。
           // 必须每次都写回 —— 否则用户永远看不到「字幕下载中 → 转录 37%」这类细颗粒进度。
-          updateTaskContent(task.id, { status, sub, progress, events })
+          updateTaskContent(task.id, {
+            status,
+            sub,
+            progress,
+            events,
+            mediaType: incomingMediaType ?? task.mediaType,
+          })
         } catch (e) {
           const count = (failCountRef.current[task.id] ?? 0) + 1
           failCountRef.current[task.id] = count

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
+import { mediaTypeLabel } from '@/constant/note.ts'
 
 interface VersionNote {
   ver_id: string
@@ -23,6 +24,8 @@ interface NoteHeaderProps {
   setCurrentVerId: (id: string) => void
   modelName: string
   style: string
+  /** 内容形态：video / images / audio，缺省不展示 */
+  mediaType?: string
   noteStyles: { value: string; label: string }[]
   onCopy: () => void
   onDownload: () => void
@@ -39,6 +42,7 @@ export function MarkdownHeader({
   setCurrentVerId,
   modelName,
   style,
+  mediaType,
   noteStyles,
   onCopy,
   onDownload,
@@ -120,6 +124,11 @@ export function MarkdownHeader({
         <Badge variant="secondary" className="bg-cyan-100 text-cyan-700 hover:bg-cyan-200">
           {styleName}
         </Badge>
+        {mediaTypeLabel(mediaType) && (
+          <Badge variant="secondary" className="bg-slate-100 text-slate-700 hover:bg-slate-200">
+            {mediaTypeLabel(mediaType)}
+          </Badge>
+        )}
 
         {createAt && (
           <div className="text-muted-foreground text-sm">创建时间: {formatDate(createAt)}</div>
