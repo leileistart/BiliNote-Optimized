@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiliNote-Optimized 平台支持核对 & 小红书接入评估</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a21; --panel2:#1b212b; --line:#2a3240;
+    --tx:#e6e9ef; --tx2:#9aa6b6; --tx3:#6c7a8c;
+    --acc:#4f8cff; --ok:#26b57a; --warn:#e0a03a; --bad:#e2565c;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--tx);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.7; font-size:15px;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:44px 26px 80px}
+  header.top{border-bottom:1px solid var(--line);padding-bottom:26px;margin-bottom:30px}
+  .kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);font-weight:600}
+  h1{font-size:30px;line-height:1.3;margin:12px 0 8px;letter-spacing:-.01em}
+  .sub{color:var(--tx2);font-size:14px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  .chip{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--tx2);background:var(--panel)}
+  h2{font-size:20px;margin:44px 0 14px;padding-left:12px;border-left:3px solid var(--acc)}
+  h3{font-size:16px;margin:26px 0 10px;color:#cdd6e3}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0 10px 20px;padding:0}
+  li{margin:6px 0}
+  code{font-family:var(--mono);font-size:12.5px;background:#0b0e13;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#bcd0ee}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0}
+  .tldr{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0 6px}
+  .tldr .card{margin:0;border-left:3px solid var(--acc)}
+  .tldr .card.warnbox{border-left-color:var(--warn)}
+  .tldr .card.badbox{border-left-color:var(--bad)}
+  .tldr .card.okbox{border-left-color:var(--ok)}
+  .tldr h4{margin:0 0 8px;font-size:13px;color:var(--tx2);font-weight:600;letter-spacing:.04em}
+  .tldr .big{font-size:19px;font-weight:700;margin-bottom:4px}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:var(--panel2);color:#c9d3e2;font-weight:600;font-size:12.5px;white-space:nowrap}
+  td code{font-size:12px}
+  tbody tr:nth-child(even){background:#131820}
+  .b{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:4px;font-weight:600;white-space:nowrap}
+  .b-high{background:rgba(226,86,92,.15);color:#ff8b90;border:1px solid rgba(226,86,92,.4)}
+  .b-mid{background:rgba(224,160,58,.14);color:#f0bb63;border:1px solid rgba(224,160,58,.4)}
+  .b-low{background:rgba(38,181,122,.13);color:#5fd6a4;border:1px solid rgba(38,181,122,.4)}
+  .b-s{background:rgba(79,140,255,.14);color:#8ab4ff;border:1px solid rgba(79,140,255,.4)}
+  .b-ok{background:rgba(38,181,122,.13);color:#5fd6a4;border:1px solid rgba(38,181,122,.4)}
+  .b-no{background:rgba(226,86,92,.13);color:#ff8b90;border:1px solid rgba(226,86,92,.4)}
+  .note{background:rgba(79,140,255,.07);border:1px solid rgba(79,140,255,.28);border-radius:8px;padding:12px 16px;margin:14px 0}
+  .warn{background:rgba(224,160,58,.08);border:1px solid rgba(224,160,58,.3);border-radius:8px;padding:12px 16px;margin:14px 0}
+  .note p,.warn p{margin:4px 0}
+  .path{font-family:var(--mono);font-size:12.5px;color:#9db8dd}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0;font-size:13px}
+  .flow .step{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+  .flow .arrow{color:var(--tx3)}
+  .flow .step.alt{border-color:rgba(224,160,58,.45);color:#f0bb63}
+  hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+  .small{font-size:12.5px;color:var(--tx3)}
+  footer{margin-top:50px;border-top:1px solid var(--line);padding-top:18px;color:var(--tx3);font-size:12.5px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:820px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Code-verified review · 只读核查，未改代码</div>
+  <h1>「视频/音频总结加工厂」平台支持核对<br>与小红书接入评估</h1>
+  <div class="sub">仓库：<span class="path">BiliNote-Optimized</span> ｜ 判定依据：<code>backend/app/downloaders/</code>、<code>backend/app/transcriber/</code>、<code>backend/app/services/note.py</code>、<code>backend/app/validators/</code>、前端与插件的平台识别代码</div>
+  <div class="meta">
+    <span class="chip">核查日期 2026-12-15</span>
+    <span class="chip">后端 yt-dlp 2025.3.31</span>
+    <span class="chip">端口 8483 / 3015</span>
+    <span class="chip">单 PR 单工作区约束</span>
+  </div>
+</header>
+
+<h2>0. 结论先行</h2>
+<div class="tldr">
+  <div class="card okbox">
+    <h4>国内平台</h4>
+    <div class="big">哔哩哔哩 · 抖音 · 快手</div>
+    <div class="small">外加「本地视频文件」这一非平台入口（local）。三者均有独立下载器实现。</div>
+  </div>
+  <div class="card okbox">
+    <h4>国外平台</h4>
+    <div class="big">YouTube（唯一）</div>
+    <div class="small"><code>tiktok</code> 只在平台映射表里挂了一个键，链路其余环节全部缺失，<b>实际不可用</b>。</div>
+  </div>
+  <div class="card badbox">
+    <h4>小红书</h4>
+    <div class="big">不支持</div>
+    <div class="small">全仓仅剩「小红书<b>笔记风格</b>」提示词与一处历史展示映射，没有下载器、没有 URL 校验、没有平台入口。</div>
+  </div>
+  <div class="card warnbox">
+    <h4>图文笔记</h4>
+    <div class="big">现有链路不可行</div>
+    <div class="small">「下载→抽音频→转写」强依赖音轨与 <code>segments</code>；图文必须新增 article 分支绕开转写。</div>
+  </div>
+</div>
+
+<div class="note">
+  <p><b>一句话给排期：</b>小红书接入不是「加一个 downloader」这么简单——它同时要动 <b>URL 校验</b>、<b>平台映射</b>、<b>风控签名</b>、<b>任务模型（新增图文类型）</b>、<b>前端入口</b>、<b>插件识别</b> 六处，且图文笔记需要独立分支。建议把「视频笔记」和「图文笔记」拆成两条交付线，先让平台能被识别、再让内容能落地。</p>
+</div>
+
+<h2>1. 平台支持矩阵（以代码为准）</h2>
+<p>平台标识与下载器的唯一注册点是 <code>backend/app/services/constant.py#L7-L14</code> 的 <code>SUPPORT_PLATFORM_MAP</code>；<code>NoteGenerator._get_downloader()</code>（<span class="path">app/services/note.py#L489-L510</span>）按 <code>platform</code> 字段直取实例。因此下表「有实现」= 该字典有键且对应类实现了真实取流逻辑。</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>平台</th><th>标识</th><th>实现文件</th><th>支持方式</th><th>字幕优先</th><th>已知限制</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>哔哩哔哩</b></td>
+      <td><code>bilibili</code></td>
+      <td><span class="path">downloaders/bilibili_downloader.py</span><br><span class="path">downloaders/bilibili_subtitle.py</span><br><span class="path">downloaders/bilibili_dm_patch.py</span></td>
+      <td>URL 解析（BV 号 / <code>b23.tv</code> 短链）+ yt-dlp 取音频；截图另下视频</td>
+      <td><span class="b b-ok">是</span><br>官方 player API → yt-dlp 回退</td>
+      <td>
+        ① AI 字幕需登录态 <code>SESSDATA</code>（<code>bilibili_subtitle.py#L14</code>、<code>#L152-L154</code>）；<br>
+        ② 未登录时清晰度受限（<code>bv*[ext=mp4]</code>，<code>#L136-L145</code>），1080P+ 依赖 Cookie；<br>
+        ③ 强制 <code>proxy=''</code> 直连（<code>#L75</code>），海外网络环境会失败；<br>
+        ④ 音质参数失效，固定 64kbps mp3（<code>#L70-L85</code>）；<br>
+        ⑤ Cookie 缺失只告警不阻断（<code>#L34-L48</code>）
+      </td>
+    </tr>
+    <tr>
+      <td><b>YouTube</b></td>
+      <td><code>youtube</code></td>
+      <td><span class="path">downloaders/youtube_downloader.py</span><br><span class="path">downloaders/youtube_subtitle.py</span></td>
+      <td>URL 解析（watch / youtu.be / shorts）+ yt-dlp；字幕走 youtube-transcript-api</td>
+      <td><span class="b b-ok">是</span><br>人工字幕 &gt; 自动字幕</td>
+      <td>
+        ① 国内必须配代理（<code>#L19-L25</code> 下载、<code>youtube_subtitle.py#L20-L35</code> 字幕都读 <code>ProxyConfigManager</code>）；<br>
+        ② 未配代理时字幕静默失败并退回 Whisper（<code>youtube_subtitle.py#L111-L113</code>）；<br>
+        ③ 会员/地区限制视频无法取流；<br>
+        ④ 音质参数同样未被使用（<code>#L49-L54</code> 固定 bestaudio）
+      </td>
+    </tr>
+    <tr>
+      <td><b>抖音</b></td>
+      <td><code>douyin</code></td>
+      <td><span class="path">downloaders/douyin_downloader.py</span><br><span class="path">downloaders/douyin_helper/abogus.py</span></td>
+      <td>URL 解析（<code>/video/{id}</code>、<code>aweme_id</code>；<code>v.douyin.com</code> 靠 HEAD 跟随跳转，<code>#L129-L147</code>）+ 官方 web API + <code>a_bogus</code>/<code>msToken</code> 签名</td>
+      <td><span class="b b-no">无</span><br>未实现 <code>download_subtitles</code>，基类返回 None</td>
+      <td>
+        ① 音频取的是 <code>aweme_detail.music.play_url</code>（<code>#L236</code>）——<b>配乐/原声轨</b>，非完整人声轨时转写内容会失真；<br>
+        ② <code>download()</code> 未实现 <code>skip_download</code>（<code>#L212-L218</code>），<code>note.py</code> 探测后只能完整下载（<code>note.py#L79-L89</code>）；<br>
+        ③ 视频下的是 <code>download_addr</code>（<code>#L287</code>），通常带水印、非最高码率；<br>
+        ④ Cookie 可为空但风控频繁，缺 Cookie 时签名请求易 403，代码不校验也不告警（<code>#L118</code>）；<br>
+        ⑤ 封面兜底分支引用了不存在的键 <code>video_data['video']</code>（<code>#L251-L252</code>），触发时抛 KeyError；<br>
+        ⑥ <code>duration</code> 为毫秒（<code>#L250</code>），与其它平台秒级不一致
+      </td>
+    </tr>
+    <tr>
+      <td><b>快手</b></td>
+      <td><code>kuaishou</code></td>
+      <td><span class="path">downloaders/kuaishou_downloader.py</span><br><span class="path">downloaders/kuaishou_helper/kuaishou.py</span></td>
+      <td>URL 解析（<code>v.kuaishou.com</code> 短链 302 跟随，<code>kuaishou.py#L47-L53</code>）+ GraphQL <code>visionVideoDetail</code> 取 <code>photoUrl</code>，再 ffmpeg 转 mp3</td>
+      <td><span class="b b-no">无</span><br>基类默认 None</td>
+      <td>
+        ① 依赖 Cookie：优先读配置，缺失时抓首页访客 Cookie（<code>kuaishou.py#L55-L62</code>）；<br>
+        ② 单码率 <code>photoUrl</code>，无清晰度选择（<code>#L60</code>）；<br>
+        ③ <code>download_video()</code> 连续调用两次 <code>download()</code>（<code>#L89-L95</code>），截图场景重复下载；<br>
+        ④ GraphQL query 为硬编码串（<code>kuaishou.py#L68</code>），接口变更即失效；<br>
+        ⑤ 失败路径大量依赖 <code>logger.error</code> 后继续执行，易在后续 <code>KeyError</code> 处才炸（<code>#L78-L95</code>）
+      </td>
+    </tr>
+    <tr>
+      <td><b>本地视频</b><br><span class="small">非平台入口</span></td>
+      <td><code>local</code></td>
+      <td><span class="path">downloaders/local_downloader.py</span><br><span class="path">routers/note.py#L202-L211</span></td>
+      <td>本地文件 / <code>/uploads</code> 路径 → ffmpeg 转 mp3 + 抽首帧封面</td>
+      <td><span class="b b-no">无</span></td>
+      <td>
+        ① 仅视频容器可用：抽封面需要视频流（<code>#L24-L57</code>），纯音频文件会失败；<br>
+        ② 时长恒为 0（<code>#L142</code>）；<br>
+        ③ 「原片跳转」格式被前端禁用（<span class="path">NoteForm.tsx#L548-L551</span>）；<br>
+        ④ 无字幕、无 tags，LLM 只拿到转写文本
+      </td>
+    </tr>
+    <tr>
+      <td><b>TikTok</b></td>
+      <td><code>tiktok</code></td>
+      <td><span class="path">services/constant.py#L10</span>（映射到 <code>DouyinDownloader</code>）</td>
+      <td><span class="b b-no">不可用</span> 仅一个字典键</td>
+      <td><span class="b b-no">无</span></td>
+      <td>
+        ① URL 校验白名单没有 tiktok（<span class="path">validators/video_url_validator.py#L5-L10</span>），请求在 <code>/api/generate_note</code> 入口即被拒（<code>routers/note.py#L60-L70</code>）；<br>
+        ② <code>extract_video_id()</code> 无 tiktok 分支（<span class="path">utils/url_parser.py#L10-L39</span>）；<br>
+        ③ 前端无入口（<span class="path">constant/note.ts#L29-L35</span>）、插件无识别（<span class="path">logic/platform.ts#L4-L16</span>）；<br>
+        ④ 即便绕过校验，抖音下载器也只会请求 <code>www.douyin.com</code>（<code>douyin_downloader.py#L23</code>）
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="warn">
+  <p><b>不要把「转写引擎」误认为「平台支持」。</b> <code>app/transcriber/</code> 下的 <code>bcut.py</code>（B 站必剪 API）与 <code>kuaishou.py</code>（快手 ASR）是<b>音频转写服务</b>，可处理任何平台下载下来的音频（<span class="path">transcriber/transcriber_provider.py#L33-L39</span>）。它们不代表「支持 B 站/快手视频链接」。</p>
+</div>
+
+<h2>2. 生成链路上的平台判定点</h2>
+<p>四个判定点决定了「一个链接能不能进来、走哪条路」，改小红书必须同时命中它们：</p>
+
+<table>
+  <thead><tr><th>#</th><th>判定点</th><th>位置</th><th>作用</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>URL 形态白名单</td><td><span class="path">validators/video_url_validator.py#L13-L27</span><br>调用处 <span class="path">routers/note.py#L60-L70</span></td><td>只放行 bilibili / youtube / douyin / kuaishou（含 <code>b23.tv</code>），其余返回 <code>PLATFORM_NOT_SUPPORTED</code></td></tr>
+    <tr><td>2</td><td>平台 → 下载器映射</td><td><span class="path">services/constant.py#L7-L14</span><br><span class="path">services/note.py#L489-L510</span></td><td>未知 platform 抛 <code>NoteError(PLATFORM_NOT_SUPPORTED)</code>，并写入 <code>code=platform_not_supported</code></td></tr>
+    <tr><td>3</td><td>视频 ID 提取</td><td><span class="path">utils/url_parser.py#L10-L39</span><br>调用处 <span class="path">routers/note.py#L236</span></td><td>只认 BV 号 / YouTube 11 位 ID / 抖音 <code>/video/{id}</code>；找不到时返回 None，当前不会阻断（校验被注释，<code>#L237-L238</code>）</td></tr>
+    <tr><td>4</td><td>字幕 → 下载 → 转写 分支</td><td><span class="path">services/note.py#L309-L384</span></td><td>先试 <code>downloader.download_subtitles()</code>，有字幕则 <code>skip_download=True</code> 只取元信息；无字幕才下音频并转写</td></tr>
+  </tbody>
+</table>
+
+<div class="flow">
+  <span class="step">URL 校验</span><span class="arrow">→</span>
+  <span class="step">平台映射取下载器</span><span class="arrow">→</span>
+  <span class="step">试平台字幕</span><span class="arrow">→</span>
+  <span class="step alt">无字幕：下音频</span><span class="arrow">→</span>
+  <span class="step alt">ffmpeg/转写引擎</span><span class="arrow">→</span>
+  <span class="step">LLM 总结</span><span class="arrow">→</span>
+  <span class="step">截图 / 时间戳链接</span><span class="arrow">→</span>
+  <span class="step">入库 + 向量索引</span>
+</div>
+
+<h3>2.1 链路里两个容易被忽略的隐式依赖</h3>
+<ul>
+  <li><b>「有字幕也不一定不下载」：</b><code>_supports_skip_download()</code>（<span class="path">note.py#L79-L89</span>）用 <code>inspect</code> 探测签名，抖音/快手/本地三个下载器没有 <code>skip_download</code> 形参，会退回完整下载。这也是后续新增小红书下载器时要遵守的接口约定。</li>
+  <li><b>「截图 / 视频理解」会强制下视频：</b><code>need_full_download = not has_transcript or screenshot or video_understanding</code>（<code>#L347-L348</code>），随后 <code>need_video = screenshot or video_understanding</code>（<code>#L858</code>）调用 <code>downloader.download_video()</code>。<b>没有视频的图文内容在这条分支会直接抛 FileNotFoundError。</b></li>
+</ul>
+
+<h2>3. 核查中发现的具体偏差（与本次评估强相关）</h2>
+<table>
+  <thead><tr><th>偏差</th><th>证据</th><th>影响</th><th>建议</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>画质选项 <code>fast/medium/slow</code> 全链路失效</td>
+      <td><code>base.py#L10-L14</code> 的 <code>QUALITY_MAP</code> 无人使用；B 站写死 <code>preferredquality:'64'</code>（<code>#L80</code>）；YouTube/抖音/快手/本地均忽略入参</td>
+      <td>用户以为能选音质，实际不变；日志里仍打印「质量：medium」</td>
+      <td>要么接上（按 <code>QUALITY_MAP</code> 取码率），要么在 UI 明确标注「暂不生效」</td>
+    </tr>
+    <tr>
+      <td><code>platform</code> 由客户端声明，服务端不校验与 URL 是否匹配</td>
+      <td><code>routers/note.py#L40-L70</code> 只校验 URL 形态，不比对 <code>platform</code></td>
+      <td>「选 B 站 + 贴抖音链接」也能进 B 站下载器，报错信息会误导用户</td>
+      <td>新增服务端 <code>detect_platform(url)</code> 作为唯一真相源，这也是接小红书的前置改造</td>
+    </tr>
+    <tr>
+      <td>抖音封面兜底 <code>KeyError</code></td>
+      <td><code>douyin_downloader.py#L251-L252</code> 引用了不存在的 <code>video_data['video']</code></td>
+      <td><code>video.cover</code> 为空时任务直接失败</td>
+      <td>去掉兜底或改用 <code>aweme_detail.video.big_thumbs</code></td>
+    </tr>
+    <tr>
+      <td>快手视频重复下载两次</td>
+      <td><code>kuaishou_downloader.py#L89-L95</code> <code>download_video()</code> 内调用两次 <code>download()</code></td>
+      <td>截图模式下多一次 mp4 下载 + ffmpeg 转码</td>
+      <td>取一次结果再返回</td>
+    </tr>
+    <tr>
+      <td>时长单位不统一</td>
+      <td>抖音 <code>#L250</code>、快手 <code>#L79</code> 为毫秒；B 站/YouTube 为秒；本地恒 0（<code>local_downloader.py#L142</code>）</td>
+      <td>当前前端未展示 duration，暂无可见问题；后续做时长展示会错</td>
+      <td>在下载器层统一成秒</td>
+    </tr>
+    <tr>
+      <td><code>tiktok</code> 是「死键」</td>
+      <td><code>constant.py#L10</code> 有键，其余三处全缺</td>
+      <td>维护者容易误判「已支持 TikTok」</td>
+      <td>删除该键，或补齐 4 处后再声明支持</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. 小红书的现状：只有「风格」，没有「平台」</h2>
+<p>全仓搜索 <code>xiaohongshu / 小红书 / xhslink / xhs</code>，命中的只有三处，且都不是平台能力：</p>
+<table>
+  <thead><tr><th>命中位置</th><th>实际含义</th><th>是否可复用</th></tr></thead>
+  <tbody>
+    <tr><td><span class="path">backend/app/gpt/prompt_builder.py#L15</span>、<code>#L63-L79</code></td><td>「小红书<b>笔记风格</b>」提示词（爆款词、二极管标题法）</td><td><span class="b b-ok">可复用</span> 图文场景恰好需要它</td></tr>
+    <tr><td><span class="path">BillNote_frontend/src/constant/note.ts#L22</span></td><td>同样是<b>风格</b>选项（<code>noteStyles</code>），不是 <code>videoPlatforms</code></td><td>不涉及</td></tr>
+    <tr><td><span class="path">BillNote_frontend/src/pages/HomePage/components/VideoBanner.tsx#L10-L15</span></td><td>平台名展示映射里预留了 <code>xiaohongshu: '小红书'</code>，但没有任何下载器会产生该 platform 值</td><td><span class="b b-ok">可复用</span> 前端展示层不用改</td></tr>
+  </tbody>
+</table>
+<p>结论：<b>下载层、解析层、校验层、插件识别层完全空白</b>。<code>videoPlatforms</code>（<span class="path">note.ts#L29-L35</span>）只有 5 项，首页「支持 B 站、YouTube 等平台」的提示（<span class="path">NoteForm.tsx#L292</span>）与 README（<span class="path">README.md#L20</span>、<code>#L27</code>、<code>#L72</code>）也都只承诺 4 个平台 + 本地。</p>
+
+<div class="warn">
+  <p><b>用户已可能产生误解的地方：</b>首页「笔记风格」下拉里有「小红书」。这不是平台入口，但用户很容易把「选小红书风格」理解成「支持小红书链接」。接入时应同步把平台项做出来，或在风格项旁加注说明。</p>
+</div>
+
+<h2>5. 小红书接入改造清单</h2>
+<p>分层列出「改哪个文件 / 新增什么模块」。所有路径相对仓库根目录。<span class="b b-s">S</span> 小改动、<span class="b b-s">M</span> 中等（需新写模块）、<span class="b b-s">L</span> 大（涉及风控对抗）。</p>
+
+<h3>5.1 链接解析（含 <code>xhslink.com</code> 短链）</h3>
+<table>
+  <thead><tr><th>动作</th><th>文件</th><th>说明</th><th>成本</th></tr></thead>
+  <tbody>
+    <tr><td>新增短链解析</td><td><span class="path">backend/app/utils/url_parser.py</span></td><td>参照现有 <code>resolve_bilibili_short_url()</code>（<code>#L42-L54</code>）新增 <code>resolve_xhslink_short_url()</code>：<code>requests.head(allow_redirects=True)</code> 拿最终 URL，<b>必须保留 query 中的 <code>xsec_token</code> / <code>xsec_source</code></b>（丢失会拿不到笔记详情）</td><td><span class="b b-s">S</span></td></tr>
+    <tr><td>新增 ID 提取</td><td>同上</td><td><code>extract_video_id()</code>（<code>#L10-L39</code>）加分支：<code>/explore/{note_id}</code>、<code>/discovery/item/{note_id}</code>、<code>xhslink.com/{code}</code>（先解析再提取）；返回 <code>note_id</code></td><td><span class="b b-s">S</span></td></tr>
+    <tr><td>放宽 URL 白名单</td><td><span class="path">backend/app/validators/video_url_validator.py#L5-L10</span></td><td>加 <code>xiaohongshu</code> 正则（<code>xhslink.com</code> 与 <code>xiaohongshu.com</code> 两类）；否则请求在 <span class="path">note.py#L60-L70</span> 就被拒</td><td><span class="b b-s">S</span></td></tr>
+    <tr><td>注册平台</td><td><span class="path">backend/app/services/constant.py#L7-L14</span></td><td>加 <code>'xiaohongshu': XiaohongshuDownloader()</code>；顺手删掉死键 <code>'tiktok'</code></td><td><span class="b b-s">S</span></td></tr>
+    <tr><td>服务端识别平台</td><td><span class="path">backend/app/routers/note.py#L40-L70</span>、<span class="path">app/utils/url_parser.py</span></td><td>新增 <code>detect_platform(url) -> str</code>，在 <code>generate_note()</code> 里以 URL 为准覆盖客户端 <code>platform</code>（或冲突时报错）。同时修掉「平台字段与链接不匹配」的既有漏洞</td><td><span class="b b-s">S</span></td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 内容获取与 Cookie / 签名风控</h3>
+<div class="note"><p>这是成本主体。小红书笔记详情需要 <b>登录 Cookie（<code>a1</code>、<code>web_session</code> 等）</b> 与 <b>请求签名头（<code>X-s</code> / <code>X-t</code> / <code>x-s-common</code>）</b>，且新版链接还要求 <code>xsec_token</code>。仓库当前没有任何签名实现，必须新建。</p></div>
+<table>
+  <thead><tr><th>动作</th><th>文件 / 新模块</th><th>说明</th><th>成本</th></tr></thead>
+  <tbody>
+    <tr><td>新增下载器</td><td><b>新增</b> <span class="path">backend/app/downloaders/xiaohongshu_downloader.py</span></td><td>继承 <code>Downloader</code>，实现 <code>download()</code> / <code>download_video()</code>；<b>必须带 <code>skip_download</code> 形参</b>（否则 <span class="path">note.py#L79-L89</span> 探测失败会退回完整下载）；<code>download_subtitles()</code> 直接返回 None（小红书无字幕轨）</td><td><span class="b b-s">M</span></td></tr>
+    <tr><td>新增 API 客户端</td><td><b>新增</b> <span class="path">backend/app/downloaders/xiaohongshu_helper/</span><br>（建议 <code>client.py</code> + <code>sign.py</code>）</td><td>封装笔记详情接口、<code>xsec_token</code> 透传、签名生成、UA/Referer 头。签名算法单独成文件，风控变更时只改一处——参考抖音 <code>douyin_helper/abogus.py</code> 的隔离方式</td><td><span class="b b-s">L</span></td></tr>
+    <tr><td>Cookie 存取</td><td><span class="path">backend/app/services/cookie_manager.py#L24-L31</span>（无需改）</td><td>已按 <code>platform</code> 键存取 <code>config/downloader.json</code>，<code>xiaohongshu</code> 直接可用；对应接口 <span class="path">routers/config.py#L30-L45</span> 也无需改</td><td><span class="b b-s">S</span></td></tr>
+    <tr><td>媒体取值</td><td><span class="path">xiaohongshu_downloader.py</span></td><td>视频笔记：取视频直链 → 复用现有 ffmpeg 转 mp3（可参照 <span class="path">local_downloader.py#L59-L100</span>）；图文笔记：返回 <code>media_type='images'</code> 且 <code>file_path=''</code>，由上层分支跳过转写</td><td><span class="b b-s">M</span></td></tr>
+    <tr><td>失败分类</td><td><span class="path">backend/app/services/note.py#L713-L764</span><br><span class="path">backend/app/enmus/error_code.py</span></td><td>新增错误码：<code>XHS_COOKIE_REQUIRED</code>、<code>XHS_SIGNATURE_FAILED</code>、<code>XHS_NOTE_IS_IMAGES</code>、<code>XHS_RISK_CONTROL</code>，并在 <code>_classify_exception()</code> 里按关键字/状态码映射，避免落到 <code>UNKNOWN</code> 让用户看到英文堆栈</td><td><span class="b b-s">S</span></td></tr>
+  </tbody>
+</table>
+
+<h3>5.3 转写接入</h3>
+<ul>
+  <li><b>视频笔记</b>：无需改动。<code>app/transcriber/</code> 与下载器解耦，能拿到 mp3 就能转；<code>_get_transcript()</code>（<span class="path">note.py#L916-L973</span>）会先试字幕（小红书恒为 None）再走 <code>self.transcriber.transcript()</code>（<code>#L1027-L1031</code>）。</li>
+  <li><b>图文笔记</b>：<b>不进入转写</b>。需在 <code>generate()</code> 层提前分支，绕过 <code>_download_media()</code> 与 <code>_get_transcript()</code>，否则会在 <code>transcriber.transcript(file_path='')</code> 处失败。</li>
+</ul>
+
+<h3>5.4 后端接口与任务字段</h3>
+<table>
+  <thead><tr><th>动作</th><th>文件</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>请求模型加字段</td><td><span class="path">backend/app/routers/note.py#L40-L58</span></td><td>新增可选 <code>note_type: 'video' | 'images' | None</code>（None = 服务端按笔记详情判定），保持旧客户端兼容；<code>prefetched_transcript</code> 已是现成范式（<code>#L55-L58</code>）</td></tr>
+    <tr><td>总结输入模型</td><td><span class="path">backend/app/models/gpt_model.py#L7-L18</span></td><td><code>GPTSource</code> 增 <code>note_type</code> 与 <code>images: List[str] | None</code>，默认 None 不影响现有调用</td></tr>
+    <tr><td>主流程分支</td><td><span class="path">backend/app/services/note.py#L223-L441</span></td><td>在 <code>generate()</code> 里加图文分支：跳过 <code>_download_media</code>/<code>_get_transcript</code>，直接组装 <code>GPTSource</code>；<code>_post_process_markdown()</code>（<code>#L1133-L1163</code>）的截图分支依赖 <code>video_path</code>，图文需跳过</td></tr>
+    <tr><td>数据表</td><td><span class="path">backend/app/db/models/video_tasks.py#L7-L15</span></td><td>现有列为 <code>video_id / platform / task_id</code>。<b>一期不必加列</b>（<code>video_id</code> 存 <code>note_id</code> 即可）；若要区分历史类型再加 <code>note_type</code> 并处理迁移</td></tr>
+    <tr><td>图片代理</td><td><span class="path">backend/app/routers/note.py#L439-L461</span></td><td>已有 <code>/api/image_proxy</code>，但 <code>Referer</code> 写死 <code>bilibili.com</code>（<code>#L442</code>）。小红书图床有防盗链，需按域名动态设置 Referer 并做白名单，否则多模态读图会 403</td></tr>
+  </tbody>
+</table>
+
+<h3>5.5 前端入口与提示</h3>
+<table>
+  <thead><tr><th>动作</th><th>文件</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>平台下拉项</td><td><span class="path">BillNote_frontend/src/constant/note.ts#L29-L35</span> + <span class="path">src/components/Icons/platform.tsx</span></td><td>加 <code>{ label:'小红书', value:'xiaohongshu', logo: XhsLogo }</code>；<code>NoteForm.tsx#L313-L320</code> 自动渲染，无需改表单结构</td></tr>
+    <tr><td>Cookie 设置入口</td><td><span class="path">src/components/Form/DownloaderForm/Options.tsx#L18-L29</span></td><td>按 <code>videoPlatforms</code> 自动生成卡片，加平台项即出现，路由复用 <code>/settings/downloader/:id</code></td></tr>
+    <tr><td>格式开关降级</td><td><span class="path">src/pages/HomePage/components/NoteForm.tsx#L548-L551</span></td><td>图文笔记需禁用「原片截图」「原片跳转」（无视频帧、无时间戳），沿用现有 <code>disabledMap</code> 写法</td></tr>
+    <tr><td>文案</td><td><span class="path">NoteForm.tsx#L292</span>、<span class="path">README.md#L20/L27/L72</span></td><td>「支持 B 站、YouTube 等平台」→ 明确列全；风格项「小红书」旁加注「笔记风格，与平台无关」</td></tr>
+    <tr><td>平台名展示</td><td><span class="path">src/pages/HomePage/components/VideoBanner.tsx#L10-L15</span></td><td>已含 <code>xiaohongshu</code>，无需改</td></tr>
+  </tbody>
+</table>
+
+<h3>5.6 浏览器插件</h3>
+<table>
+  <thead><tr><th>动作</th><th>文件</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>平台识别</td><td><span class="path">BillNote_extension/src/logic/platform.ts#L4-L16</span></td><td><code>detectPlatform()</code> 加 <code>xhslink.com</code> / <code>xiaohongshu.com</code>；<code>PLATFORM_LABELS</code>（<code>#L18-L24</code>）加中文名</td></tr>
+    <tr><td>类型联合</td><td><span class="path">src/logic/types.ts#L2</span></td><td><code>Platform</code> 加 <code>'xiaohongshu'</code>；顺带确认 <code>#L89</code> 的 <code>xiaohongshu</code> 是风格枚举，别混用</td></tr>
+    <tr><td>右键菜单</td><td><span class="path">src/background/main.ts#L150-L166</span></td><td><code>documentUrlPatterns</code> 增 <code>*://*.xiaohongshu.com/*</code>、<code>*://xhslink.com/*</code>（悬浮按钮由 <code>v-if="platform"</code> 自动生效，见 <span class="path">contentScripts/views/App.vue#L7-L11</span>）</td></tr>
+    <tr><td>Cookie 同步</td><td><span class="path">src/logic/cookies.ts#L5-L18</span></td><td><code>COOKIE_DOMAINS</code> 与 <code>SUPPORTED_COOKIE_PLATFORMS</code> 增 <code>.xiaohongshu.com</code></td></tr>
+    <tr><td>预取（可选）</td><td><span class="path">src/logic/bilibili-subtitle.ts</span> 为范式</td><td>小红书无字幕，但可在页面内读取 <code>__INITIAL_STATE__</code>（desc / 图片列表）作为 <code>prefetched_transcript</code> 或图文正文通道，减少一次服务端风控请求</td></tr>
+    <tr><td>权限</td><td><span class="path">src/manifest.ts#L45-L55</span></td><td><code>host_permissions: '*://*/*'</code>、<code>matches: '&lt;all_urls&gt;'</code>，<b>无需改动</b></td></tr>
+  </tbody>
+</table>
+
+<h3>5.7 错误文案</h3>
+<table>
+  <thead><tr><th>场景</th><th>建议 code</th><th>禁止出现</th></tr></thead>
+  <tbody>
+    <tr><td>纯图文笔记但走视频链路</td><td><code>xhs_note_is_images</code> → 「这是一篇图文笔记，将按文字+图片生成（无转写）」</td><td rowspan="4">英文异常原文直接弹 toast。<br>现有 <code>get_task_status</code> 已专门处理过这个坑（<code>routers/note.py#L324-L345</code> 注释），新分支要保持同样做法：<code>success + status=FAILED + title/detail/suggestion</code> 三段中文</td></tr>
+    <tr><td>未配置 Cookie</td><td><code>xhs_cookie_required</code> → 「小红书需要登录 Cookie」/「请到 设置 → 下载配置 填写或从浏览器同步」</td></tr>
+    <tr><td>签名失效 / 403</td><td><code>xhs_signature_failed</code> → 「签名校验失败，可能是版本更新」/「稍后重试，或更新后端版本」</td></tr>
+    <tr><td>触发风控 / 需验证</td><td><code>xhs_risk_control</code> → 「触发了平台风控」/「请降低频率、更换 Cookie 后重试」</td></tr>
+  </tbody>
+</table>
+<p class="small">文案落点：<span class="path">backend/app/enmus/error_code.py</span> 的 <code>TaskErrorCode</code> 枚举 + <code>description()</code> 映射（现有 <code>PLATFORM_NOT_SUPPORTED</code> 文案在 <code>#L62-L65</code>，需补上小红书字样）。前端与插件无需改文案，因为它们是读 <code>title/detail/suggestion</code> 渲染的（<span class="path">BillNote_frontend/src/hooks/useTaskPolling.ts#L129-L167</span>）。</p>
+
+<h2>6. 图文笔记：现有链路为什么不适用</h2>
+<p>当前链路对「内容」的假设全部围绕音视频，逐条对照如下：</p>
+<table>
+  <thead><tr><th>现有假设</th><th>代码位置</th><th>小红书图文是否满足</th><th>处理方式</th></tr></thead>
+  <tbody>
+    <tr><td>有可下载的音频/视频流</td><td><span class="path">note.py#L894-L909</span> <code>downloader.download()</code></td><td><span class="b b-no">否</span></td><td>新增图文分支，不调用下载器取音频</td></tr>
+    <tr><td>能产生 <code>TranscriptResult.segments</code></td><td><span class="path">note.py#L1027-L1031</span>；<code>universal_gpt.py#L40-L44</code> 按 <code>seg.start</code> 拼 <code>mm:ss - text</code></td><td><span class="b b-no">否</span></td><td>把 desc 正文按段落映射为 segments，<code>start=0</code>；或在 <code>GPTSource</code> 加 <code>images</code> 字段走独立 prompt</td></tr>
+    <tr><td>segments 非空</td><td><span class="path">gpt/request_chunker.py#L64-L67</span> 空输入直接 <code>ValueError</code></td><td><span class="b b-no">否</span></td><td>必须保证至少 1 段（每张图/每段落一条），否则分块器报错</td></tr>
+    <tr><td>截图格式需要视频帧</td><td><span class="path">note.py#L1151-L1162</span> + <code>need_video</code>（<code>#L858</code>）</td><td><span class="b b-no">否</span></td><td>图文禁用 <code>screenshot</code>；正文图片直接内嵌 Markdown</td></tr>
+    <tr><td>时间戳链接可拼</td><td><span class="path">utils/note_helper.py#L29-L60</span> <code>replace_content_markers()</code></td><td><span class="b b-no">否</span> 无时间轴</td><td>图文禁用 <code>link</code>；<code>prepend_source_link()</code>（<code>#L4-L27</code>）仍可用，保留来源</td></tr>
+    <tr><td>封面/标题来自平台元信息</td><td><span class="path">models/notes_model.py</span> <code>AudioDownloadResult</code></td><td><span class="b b-ok">是</span></td><td>复用同结构，<code>file_path=''</code>、<code>duration=0</code></td></tr>
+    <tr><td>图片需可被多模态模型读取</td><td><span class="path">universal_gpt.py#L60-L78</span> 走 <code>image_url</code></td><td><span class="b b-mid">有条件</span> 小红书图床有防盗链</td><td>复用 <code>/api/image_proxy</code>（<span class="path">note.py#L439-L461</span>），但要把 Referer 改成按域名动态设置 + 白名单</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><b>可行性结论：</b>图文笔记<b>可以</b>走本产品，但<b>不能复用</b>「下载 → 抽音频 → 转写 → LLM 总结」这条主链路，需要一条平行分支：<br>
+  <b>解析笔记 → 取 desc + 图片列表 → 组装 GPTSource(note_type='images', images=[...]) → LLM 多模态总结 → Markdown（内嵌图片）→ 入库/向量索引</b>。</p>
+  <p>推荐「远端图片直链 + 图片代理」方案（方案 A），不要一期就做「图片落盘到 static」（方案 B）：后者要处理存储、清理、并发下载，成本翻倍且不影响一期可用性。</p>
+</div>
+
+<h3>6.1 内容形态对产品预期的影响</h3>
+<ul>
+  <li>小红书图文笔记占比高，如果只做「视频笔记」支持，用户拿一篇图文进来仍会失败——<b>一期就必须覆盖图文只读链路（不做 OCR）</b>，否则入口做出来体验是断的。</li>
+  <li>图文没有时间轴，产品里「点击回到原片对应片段」这一卖点在这里不成立，需要在任务详情里明确降级，而不是生成一堆假的 <code>00:00</code> 时间戳。</li>
+  <li>图文正文常混 emoji / 话题标签 / 分点排版，<code>BASE_PROMPT</code>（<span class="path">gpt/prompt.py</span>）是以「视频标题 + 分段文本」组织语言的，建议增加 <code>note_type</code> 提示，避免输出「本视频讲述了…」的错误措辞。</li>
+</ul>
+
+<h2>7. 按影响与成本排序的实施步骤</h2>
+<div class="note"><p>排序原则：先让链接「能进来、能被正确识别」，再让内容「能取到」，最后才是「入口与体验」。前 4 步任意一步缺失，功能都是不可用的死路。<b>成本用 S/M/L 表示工作量级别，不含时间估算。</b></p></div>
+<table>
+  <thead><tr><th>#</th><th>步骤</th><th>关键改动</th><th>影响</th><th>成本</th><th>依赖</th><th>建议 PR（单工作区）</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>平台识别与链接解析</td><td><code>url_parser.py</code> 短链 + <code>note_id</code>；<code>video_url_validator.py</code> 白名单；<code>constant.py</code> 注册；服务端 <code>detect_platform()</code></td><td><span class="b b-high">高</span> 其余全部步骤的前置</td><td><span class="b b-s">S</span></td><td>—</td><td>backend #1</td></tr>
+    <tr><td>2</td><td>小红书客户端 + 视频笔记取流</td><td>新增 <code>xiaohongshu_downloader.py</code> + <code>xiaohongshu_helper/{client,sign}.py</code>；<code>skip_download</code> 形参</td><td><span class="b b-high">高</span> 决定功能是否可用</td><td><span class="b b-s">L</span></td><td>1</td><td>backend #2</td></tr>
+    <tr><td>3</td><td>风控错误码与失败分类</td><td><code>error_code.py</code> 新增 4 码；<code>note.py#_classify_exception</code> 映射</td><td><span class="b b-mid">中</span> 决定「失败是否可理解」</td><td><span class="b b-s">S</span></td><td>2</td><td>backend #2（同 PR）</td></tr>
+    <tr><td>4</td><td>图文笔记分支</td><td><code>VideoRequest.note_type</code>、<code>GPTSource.images</code>、<code>generate()</code> 分支、<code>image_proxy</code> Referer 白名单</td><td><span class="b b-high">高</span> 覆盖小红书主力内容形态</td><td><span class="b b-s">M</span></td><td>1</td><td>backend #3</td></tr>
+    <tr><td>5</td><td>前端入口</td><td>平台项 + 图标、格式开关降级、文案</td><td><span class="b b-mid">中</span> 决定发现性</td><td><span class="b b-s">S</span></td><td>1、4</td><td>frontend #1</td></tr>
+    <tr><td>6</td><td>插件入口</td><td><code>platform.ts</code>、<code>types.ts</code>、<code>background/main.ts</code> 右键域名、<code>cookies.ts</code></td><td><span class="b b-mid">中</span> 一键入口</td><td><span class="b b-s">M</span></td><td>1</td><td>extension #1</td></tr>
+    <tr><td>7</td><td>测试与回归</td><td>见第 8 节；随各 PR 落地，不单独排最后</td><td><span class="b b-high">高</span> 风控类改动无测试不可维护</td><td><span class="b b-s">S</span></td><td>1–6</td><td>各 PR 内</td></tr>
+    <tr><td>8</td><td>（可选）插件页面内预取</td><td>仿 <code>bilibili-subtitle.ts</code> 读页面 <code>__INITIAL_STATE__</code></td><td><span class="b b-low">低</span> 降低风控请求次数</td><td><span class="b b-s">M</span></td><td>6</td><td>extension #2</td></tr>
+  </tbody>
+</table>
+
+<div class="warn">
+  <p><b>PR 拆分约束提醒：</b>仓库约定「单个 PR 只改一个工作区」。第 1–4 步都在 <code>backend/</code>，但 2 与 3 建议同 PR（错误码与下载器强耦合），4 单独 PR 便于回滚；5 必须等 1、4 合入后再开，否则前端会出现「能选但必失败」的选项。<b>在 5 合入前，不要提前在前端暴露平台项。</b></p>
+</div>
+
+<h2>8. 验收标准与测试清单</h2>
+<h3>8.1 功能验收（可直接写进 PR 描述）</h3>
+<table>
+  <thead><tr><th>#</th><th>场景</th><th>通过标准（可观察）</th></tr></thead>
+  <tbody>
+    <tr><td>A1</td><td><code>xhslink.com</code> 短链</td><td>10 条样本中 ≥9 条能解析出 <code>note_id</code>，并保留 <code>xsec_token</code>；解析失败时返回中文错误码而非 500</td></tr>
+    <tr><td>A2</td><td>视频笔记全链路</td><td>任务 SUCCESS；笔记 Markdown 含来源链接与封面；<code>note_results/{task_id}.json</code> 存在且 <code>audio_meta.platform == 'xiaohongshu'</code></td></tr>
+    <tr><td>A3</td><td>图文笔记</td><td>任务 SUCCESS；Markdown 内嵌 ≥1 张正文图片（走 <code>/api/image_proxy</code>）；日志中<b>没有</b> ffmpeg / whisper / transcriber 调用记录</td></tr>
+    <tr><td>A4</td><td>未配置 Cookie</td><td>失败状态下 <code>code=xhs_cookie_required</code>，前端展示「标题 + 说明 + 建议」三段中文，不含英文堆栈</td></tr>
+    <tr><td>A5</td><td>签名/风控失败</td><td>分别落到 <code>xhs_signature_failed</code> / <code>xhs_risk_control</code>，不出现 <code>unknown</code></td></tr>
+    <tr><td>A6</td><td>平台与链接不一致</td><td>POST <code>platform=bilibili</code> + 小红书链接时，服务端按 URL 纠正为 xiaohongshu（或明确报错），<b>不会</b>让 B 站下载器处理小红书链接</td></tr>
+    <tr><td>A7</td><td>回归</td><td>B 站/YouTube/抖音/快手/本地 5 条既有用例全部通过；<code>tests/test_video_url_support.py</code> 原有用例不受影响</td></tr>
+    <tr><td>A8</td><td>插件</td><td>小红书视频页与图文页均出现悬浮按钮；提交后 sidepanel 正常显示阶段进度；右键菜单在两类页面均可触发</td></tr>
+  </tbody>
+</table>
+
+<h3>8.2 测试用例落点</h3>
+<table>
+  <thead><tr><th>类型</th><th>文件</th><th>覆盖点</th></tr></thead>
+  <tbody>
+    <tr><td>单元（新增）</td><td><span class="path">backend/tests/test_xiaohongshu_parser.py</span></td><td>短链跳转（打桩 <code>requests.head</code>）、<code>note_id</code> 提取、<code>xsec_token</code> 保留、图文/视频判别</td></tr>
+    <tr><td>单元（新增）</td><td><span class="path">backend/tests/test_note_images_branch.py</span></td><td>图文分支不调用 <code>downloader.download</code> / <code>transcriber.transcript</code>（monkeypatch 断言）、segments 为空时不会进入 <code>RequestChunker</code> 报错路径</td></tr>
+    <tr><td>单元（扩展）</td><td><span class="path">backend/tests/test_video_url_support.py</span></td><td>沿用现有 <code>_load_module</code> 方式，加 <code>xhslink</code> / <code>/explore/</code> / <code>/discovery/item/</code> 三条 URL 用例</td></tr>
+    <tr><td>单元（扩展）</td><td><span class="path">BillNote_extension/src/logic/</span> 现有 Vitest</td><td><code>detectPlatform()</code> 对小红书链接返回 <code>'xiaohongshu'</code>，对无关链接返回 null</td></tr>
+    <tr><td>集成（可选）</td><td>插件 Playwright</td><td>小红书页面注入按钮 + 提交成功冒烟（依赖真实后端与外网，建议标记为手动/夜间任务）</td></tr>
+  </tbody>
+</table>
+
+<h2>9. 风险与开放问题</h2>
+<table>
+  <thead><tr><th>风险</th><th>说明</th><th>建议处置</th></tr></thead>
+  <tbody>
+    <tr><td>签名与风控持续对抗</td><td>小红书签名头与 <code>xsec_token</code> 机制变更频率高于 B 站/快手，属长期维护成本（成本 L 的主因）</td><td>签名实现隔离在 <code>xiaohongshu_helper/sign.py</code> 单文件 + 单测打桩，便于整块替换；错误码区分「签名失效」便于快速定位</td></tr>
+    <tr><td>Cookie 与账号风险</td><td>抓取依赖登录态，若引导用户填主账号 Cookie，存在封号与合规风险</td><td>文案明确提示使用小号；默认不自动从浏览器同步（插件侧同步需显式点击）；<b>绝不写入模型 API Key 或其它密钥</b></td></tr>
+    <tr><td>平台条款与合规</td><td>抓取平台内容用于二次生成，需遵守平台条款与著作权边界</td><td>产品文案保留「来源链接」，不提供整篇原文转载导出</td></tr>
+    <tr><td>图片防盗链</td><td>图床 Referer 校验会导致多模态读图 403</td><td><code>image_proxy</code> 按域名设 Referer + 白名单（不做开放代理，防止 SSRF）</td></tr>
+    <tr><td>开放问题</td><td colspan="2">① <code>yt-dlp==2025.3.31</code> 是否可直接覆盖小红书<b>视频</b>笔记，需实测确认后再决定「自研客户端」还是「复用 extractor」——本报告未做外网实测，<b>不作为既定结论</b>。<br>② 图文一期是否包含 OCR/图片文字提取，需产品拍板（不含 OCR 成本显著更低）。<br>③ 历史任务是否需要区分 video/images，取决于是否要做「按类型筛选」。</td></tr>
+  </tbody>
+</table>
+
+<h2>附录：本次核查的判定证据</h2>
+<ul class="small">
+  <li>平台注册表唯一来源：<span class="path">backend/app/services/constant.py#L7-L14</span>（6 个键，含死键 tiktok 与 local）。</li>
+  <li>下载器目录实际文件：<code>base.py / bilibili_downloader.py / bilibili_dm_patch.py / bilibili_subtitle.py / douyin_downloader.py / kuaishou_downloader.py / local_downloader.py / youtube_downloader.py</code> + <code>douyin_helper/</code>、<code>kuaishou_helper/</code>。<b>无 xiaohongshu 相关文件。</b></li>
+  <li>转写引擎 5 种（<span class="path">transcriber/transcriber_provider.py#L13-L18</span>），与平台解耦，不作为平台支持依据。</li>
+  <li>全仓 <code>xhslink|xhs|xiaohongshu|小红书</code> 检索仅命中：风格提示词（backend）、风格选项 + 展示映射（frontend）、风格枚举（extension）。<b>无解析、无下载、无校验。</b></li>
+  <li>README 承诺范围：<span class="path">README.md#L20</span>、<code>#L27</code>、<code>#L72</code>，与代码实现一致（4 平台 + 本地）。</li>
+  <li>未执行任何外网实测（无 Cookie、无外网依赖），所有「限制」结论均来自代码分支与异常处理逻辑。</li>
+</ul>
+
+<footer>
+  <p>本报告为只读核查产出，<b>未修改仓库任何代码</b>。行号基于核查时的仓库快照（2026-12-15）。</p>
+  <p>文件位置：<code>doc/platform-support-and-xhs-plan.html</code></p>
+</footer>
+
+</div>
+</body>
+</html>
