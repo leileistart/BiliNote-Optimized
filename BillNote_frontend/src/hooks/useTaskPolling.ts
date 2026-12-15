@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useTaskStore } from '@/store/taskStore'
 import { get_task_status } from '@/services/note.ts'
+import { normalizeMediaType } from '@/constant/note.ts'
 import toast from 'react-hot-toast'
 
 // 连续轮询失败达到该次数才判定任务真正失败，避免瞬时网络抖动误杀任务
@@ -135,6 +136,9 @@ export const useTaskPolling = (interval = 1500) => {
 
           if (!status) continue
 
+          // 后端规范值为 video / images / audio；兼容旧值 image_text
+          const incomingMediaType = normalizeMediaType(media_type ?? result?.media_type)
+
           const statusChanged = status !== task.status
 
           if (status === 'SUCCESS') {
@@ -150,7 +154,7 @@ export const useTaskPolling = (interval = 1500) => {
                 markdown,
                 transcript,
                 audioMeta: audio_meta,
-                mediaType: media_type ?? result?.media_type ?? task.mediaType,
+                mediaType: incomingMediaType ?? task.mediaType,
               })
             }
             continue
@@ -167,7 +171,7 @@ export const useTaskPolling = (interval = 1500) => {
                 errorTitle: title,
                 errorDetail: detail,
                 errorSuggestion: suggestion,
-                mediaType: media_type ?? task.mediaType,
+                mediaType: incomingMediaType ?? task.mediaType,
               })
               console.warn(`⚠️ 任务 ${task.id} 失败：${code || '未知'} ${title || ''}`)
             }
@@ -181,7 +185,7 @@ export const useTaskPolling = (interval = 1500) => {
             sub,
             progress,
             events,
-            mediaType: media_type ?? task.mediaType,
+            mediaType: incomingMediaType ?? task.mediaType,
           })
         } catch (e) {
           const count = (failCountRef.current[task.id] ?? 0) + 1

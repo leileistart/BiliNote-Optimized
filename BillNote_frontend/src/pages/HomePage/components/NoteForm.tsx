@@ -199,7 +199,7 @@ const NoteForm = () => {
   /** 提交给后端的 note_type：小红书为 null（由后端识别视频/图文） */
   const noteType = platformNoteType(platform)
   const isAudioPlatform = mediaType === 'audio'
-  const isImageTextPlatform = mediaType === 'image_text'
+  const isImageTextPlatform = mediaType === 'images'
   const videoUrl = (useWatch({ control: form.control, name: 'video_url' }) as string) || ''
   const videoUnderstandingEnabled = useWatch({
     control: form.control,
@@ -259,7 +259,7 @@ const NoteForm = () => {
     setCookieError(null)
     const nextMediaType = platformMediaType(value)
     // 本地视频 / 小红书图文没有可跳转的原片时间点，顺手取消已勾选
-    if (value === 'local' || nextMediaType === 'image_text') {
+    if (value === 'local' || nextMediaType === 'images') {
       form.setValue(
         'format',
         (form.getValues('format') || []).filter(f => f !== 'link'),
@@ -406,12 +406,12 @@ const NoteForm = () => {
         RUNNING: '正在处理',
         PARSING: '正在解析链接',
         DOWNLOADING:
-          mediaType === 'image_text'
+          mediaType === 'images'
             ? '正在抓取图文'
             : mediaType === 'audio'
               ? '正在获取音频'
               : '正在下载音视频',
-        TRANSCRIBING: mediaType === 'image_text' ? '正在整理文字' : '正在转写文字',
+        TRANSCRIBING: mediaType === 'images' ? '正在整理文字' : '正在转写文字',
         SUMMARIZING: '正在总结内容',
         SAVING: '正在保存笔记',
       }

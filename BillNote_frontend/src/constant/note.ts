@@ -28,16 +28,30 @@ export const noteStyles = [
   { label: '会议纪要', value: 'meeting_minutes' },
 ] as const
 
-/** 内容形态：决定可用的笔记选项与阶段文案（后端用 media_type 回传） */
-export type MediaType = 'video' | 'image_text' | 'audio'
+/** 内容形态：决定可用的笔记选项与阶段文案（后端用 media_type 回传，规范值为 video / images / audio） */
+export type MediaType = 'video' | 'images' | 'audio'
 
 /** 提交给后端的 note_type 取值（小红书不确定内容形态时允许为 null） */
 export type NoteType = 'video' | 'audio' | 'images'
 
 export const mediaTypeLabels: Record<MediaType, string> = {
   video: '视频',
-  image_text: '图文',
+  images: '图文',
   audio: '音频',
+}
+
+/**
+ * 兼容读入旧的 image_text，统一成规范值 images。
+ * 对外展示、持久化、mock 与验收都只使用 video / images / audio。
+ */
+export const normalizeMediaType = (value?: string | null): MediaType | undefined => {
+  if (!value) return undefined
+  const normalized = String(value).toLowerCase()
+  if (normalized === 'image_text' || normalized === 'image') return 'images'
+  if (normalized === 'video' || normalized === 'images' || normalized === 'audio') {
+    return normalized as MediaType
+  }
+  return undefined
 }
 
 /**
@@ -50,7 +64,7 @@ export const videoPlatforms = [
   { label: 'YouTube', value: 'youtube', logo: YoutubeLogo, mediaType: 'video', cookie: true },
   { label: '抖音', value: 'douyin', logo: DouyinLogo, mediaType: 'video', cookie: true },
   { label: '快手', value: 'kuaishou', logo: KuaishouLogo, mediaType: 'video', cookie: true },
-  { label: '小红书', value: 'xiaohongshu', logo: XiaohongshuLogo, mediaType: 'image_text', cookie: true },
+  { label: '小红书', value: 'xiaohongshu', logo: XiaohongshuLogo, mediaType: 'images', cookie: true },
   { label: '小宇宙', value: 'xiaoyuzhou', logo: XiaoyuzhouLogo, mediaType: 'audio', cookie: false },
   { label: '本地视频', value: 'local', logo: LocalLogo, mediaType: 'video', cookie: false },
 ] as const
@@ -78,5 +92,7 @@ export const platformNoteType = (
 }
 
 /** 内容形态 → 中文标签（视频 / 图文 / 音频），未知返回空串 */
-export const mediaTypeLabel = (value?: string): string =>
-  mediaTypeLabels[value as MediaType] ?? ''
+export const mediaTypeLabel = (value?: string): string => {
+  const normalized = normalizeMediaType(value)
+  return normalized ? mediaTypeLabels[normalized] : ''
+}

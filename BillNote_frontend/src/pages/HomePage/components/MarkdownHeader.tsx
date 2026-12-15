@@ -24,7 +24,7 @@ interface NoteHeaderProps {
   setCurrentVerId: (id: string) => void
   modelName: string
   style: string
-  /** 内容形态：video / image_text / audio，缺省不展示 */
+  /** 内容形态：video / images / audio，缺省不展示 */
   mediaType?: string
   noteStyles: { value: string; label: string }[]
   onCopy: () => void

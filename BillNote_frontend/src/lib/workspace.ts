@@ -10,6 +10,7 @@ import type {
   WorkspaceDocument,
   WorkspaceTask,
 } from '@/types/workspace'
+import { normalizeMediaType } from '@/constant/note'
 
 /* ------------------------------------------------------------------ */
 /* 基础工具                                                            */
@@ -303,7 +304,7 @@ export const normalizeTask = (raw: any): WorkspaceTask | null => {
       firstString(raw.title, raw.video_title, audio.title, raw.name) ||
       (id ? `任务 ${id.slice(0, 8)}` : '未命名任务'),
     platform: firstString(raw.platform, audio.platform),
-    mediaType: firstString(raw.media_type, raw.mediaType, raw.note_type) || undefined,
+    mediaType: normalizeMediaType(firstString(raw.media_type, raw.mediaType, raw.note_type)),
     status,
     group: taskGroup(status),
     stage: firstString(raw.stage, raw.phase) || stageLabel(status, firstString(raw.sub) || undefined),
@@ -347,7 +348,7 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
       firstString(raw.title, raw.video_title, audio.title, raw.name) ||
       (id ? `笔记 ${id.slice(0, 8)}` : '未命名笔记'),
     platform: firstString(raw.platform, audio.platform),
-    mediaType: firstString(raw.media_type, raw.mediaType, raw.note_type) || undefined,
+    mediaType: normalizeMediaType(firstString(raw.media_type, raw.mediaType, raw.note_type)),
     content,
     versions,
     summary:
@@ -396,7 +397,7 @@ export const legacyTaskToWorkspaceTask = (raw: any): WorkspaceTask | null => {
     id: String(raw.id),
     title: firstString(audio.title, raw.title) || '未命名笔记',
     platform: firstString(raw.platform, audio.platform, raw.formData?.platform),
-    mediaType: firstString(raw.formData?.note_type, raw.mediaType) || undefined,
+    mediaType: normalizeMediaType(firstString(raw.formData?.note_type, raw.mediaType)),
     status,
     group: taskGroup(status),
     stage: stageLabel(status, firstString(raw.sub) || undefined),
@@ -437,7 +438,7 @@ export const legacyTaskToDocument = (raw: any): WorkspaceDocument | null => {
     taskId: String(raw.id),
     title: firstString(audio.title, raw.title) || '未命名笔记',
     platform: firstString(raw.platform, audio.platform),
-    mediaType: firstString(raw.formData?.note_type, raw.mediaType) || undefined,
+    mediaType: normalizeMediaType(firstString(raw.formData?.note_type, raw.mediaType)),
     content,
     versions,
     summary: stripMarkdown(content, 120),

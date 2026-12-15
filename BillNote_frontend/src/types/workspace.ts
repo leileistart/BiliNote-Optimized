@@ -19,7 +19,7 @@ export interface WorkspaceTask {
   id: string
   title: string
   platform: string
-  /** 内容形态：video / image_text / audio（后端 media_type，缺省不展示） */
+  /** 内容形态：video / images / audio（后端 media_type，缺省不展示） */
   mediaType?: string
   status: string
   group: TaskStatusGroup
@@ -65,7 +65,7 @@ export interface WorkspaceDocument {
   taskId?: string
   title: string
   platform: string
-  /** 内容形态：video / image_text / audio */
+  /** 内容形态：video / images / audio */
   mediaType?: string
   content: string
   /** 多版本笔记（后端提供 markdown 版本数组时） */
@@ -133,7 +133,7 @@ export interface NoteViewTask {
   }
   createdAt: string
   platform: string
-  /** 内容形态：video / image_text / audio */
+  /** 内容形态：video / images / audio */
   mediaType?: string
   formData: {
     video_url: string

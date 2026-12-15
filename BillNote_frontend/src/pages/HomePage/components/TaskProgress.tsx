@@ -34,7 +34,7 @@ const AUDIO_STEPS = [
 ]
 
 const stepsForMedia = (mediaType?: string) =>
-  mediaType === 'image_text'
+  mediaType === 'images'
     ? IMAGE_TEXT_STEPS
     : mediaType === 'audio'
       ? AUDIO_STEPS
@@ -123,12 +123,12 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
     PENDING: '任务排队中，马上开始…',
     PARSING: '正在解析视频链接…',
     DOWNLOADING:
-      task.mediaType === 'image_text'
+      task.mediaType === 'images'
         ? '正在抓取图文…'
         : task.mediaType === 'audio'
           ? '正在获取音频…'
           : '正在下载音频…',
-    TRANSCRIBING: task.mediaType === 'image_text' ? '正在整理文字…' : '正在转录音频…',
+    TRANSCRIBING: task.mediaType === 'images' ? '正在整理文字…' : '正在转录音频…',
     SUMMARIZING: '正在总结内容…',
     SAVING: '正在保存笔记…',
   }[task.status] || '正在处理…'
@@ -154,7 +154,7 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
   const cookieIssue =
     /cookie/i.test(
       `${task.code || ''} ${task.errorTitle || ''} ${task.errorDetail || ''} ${task.errorSuggestion || ''}`,
-    ) && (task.platform === 'xiaohongshu' || task.mediaType === 'image_text')
+    ) && (task.platform === 'xiaohongshu' || task.mediaType === 'images')
 
   return (
     <div className="w-full max-w-xl space-y-3">
