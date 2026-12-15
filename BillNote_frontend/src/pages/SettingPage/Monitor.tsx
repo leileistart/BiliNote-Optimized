@@ -10,16 +10,33 @@ import {
     RefreshCw,
     CheckCircle2,
     XCircle,
-    Loader2
+    Loader2,
+    FolderOpen,
+    ExternalLink
 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { getDeployStatus, DeployStatus } from '@/services/system'
+import {
+    isDesktop,
+    openExternalUrl,
+    openInstallDirectory,
+    restartBackendSidecar,
+} from '@/services/desktop'
+
+const FFMPEG_DOWNLOAD_PAGE = 'https://www.gyan.dev/ffmpeg/builds/'
+const FFMPEG_SOURCE_LABEL: Record<string, string> = {
+    env: '安装目录/环境变量 FFMPEG_BIN_PATH',
+    bundled: '安装包随包',
+    path: '系统 PATH',
+}
 
 export default function Monitor() {
     const [status, setStatus] = useState<DeployStatus | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+    const [rechecking, setRechecking] = useState(false)
+    const [recheckNotice, setRecheckNotice] = useState('')
 
     const fetchStatus = useCallback(async () => {
         try {
@@ -35,6 +52,26 @@ export default function Monitor() {
             setLoading(false)
         }
     }, [])
+
+    // 重新检测：桌面端把 ffmpeg.exe 放进安装目录后，后端只在启动时读 FFMPEG_BIN_PATH，
+    // 所以要先重启 sidecar 再拉状态，否则会一直显示「未安装」。
+    const recheckFfmpeg = useCallback(async () => {
+        setRechecking(true)
+        setRecheckNotice('')
+        try {
+            if (isDesktop) {
+                await restartBackendSidecar()
+                await new Promise(resolve => setTimeout(resolve, 2500))
+            }
+            await fetchStatus()
+            setRecheckNotice('已重新检测')
+        } catch (e: any) {
+            setRecheckNotice(`重新检测失败：${typeof e === 'string' ? e : e?.message || '未知错误'}`)
+        } finally {
+            setRechecking(false)
+            setTimeout(() => setRecheckNotice(''), 4000)
+        }
+    }, [fetchStatus])
 
     useEffect(() => {
         fetchStatus()
@@ -284,10 +321,76 @@ export default function Monitor() {
                                             {status.ffmpeg.available ? '已安装' : '未安装'}
                                         </span>
                                     </div>
-                                    {!status.ffmpeg.available && (
-                                        <div className="text-xs text-red-500">
-                                            请安装 FFmpeg 并添加到系统 PATH
+                                    {status.ffmpeg.path && (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">路径:</span>
+                                            <span className="break-all text-right font-mono text-xs">{status.ffmpeg.path}</span>
                                         </div>
+                                    )}
+                                    {status.ffmpeg.available && status.ffmpeg.source && (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">来源:</span>
+                                            <span className="text-xs">
+                                                {FFMPEG_SOURCE_LABEL[status.ffmpeg.source] || status.ffmpeg.source}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {!status.ffmpeg.available && (
+                                        <div className="space-y-2">
+                                            <p className="text-xs leading-relaxed text-red-500">
+                                                下载视频、抽取音频、截取画面都依赖 FFmpeg。把 <code>ffmpeg.exe</code> 放到
+                                                「安装目录\ffmpeg\」，或装到系统 PATH 后点「重新检测」。
+                                            </p>
+                                            {status.ffmpeg.checked_paths && status.ffmpeg.checked_paths.length > 0 && (
+                                                <details className="text-xs text-muted-foreground">
+                                                    <summary className="cursor-pointer select-none">已检查的路径（{status.ffmpeg.checked_paths.length}）</summary>
+                                                    <ul className="mt-1 space-y-0.5">
+                                                        {status.ffmpeg.checked_paths.map(p => (
+                                                            <li key={p} className="break-all font-mono">{p}</li>
+                                                        ))}
+                                                    </ul>
+                                                </details>
+                                            )}
+                                            <div className="flex flex-wrap gap-2">
+                                                {isDesktop && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 gap-1 px-2 text-xs"
+                                                        onClick={() => openInstallDirectory().catch(() => setRecheckNotice('打开安装目录失败'))}
+                                                    >
+                                                        <FolderOpen className="h-3.5 w-3.5" />
+                                                        打开安装目录
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 gap-1 px-2 text-xs"
+                                                    disabled={rechecking}
+                                                    onClick={recheckFfmpeg}
+                                                >
+                                                    {rechecking ? (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    ) : (
+                                                        <RefreshCw className="h-3.5 w-3.5" />
+                                                    )}
+                                                    重新检测
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 gap-1 px-2 text-xs"
+                                                    onClick={() => openExternalUrl(FFMPEG_DOWNLOAD_PAGE).catch(() => setRecheckNotice('打开下载页失败'))}
+                                                >
+                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                    下载页
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {recheckNotice && (
+                                        <p className="text-xs text-muted-foreground">{recheckNotice}</p>
                                     )}
                                 </div>
                             ) : null}

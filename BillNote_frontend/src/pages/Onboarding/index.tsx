@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { addProvider, addModel, testConnection, getProviderList, updateProviderById } from '@/services/model'
 import { updateTranscriberConfig } from '@/services/transcriber'
@@ -199,9 +200,19 @@ const Onboarding = () => {
     navigate('/inbox', { replace: true })
   }
 
+  // 回车 = 保存并下一步；Tab 交给浏览器原生顺序（四个输入框都能正常 Tab）
+  function onProviderKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (!savingProvider) saveProvider()
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-pink-50 dark:from-slate-900 dark:to-slate-950 p-6">
-      <div className="bg-background w-full max-w-xl rounded-xl border border-border p-6 shadow-lg">
+    // 窗口不最大化时（1024×700）第 2 步内容会超过一屏，这里必须是可滚动容器；
+    // 用 m-auto 而不是 items-center 居中，内容超高时才不会被裁掉顶部。
+    <div className="h-full w-full overflow-y-auto bg-gradient-to-br from-blue-50 to-pink-50 p-6 dark:from-slate-900 dark:to-slate-950">
+      <div className="flex min-h-full justify-center">
+        <div className="bg-background m-auto w-full max-w-xl rounded-xl border border-border p-6 shadow-lg">
         <div className="flex items-center gap-3 mb-4">
           <img src={logo} alt="logo" className="h-10 w-10" />
           <div>
@@ -228,19 +239,41 @@ const Onboarding = () => {
             <p className="text-sm text-muted-foreground">填一个 OpenAI 兼容供应商：DeepSeek / Qwen / Claude / 自托管 / OpenAI 都行。</p>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">供应商名（自取）</span>
-              <input className="input border rounded px-2 py-1" value={providerName} onChange={e => setProviderName(e.target.value)} />
+              <input
+                autoFocus
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+                value={providerName}
+                onChange={e => setProviderName(e.target.value)}
+                onKeyDown={onProviderKeyDown}
+              />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">API 地址</span>
-              <input className="input border rounded px-2 py-1" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} />
+              <input
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+                value={baseUrl}
+                onChange={e => setBaseUrl(e.target.value)}
+                onKeyDown={onProviderKeyDown}
+              />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">API Key</span>
-              <input type="password" className="input border rounded px-2 py-1" value={apiKey} onChange={e => setApiKey(e.target.value)} />
+              <input
+                type="password"
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+                value={apiKey}
+                onChange={e => setApiKey(e.target.value)}
+                onKeyDown={onProviderKeyDown}
+              />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">模型名（如 gpt-4o-mini / deepseek-chat / qwen-turbo）</span>
-              <input className="input border rounded px-2 py-1" value={modelName} onChange={e => setModelName(e.target.value)} />
+              <input
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+                value={modelName}
+                onChange={e => setModelName(e.target.value)}
+                onKeyDown={onProviderKeyDown}
+              />
             </label>
             {error && <div className="text-xs text-red-600">{error}</div>}
             <div className="flex gap-2 justify-between items-center">
@@ -356,6 +389,7 @@ const Onboarding = () => {
             </div>
           </section>
         )}
+        </div>
       </div>
     </div>
   )

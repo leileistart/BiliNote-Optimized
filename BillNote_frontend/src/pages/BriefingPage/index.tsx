@@ -161,7 +161,7 @@ export default function Briefing() {
   })
 
   return (
-    <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
+    <div className="bg-background text-foreground flex h-full flex-col overflow-hidden">
       <header className="border-border bg-background flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Button variant="ghost" size="icon" asChild title="返回知识库设置">

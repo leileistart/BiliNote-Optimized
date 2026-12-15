@@ -13,7 +13,7 @@ from app.utils.path_helper import get_model_dir
 from app.services.cookie_manager import CookieConfigManager
 from app.services.transcriber_config_manager import TranscriberConfigManager
 from app.transcriber import model_download_state as dl_state
-from ffmpeg_helper import ensure_ffmpeg_or_raise
+from ffmpeg_helper import ensure_ffmpeg_or_raise, get_ffmpeg_status
 
 logger = get_logger(__name__)
 
@@ -534,16 +534,22 @@ async def deploy_status():
             "resolved_path": None,
         }
 
-    # FFmpeg 状态
+    # FFmpeg 状态：带上真实路径与来源，监控页据此展示「用的是哪个 exe」，
+    # 缺失时前端给「打开安装目录 / 重新检测 / 下载页」三个可操作入口。
     try:
-        ensure_ffmpeg_or_raise()
-        ffmpeg_ok = True
-    except Exception:
-        ffmpeg_ok = False
+        ffmpeg_info = get_ffmpeg_status()
+    except Exception as e:
+        logger.warning(f"FFmpeg 探测失败，按未安装处理: {e}")
+        ffmpeg_info = {"available": False, "path": None, "source": None, "checked_paths": []}
 
     return R.success(data={
         "backend": {"status": "running", "port": int(os.getenv("BACKEND_PORT", 8483))},
         "cuda": cuda_info,
         "whisper": whisper_info,
-        "ffmpeg": {"available": ffmpeg_ok},
+        "ffmpeg": {
+            "available": bool(ffmpeg_info.get("available")),
+            "path": ffmpeg_info.get("path"),
+            "source": ffmpeg_info.get("source"),
+            "checked_paths": ffmpeg_info.get("checked_paths", []),
+        },
     })

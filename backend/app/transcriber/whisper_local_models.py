@@ -164,16 +164,47 @@ def _install_dir() -> Optional[str]:
 
 
 def extra_search_dirs() -> List[str]:
-    """额外候选目录：用户常见的「按源码目录结构放模型」的位置。
+    """额外候选目录：用户常见的「按源码 / 安装目录结构放模型」的位置。
 
-    安装版里 `D:\\BiliNote\\backend\\models\\whisper` 正是用户实际放模型的地方，
-    默认不扫它就永远发现不了；`D:\\BiliNote\\models\\whisper` 则是更直观的位置。
+    安装版默认目录是 `%APPDATA%\\BiliNote\\models\\whisper`，但用户实际更常把模型
+    放在安装目录旁边的 `backend\\models\\whisper` / `models\\whisper`（照着源码结构），
+    默认不扫这些位置就永远显示「未下载」（2.5.0 实机反馈）。所以这里把三类位置都补上：
+      1) exe 所在安装目录：models/whisper、backend/models/whisper、resources/models/whisper
+      2) 源码 / 绿色版：backend/models/whisper（按本文件位置推）、仓库根 models/whisper
+      3) 当前工作目录：models/whisper、backend/models/whisper
+      4) Windows 数据目录：%APPDATA% / %LOCALAPPDATA% / %PROGRAMDATA% 下的 BiliNote/models/whisper
     """
     out: List[str] = []
+
+    def _add(path: str) -> None:
+        if path:
+            out.append(path)
+
     base = _install_dir()
     if base:
-        out.append(os.path.join(base, "models", "whisper"))
-        out.append(os.path.join(base, "backend", "models", "whisper"))
+        _add(os.path.join(base, "models", "whisper"))
+        _add(os.path.join(base, "backend", "models", "whisper"))
+        _add(os.path.join(base, "resources", "models", "whisper"))
+
+    # 源码运行：本文件在 backend/app/transcriber/，parents[2] 就是 backend/
+    try:
+        backend_dir = Path(__file__).resolve().parents[2]
+        _add(str(backend_dir / "models" / "whisper"))
+        _add(str(backend_dir.parent / "models" / "whisper"))
+    except (IndexError, OSError):
+        pass
+
+    cwd = os.getcwd()
+    _add(os.path.join(cwd, "models", "whisper"))
+    _add(os.path.join(cwd, "backend", "models", "whisper"))
+
+    # Windows：Roaming / Local / ProgramData 三个数据目录都看一眼，
+    # 覆盖「安装包放 Local、模型下载器放 Roaming」这类不一致的旧版本布局
+    for env_var in ("APPDATA", "LOCALAPPDATA", "PROGRAMDATA"):
+        root = (os.getenv(env_var) or "").strip()
+        if root:
+            _add(os.path.join(root, "BiliNote", "models", "whisper"))
+
     return out
 
 

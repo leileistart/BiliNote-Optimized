@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       bundle_ffmpeg:
-        description: '安装包内附带 FFmpeg（推荐；下载失败会自动跳过，不影响出包）'
+        description: '安装包内附带 FFmpeg（推荐；下载或落盘失败会直接让构建失败，不再静默跳过）'
         type: boolean
         default: true
       build_msi:
@@ -106,12 +106,12 @@ jobs:
       # 把 FFmpeg 塞进 sidecar 的 _internal/ffmpeg：该目录已被 tauri.conf.json 的
       # resources 映射到安装目录，安装后即 <安装目录>\_internal\ffmpeg\ffmpeg.exe，
       # 由 Rust 启动时探测并注入 FFMPEG_BIN_PATH（见 src-tauri/src/lib.rs）。
-      # 下载失败不阻塞出包：首次启动引导会给出中文提示与手动放置指引。
-      - name: 10 随包 FFmpeg（可选，失败自动跳过）
+      # 这里刻意不再 continue-on-error：2.5.0 就是因为下载失败被静默吞掉，
+      # 用户装完才发现「FFmpeg 未安装」。失败必须让整个构建失败（见第 11 步复核）。
+      - name: 10 随包 FFmpeg（必需，失败即构建失败）
         id: ffmpeg
         if: github.event_name == 'push' || inputs.bundle_ffmpeg == true
         shell: pwsh
-        continue-on-error: true
         run: |
           $ErrorActionPreference = 'Stop'
           $dest = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal/ffmpeg'
@@ -129,7 +129,7 @@ jobs:
             }
             catch {
               Write-Warning "第 $i 次下载失败：$($_.Exception.Message)"
-              if ($i -eq 3) { throw }
+              if ($i -eq 3) { throw "FFmpeg 下载失败（已重试 3 次）：$($_.Exception.Message)" }
               Start-Sleep -Seconds 15
             }
           }
@@ -142,19 +142,35 @@ jobs:
           $ffprobe = Get-ChildItem -Path $extract -Recurse -Filter 'ffprobe.exe' | Select-Object -First 1
           if ($ffprobe) { Copy-Item $ffprobe.FullName (Join-Path $dest 'ffprobe.exe') -Force }
 
-          Get-ChildItem $dest | ForEach-Object { Write-Host "已放入：$($_.FullName)" }
+          # 落盘复核：文件在、且不是 0 字节（避免半截下载/占位文件混进安装包）
+          $final = Join-Path $dest 'ffmpeg.exe'
+          if (-not (Test-Path $final)) { throw "随包失败：$final 不存在" }
+          if ((Get-Item $final).Length -lt 1MB) { throw "随包失败：$final 体积异常（$((Get-Item $final).Length) 字节）" }
+
+          Get-ChildItem $dest | ForEach-Object { Write-Host "已放入：$($_.FullName)（$([math]::Round($_.Length/1MB,1)) MB）" }
           "FFMPEG_BUNDLED=true" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: 11 记录 FFmpeg 是否随包
+      - name: 11 校验 FFmpeg 是否随包（缺了就失败）
         id: ffmpeg_status
         shell: pwsh
         run: |
-          $bundled = "${{ steps.ffmpeg.outcome }}" -eq 'success'
-          if (-not $bundled) {
-            Write-Host "::warning::FFmpeg 未随包（本次未勾选，或下载/解压失败）。安装包仍然可用，首次启动引导会提示用户手动放置 ffmpeg.exe。"
+          $wanted = "${{ github.event_name }}" -eq 'push' -or "${{ inputs.bundle_ffmpeg }}" -eq 'true'
+          $exe = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal/ffmpeg/ffmpeg.exe'
+          $exists = Test-Path $exe
+          $outcome = "${{ steps.ffmpeg.outcome }}"
+          $bundled = $wanted -and $outcome -eq 'success' -and $exists
+
+          if ($wanted -and -not $bundled) {
+            Write-Host "::error::本次要求随包 FFmpeg，但未成功落盘（step outcome=$outcome, exists=$exists）。构建终止，避免发布缺 FFmpeg 的安装包。"
+            throw "FFmpeg 未随包：$exe"
           }
+          if (-not $wanted) {
+            Write-Host "::warning::本次未要求随包 FFmpeg（手动构建时关闭了 bundle_ffmpeg），部署监控会提示用户手动放置 ffmpeg.exe。"
+          }
+
+          $sizeMb = if ($exists) { [math]::Round((Get-Item $exe).Length / 1MB, 1) } else { 0 }
           "bundled=$($bundled.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "FFmpeg 随包：$bundled" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "FFmpeg 随包：$bundled（$sizeMb MB，路径 $exe）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
       # tag 前缀是 installer-v，版本取前三段数字：installer-v2.4.4 -> 2.4.4，installer-v2.4.4-r2 -> 2.4.4
@@ -245,6 +261,15 @@ jobs:
             "sidecar 源目录不存在" | Out-File -FilePath $diag -Append -Encoding utf8
             Write-Host "::warning::sidecar 源目录不存在：$sidecarDir"
           }
+
+          # 最终门禁：随包 FFmpeg 必须真的在 sidecar 资源目录里，否则安装后监控会显示未安装
+          $bundledFfmpeg = Join-Path $sidecarDir '_internal/ffmpeg/ffmpeg.exe'
+          if ("${{ steps.ffmpeg_status.outputs.bundled }}" -eq 'true') {
+            if (-not (Test-Path $bundledFfmpeg)) {
+              throw "要求随包 FFmpeg，但打包前找不到 $bundledFfmpeg"
+            }
+            Write-Host "随包 FFmpeg 校验通过：$bundledFfmpeg ($([math]::Round((Get-Item $bundledFfmpeg).Length/1MB,1)) MB)"
+          }
           Get-Content $diag | ForEach-Object { Write-Host $_ }
 
           # 递归查找：兼容 target/release 与 target/<triple>/release 两种布局
@@ -314,8 +339,8 @@ jobs:
             '| 07 Node | ${{ steps.node.outcome }} |',
             '| 08 前端依赖 | ${{ steps.frontend_deps.outcome }} |',
             '| 09 后端 sidecar | ${{ steps.backend_sidecar.outcome }} |',
-            '| 10 随包 FFmpeg（可选） | ${{ steps.ffmpeg.outcome }} |',
-            '| 11 FFmpeg 状态 | ${{ steps.ffmpeg_status.outcome }} |',
+            '| 10 随包 FFmpeg（必需） | ${{ steps.ffmpeg.outcome }} |',
+            '| 11 校验 FFmpeg | ${{ steps.ffmpeg_status.outcome }} |',
             '| 12 版本号同步 | ${{ steps.version_sync.outcome }} |',
             '| 13 读取版本号 | ${{ steps.version.outcome }} |',
             '| 14 构建 NSIS | ${{ steps.build_nsis.outcome }} |',

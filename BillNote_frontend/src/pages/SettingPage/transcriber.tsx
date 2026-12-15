@@ -336,6 +336,127 @@ export default function Transcriber() {
         </CardContent>
       </Card>
 
+      {/* 本地模型目录（fast-whisper）：已有模型直接复用，不重新下载 */}
+      {selectedType === 'fast-whisper' && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FolderOpen className="h-5 w-5" />
+              本地模型目录
+              <span className="text-sm font-normal text-neutral-400">
+                已有模型直接复用，不重新下载
+                {localModels ? ` · 已检测 ${Object.keys(localModels.resolved || {}).length} 个可用` : ''}
+              </span>
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={() => fetchLocalModels()}>
+              <RefreshCw className="mr-1 h-4 w-4" />
+              重新扫描
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Alert className="text-sm">
+              <AlertDescription>
+                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
+                <code className="rounded bg-neutral-100 px-1">whisper-base</code>、
+                <code className="rounded bg-neutral-100 px-1">whisper-large-v3-turbo</code>
+                ），子文件夹里需要有 <code className="rounded bg-neutral-100 px-1">model.bin</code>。
+                保存后会自动识别 <code className="rounded bg-neutral-100 px-1">whisper-</code> /{' '}
+                <code className="rounded bg-neutral-100 px-1">faster-whisper-</code> 这类前缀并归一化，
+                检测到可用模型后不会再联网下载。留空则使用安装版默认目录（见下方「实际检查路径」）。
+              </AlertDescription>
+            </Alert>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                placeholder="例如 D:\BiliNote\backend\models\whisper（留空恢复默认）"
+                value={localDirInput}
+                onChange={e => {
+                  localDirTouchedRef.current = true
+                  setLocalDirInput(e.target.value)
+                }}
+                className="flex-1"
+              />
+              <Button onClick={handleSaveLocalDir} disabled={savingDir}>
+                {savingDir ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-1 h-4 w-4" />
+                )}
+                保存并扫描
+              </Button>
+            </div>
+
+            {localModels && (
+              <p className="text-xs text-muted-foreground">
+                当前生效目录：
+                <span className="font-mono break-all">{localModels.effective_dir || '（未设置）'}</span>
+                {Object.keys(localModels.resolved || {}).length === 0
+                  ? '（该目录下还没有带 model.bin 的模型，下面列出了实际检查过的全部路径）'
+                  : ''}
+              </p>
+            )}
+
+            {localModels && (
+              <div className="space-y-3">
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">实际检查路径</div>
+                  <ul className="mt-1 space-y-1">
+                    {localModels.search_dirs.map(dir => (
+                      <li key={dir.path} className="flex items-start gap-2 break-all text-xs">
+                        {dir.exists ? (
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-500" />
+                        ) : (
+                          <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-300" />
+                        )}
+                        <span className={dir.exists ? 'font-mono' : 'font-mono text-neutral-400'}>
+                          {dir.path}
+                          {!dir.exists && '（不存在）'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">检测到的模型</div>
+                  {localModels.models.length === 0 ? (
+                    <p className="mt-1 text-xs text-neutral-400">
+                      没有检测到模型文件夹（子文件夹里需要有 model.bin）
+                    </p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {localModels.models.map(model => (
+                        <li
+                          key={`${model.name}-${model.path}`}
+                          className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs"
+                        >
+                          <span className="font-medium">{model.name}</span>
+                          {model.complete ? (
+                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">
+                              已就绪
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">缺 model.bin</Badge>
+                          )}
+                          {model.source === 'hf_cache' && (
+                            <Badge variant="secondary">HF 缓存布局</Badge>
+                          )}
+                          <span className="break-all font-mono text-neutral-400">{model.path}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-2 text-xs text-neutral-400">
+                    上方「Whisper 模型大小」要选与本地目录一致的档位（目录叫 whisper-base 就选 base），
+                    否则首次转写仍会去下载另一个档位。
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Whisper 模型管理 */}
       {isWhisperType(selectedType) && currentModels.length > 0 && (
         <Card>
@@ -395,114 +516,6 @@ export default function Transcriber() {
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* 本地模型目录（fast-whisper）：已有模型直接复用，不重新下载 */}
-      {selectedType === 'fast-whisper' && (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <FolderOpen className="h-5 w-5" />
-              本地模型目录
-              <span className="text-sm font-normal text-neutral-400">已有模型直接复用，不重新下载</span>
-            </CardTitle>
-            <Button size="sm" variant="outline" onClick={() => fetchLocalModels()}>
-              <RefreshCw className="mr-1 h-4 w-4" />
-              重新扫描
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Alert className="text-sm">
-              <AlertDescription>
-                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
-                <code className="rounded bg-neutral-100 px-1">whisper-base</code>、
-                <code className="rounded bg-neutral-100 px-1">whisper-large-v3-turbo</code>
-                ），子文件夹里需要有 <code className="rounded bg-neutral-100 px-1">model.bin</code>。
-                保存后会自动识别 <code className="rounded bg-neutral-100 px-1">whisper-</code> /{' '}
-                <code className="rounded bg-neutral-100 px-1">faster-whisper-</code> 这类前缀并归一化，
-                检测到可用模型后不会再联网下载。留空则使用安装版默认目录（见下方「实际检查路径」）。
-              </AlertDescription>
-            </Alert>
-
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Input
-                placeholder="例如 D:\BiliNote\backend\models\whisper（留空恢复默认）"
-                value={localDirInput}
-                onChange={e => {
-                  localDirTouchedRef.current = true
-                  setLocalDirInput(e.target.value)
-                }}
-                className="flex-1"
-              />
-              <Button onClick={handleSaveLocalDir} disabled={savingDir}>
-                {savingDir ? (
-                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="mr-1 h-4 w-4" />
-                )}
-                保存并扫描
-              </Button>
-            </div>
-
-            {localModels && (
-              <div className="space-y-3">
-                <div>
-                  <div className="text-xs font-medium text-neutral-500">实际检查路径</div>
-                  <ul className="mt-1 space-y-1">
-                    {localModels.search_dirs.map(dir => (
-                      <li key={dir.path} className="flex items-start gap-2 break-all text-xs">
-                        {dir.exists ? (
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-500" />
-                        ) : (
-                          <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-300" />
-                        )}
-                        <span className={dir.exists ? 'font-mono' : 'font-mono text-neutral-400'}>
-                          {dir.path}
-                          {!dir.exists && '（不存在）'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <div className="text-xs font-medium text-neutral-500">检测到的模型</div>
-                  {localModels.models.length === 0 ? (
-                    <p className="mt-1 text-xs text-neutral-400">
-                      没有检测到模型文件夹（子文件夹里需要有 model.bin）
-                    </p>
-                  ) : (
-                    <ul className="mt-1 space-y-1">
-                      {localModels.models.map(model => (
-                        <li
-                          key={`${model.name}-${model.path}`}
-                          className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs"
-                        >
-                          <span className="font-medium">{model.name}</span>
-                          {model.complete ? (
-                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">
-                              已就绪
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline">缺 model.bin</Badge>
-                          )}
-                          {model.source === 'hf_cache' && (
-                            <Badge variant="secondary">HF 缓存布局</Badge>
-                          )}
-                          <span className="break-all font-mono text-neutral-400">{model.path}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="mt-2 text-xs text-neutral-400">
-                    上方「Whisper 模型大小」要选与本地目录一致的档位（目录叫 whisper-base 就选 base），
-                    否则首次转写仍会去下载另一个档位。
-                  </p>
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
       )}

@@ -3,12 +3,12 @@ import Options from '@/components/Form/DownloaderForm/Options.tsx'
 import ProxyConfig from '@/components/Form/DownloaderForm/ProxyConfig.tsx'
 const Downloader = () => {
   return (
-    <div className={'flex h-full bg-background'}>
-      <div className={'flex flex-1/5 flex-col gap-3 overflow-y-auto border-r border-neutral-200 p-2'}>
+    <div className={'flex h-full min-h-0 bg-background'}>
+      <div className={'flex min-h-0 flex-1/5 flex-col gap-3 overflow-y-auto border-r border-border p-2'}>
         <ProxyConfig />
         <Options></Options>
       </div>
-      <div className={'flex-4/5'}>
+      <div className={'min-h-0 min-w-0 flex-4/5 overflow-y-auto'}>
         <Outlet />
       </div>
     </div>

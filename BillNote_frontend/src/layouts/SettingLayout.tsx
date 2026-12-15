@@ -15,15 +15,13 @@ interface ISettingLayoutProps {
 }
 const SettingLayout = ({ Menu }: ISettingLayoutProps) => {
   return (
-    <div
-      className="h-full w-full"
-      style={{
-        backgroundColor: 'var(--color-muted)',
-      }}
-    >
-      <div className="flex flex-1">
+    // h-full + min-h-0：设置页整体占满窗口；右侧 main 自己滚动。
+    // 以前右侧是 h-screen + overflow-hidden，窗口不最大化时（如 1024×700）
+    // 底部内容（large-v3-turbo 那一行）直接被裁掉且没有滚动条。
+    <div className="bg-muted h-full w-full overflow-hidden">
+      <div className="flex h-full min-h-0">
         {/* 左侧部分：Header + 表单 */}
-        <aside className="bg-background flex w-[300px] flex-col border-r border-border">
+        <aside className="bg-background flex h-full w-[300px] shrink-0 flex-col border-r border-border">
           {/* Header */}
           <header className="flex h-16 items-center justify-between px-6">
             <div className="flex items-center gap-2">
@@ -50,14 +48,14 @@ const SettingLayout = ({ Menu }: ISettingLayoutProps) => {
           </header>
 
           {/* 表单内容 */}
-          <div className="flex-1 overflow-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {/*<NoteForm />*/}
             {Menu}
           </div>
         </aside>
 
-        {/* 右侧预览区域 */}
-        <main className="h-screen flex-1 overflow-hidden">
+        {/* 右侧预览区域：唯一滚动容器 */}
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-background">
           <Outlet />
         </main>
       </div>

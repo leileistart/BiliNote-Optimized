@@ -7,6 +7,17 @@ html, body, #root {
   overflow: hidden;
 }
 
+/* 窗口底色跟随主题：暗色下即便 React 还没渲染完、或内容比窗口矮，
+   桌面端 WebView 也不会露出整块白色（用户反馈的「底部白块」）。 */
+html {
+  background-color: var(--background);
+  color-scheme: light;
+}
+html.dark {
+  background-color: var(--background);
+  color-scheme: dark;
+}
+
 /* 滚动条跟随主题：用 CSS 变量，暗色下自动变深 */
 ::-webkit-scrollbar {
   width: 8px; /* 控制滚动条的宽度 */

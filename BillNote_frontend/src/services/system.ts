@@ -65,6 +65,12 @@ export interface DeployStatus {
   }
   ffmpeg: {
     available: boolean
+    /** 实际探测到的 ffmpeg 可执行文件路径（随包 / 环境变量 / PATH） */
+    path?: string | null
+    /** 命中来源：env（FFMPEG_BIN_PATH）/ bundled（安装目录随包）/ path（系统 PATH） */
+    source?: 'env' | 'bundled' | 'path' | null
+    /** 后端按顺序检查过的候选路径，缺失时用于自查 */
+    checked_paths?: string[]
   }
 }
 

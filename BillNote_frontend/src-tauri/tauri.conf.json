@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "BiliNote",
-  "version": "2.4.4",
+  "version": "2.5.0",
   "identifier": "com.jefferyhuang.bilinote",
   "build": {
     "frontendDist": "../dist",
@@ -16,6 +16,9 @@
         "title": "BiliNote",
         "width": 1600,
         "height": 1000,
+        "minWidth": 960,
+        "minHeight": 620,
+        "backgroundColor": "#ffffff",
         "resizable": true,
         "fullscreen": false,
         "devtools": true,

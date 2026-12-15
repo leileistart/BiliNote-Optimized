@@ -323,5 +323,56 @@ class TestDownloadSkippedWhenLocalModelReady(_LocalModelsCase):
                 sys.modules["huggingface_hub"] = orig
 
 
+class TestExtraSearchDirs(_LocalModelsCase):
+    """回归：2.5.0 用户把模型放在安装目录的 backend/models/whisper 却显示「未下载」。
+
+    默认扫描目录必须覆盖：安装目录下 models/whisper、backend/models/whisper，
+    以及 %APPDATA% / %LOCALAPPDATA% 下的 BiliNote/models/whisper。
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.install = self.base / "install"
+        self.install.mkdir()
+        self._orig_install = lm._install_dir
+        lm._install_dir = lambda: str(self.install)
+        self._orig_appdata = os.environ.get("APPDATA")
+        self._orig_localappdata = os.environ.get("LOCALAPPDATA")
+        os.environ["APPDATA"] = str(self.base / "appdata")
+        os.environ["LOCALAPPDATA"] = str(self.base / "localappdata")
+        lm.clear_cache()
+
+    def tearDown(self):
+        lm._install_dir = self._orig_install
+        for key, value in (("APPDATA", self._orig_appdata), ("LOCALAPPDATA", self._orig_localappdata)):
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        super().tearDown()
+
+    def test_install_and_appdata_dirs_are_scanned(self):
+        dirs = lm.extra_search_dirs()
+        self.assertIn(os.path.join(str(self.install), "models", "whisper"), dirs)
+        self.assertIn(os.path.join(str(self.install), "backend", "models", "whisper"), dirs)
+        self.assertIn(os.path.join(str(self.base / "appdata"), "BiliNote", "models", "whisper"), dirs)
+        self.assertIn(os.path.join(str(self.base / "localappdata"), "BiliNote", "models", "whisper"), dirs)
+
+    def test_model_in_install_backend_dir_is_resolved(self):
+        # 用户真实布局：<安装目录>/backend/models/whisper/whisper-large-v3-turbo/model.bin
+        _write(self.install / "backend" / "models" / "whisper" / "whisper-large-v3-turbo" / "model.bin")
+        _write(self.install / "models" / "whisper" / "whisper-base" / "model.bin")
+        lm.clear_cache()
+
+        self.assertEqual(
+            lm.resolve_local_model("base"),
+            str(self.install / "models" / "whisper" / "whisper-base"),
+        )
+        self.assertEqual(
+            lm.resolve_local_model("large-v3-turbo"),
+            str(self.install / "backend" / "models" / "whisper" / "whisper-large-v3-turbo"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

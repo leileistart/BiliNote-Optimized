@@ -62,7 +62,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-full flex-col overflow-hidden">
       <ResizablePanelGroup direction="horizontal" className="h-full w-full" onLayout={handleLayout}>
         {/* 左边表单 */}
         <ResizablePanel
