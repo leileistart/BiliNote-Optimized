@@ -24,23 +24,21 @@ from sqlalchemy.orm import Session
 
 from app.db import task_dao
 from app.utils.logger import get_logger
+from app.utils.url_parser import detect_platform as _detect_platform_by_url
 
 logger = get_logger(__name__)
 
 # 平台 -> 允许的域名后缀（含子域）。判定只认 host，避免
 # "https://example.com/?q=douyin" 这类伪链接混进来。
-PLATFORM_HOSTS: Dict[str, Tuple[str, ...]] = {
-    "bilibili": ("bilibili.com", "b23.tv"),
-    "youtube": ("youtube.com", "youtu.be", "youtube-nocookie.com"),
-    "douyin": ("douyin.com", "iesdouyin.com"),
-    "kuaishou": ("kuaishou.com", "chenzhongtech.com"),
-}
-
+# 真正的判定逻辑收敛到 app.utils.url_parser.detect_platform（唯一真相源），
+# 这里只保留标签表供接口提示文案使用。
 PLATFORM_LABELS = {
     "bilibili": "B站",
     "youtube": "YouTube",
     "douyin": "抖音",
     "kuaishou": "快手",
+    "xiaohongshu": "小红书",
+    "xiaoyuzhou": "小宇宙",
 }
 
 DEFAULT_QUALITY = "medium"
@@ -60,21 +58,12 @@ def _host(url: str) -> str:
 
 
 def detect_platform(url: str) -> Optional[str]:
-    """按域名识别平台；不支持或非 http(s) 链接返回 None。"""
-    text = str(url or "").strip()
-    if not text:
-        return None
-    parsed = urlparse(text)
-    if parsed.scheme not in ("http", "https"):
-        return None
-    host = (parsed.hostname or "").lower()
-    if not host:
-        return None
-    for platform, suffixes in PLATFORM_HOSTS.items():
-        for suffix in suffixes:
-            if host == suffix or host.endswith("." + suffix):
-                return platform
-    return None
+    """按域名识别平台；不支持或非 http(s) 链接返回 None。
+
+    实现委托给 app.utils.url_parser.detect_platform，避免多处维护域名表
+    出现「网页端能识别、手机投递识别不了」的分裂。
+    """
+    return _detect_platform_by_url(url)
 
 
 _VIDEO_ID_PATTERNS = {

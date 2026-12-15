@@ -21,7 +21,7 @@ from app.services.note import NoteGenerator, logger
 from app.services.task_event_bus import TaskEventBus
 from app.services.task_serial_executor import task_serial_executor
 from app.utils.response import ResponseWrapper as R
-from app.utils.url_parser import extract_video_id
+from app.utils.url_parser import detect_platform, extract_video_id
 from app.validators.video_url_validator import is_supported_video_url
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
@@ -57,10 +57,22 @@ class VideoRequest(BaseModel):
     # 长视频分层摘要质量档位：economy(省钱) / standard(标准) / fine(精细)。
     # 留空时由后端按视频时长自动判断；短视频仍走原有一次性总结。
     quality_tier: Optional[str] = None
+    # 内容形态：null(自动识别) / "video"(视频) / "images"(图文)。
+    # 目前只有小红书有图文通道；留空时由下载器按笔记页判断是视频还是图文。
+    note_type: Optional[str] = None
     # 客户端（如浏览器插件）已经在用户浏览器里抓到字幕，直接传给后端复用，
     # 跳过 download_subtitles 和音频转写。形如：
     #   {"language": "zh", "full_text": "...", "segments": [{"start","end","text"}, ...]}
     prefetched_transcript: Optional[dict] = None
+
+    @field_validator("note_type")
+    def validate_note_type(cls, v):
+        if v is None:
+            return v
+        value = str(v).strip().lower()
+        if value not in ("video", "images"):
+            raise ValueError("note_type 只支持 null / video / images")
+        return value
 
     @field_validator("video_url")
     def validate_supported_url(cls, v):
@@ -100,6 +112,7 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
         "video_understanding": bool(data.video_understanding),
         "video_interval": data.video_interval or 0,
         "grid_size": list(data.grid_size or []),
+        "note_type": data.note_type,
     }
 
 
@@ -146,7 +159,7 @@ def _persist_prefetched_transcript(task_id: str, transcript: dict) -> None:
 def run_note_task(task_id: str, video_url: str, platform: str, quality: DownloadQuality,
                   link: bool = False, screenshot: bool = False, model_name: str = None, provider_id: str = None,
                   _format: list = None, style: str = None, extras: str = None, video_understanding: bool = False,
-                  video_interval=0, grid_size=[], quality_tier: str = None
+                  video_interval=0, grid_size=[], quality_tier: str = None, note_type: str = None
                   ):
 
     if not model_name or not provider_id:
@@ -177,6 +190,7 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
             video_interval=video_interval,
             grid_size=grid_size,
             quality_tier=quality_tier,
+            note_type=note_type,
         )
 
     logger.info(f"任务进入执行队列 (task_id={task_id})")
@@ -306,7 +320,21 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
                     },
                 )
 
-        video_id = extract_video_id(data.video_url, data.platform)
+        # 平台以服务端识别结果为准：客户端（浏览器插件 / 旧版前端）传错 platform 时，
+        # 按 URL 纠正并记 warning，避免「选了 B 站却贴了小红书链接」直接解析失败。
+        platform = data.platform
+        detected = detect_platform(str(data.video_url))
+        if detected:
+            if detected != data.platform:
+                logger.warning(
+                    f"平台识别与客户端不一致，以 URL 为准：client={data.platform} "
+                    f"server={detected} url={data.video_url}"
+                )
+            platform = detected
+        if data.note_type == "images" and platform != "xiaohongshu":
+            return R.error(msg="图文模式目前仅支持小红书", code=300101)
+
+        video_id = extract_video_id(data.video_url, platform)
         # if not video_id:
         #     raise HTTPException(status_code=400, detail="无法提取视频 ID")
         # existing = get_task_by_video(video_id, data.platform)
@@ -328,7 +356,7 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         record, _created, deduped = task_dao.create_task(
             task_id=task_id,
             video_id=video_id,
-            platform=data.platform,
+            platform=platform,
             video_url=data.video_url,
             params=_task_params_snapshot(data),
             dedupe=not data.task_id,
@@ -355,10 +383,10 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
             except Exception as e:
                 logger.warning(f"写入预取字幕失败 (task_id={task_id}): {e}")
 
-        background_tasks.add_task(run_note_task, task_id, data.video_url, data.platform, data.quality, data.link,
+        background_tasks.add_task(run_note_task, task_id, data.video_url, platform, data.quality, data.link,
                                   data.screenshot, data.model_name, data.provider_id, data.format, data.style,
                                   data.extras, data.video_understanding, data.video_interval, data.grid_size,
-                                  data.quality_tier)
+                                  data.quality_tier, data.note_type)
         return R.success({"task_id": task_id})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
