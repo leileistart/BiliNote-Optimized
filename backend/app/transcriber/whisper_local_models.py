@@ -146,8 +146,15 @@ def get_default_dir() -> str:
 
 
 def get_effective_dir() -> str:
-    """下载 / HF cache 判定使用的目录：设置项 > 环境变量 > 默认目录。"""
-    return get_configured_dir() or get_env_dir() or get_default_dir()
+    """下载 / HF cache 判定使用的目录：设置项 > 环境变量 > 默认目录。
+
+    设置项指向的目录如果后来被删了（拔掉移动硬盘、手动删文件夹），回落到默认目录，
+    避免下载直接失败。
+    """
+    for candidate in (get_configured_dir(), get_env_dir()):
+        if candidate and os.path.isdir(candidate):
+            return candidate
+    return get_default_dir()
 
 
 def _install_dir() -> Optional[str]:
