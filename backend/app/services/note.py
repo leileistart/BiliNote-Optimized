@@ -23,7 +23,7 @@ from app.enmus.exception import NoteErrorEnum, ProviderErrorEnum
 from app.enmus.error_code import TaskErrorCode
 from app.enmus.task_status_enums import TaskStatus
 from app.enmus.note_enums import DownloadQuality
-from app.exceptions.note import NoteError
+from app.exceptions.note import AudioEngineLimitError, NoteError
 from app.exceptions.provider import ProviderError
 from app.gpt.base import GPT
 from app.gpt.gpt_factory import GPTFactory
@@ -390,6 +390,7 @@ class NoteGenerator:
                     transcript_cache_file=transcript_cache_file,
                     status_phase=TaskStatus.TRANSCRIBING,
                     task_id=task_id,
+                    duration=float(audio_meta.duration or 0),
                 )
 
             # 3. GPT 总结
@@ -415,6 +416,7 @@ class NoteGenerator:
                     formats=_format,
                     audio_meta=audio_meta,
                     platform=platform,
+                    media_type=audio_meta.media_type,
                 )
 
             markdown = prepend_source_link(markdown, str(video_url))
@@ -886,9 +888,15 @@ class NoteGenerator:
                                  code=TaskErrorCode.AUDIO_DOWNLOAD_FAILED,
                                  message=f"元信息提取失败，将尝试完整下载：{exc}")
 
-        # 判断是否需要下载视频
-        need_video = screenshot or video_understanding
-        if screenshot and not grid_size:
+        # 判断是否需要下载视频（纯音频播客永远不需要）
+        media_type = getattr(downloader, "media_type", "video")
+        need_video = (screenshot or video_understanding) and media_type != "audio"
+        if media_type == "audio" and (screenshot or video_understanding):
+            self._emit_event(
+                task_id, "info", status_phase.value, sub="AUDIO_FETCHING",
+                message="该内容为纯音频节目，已自动忽略「截图 / 视频理解」选项",
+            )
+        if need_video and screenshot and not grid_size:
             grid_size = [2, 2]
 
         frame_interval = video_interval if video_interval and video_interval > 0 else 6
@@ -953,6 +961,7 @@ class NoteGenerator:
         transcript_cache_file: Path,
         status_phase: TaskStatus,
         task_id: Optional[str] = None,
+        duration: float = 0,
     ) -> TranscriptResult | None:
         """
         优先获取平台字幕，没有则 fallback 到音频转写
@@ -963,6 +972,7 @@ class NoteGenerator:
         :param transcript_cache_file: 缓存文件路径
         :param status_phase: 状态枚举
         :param task_id: 任务 ID
+        :param duration: 音频时长（秒），用于转写引擎容量预检
         :return: TranscriptResult 对象
         """
         self._update_status(task_id, status_phase)
@@ -1002,6 +1012,32 @@ class NoteGenerator:
             audio_file=audio_file,
             transcript_cache_file=transcript_cache_file,
             status_phase=status_phase,
+            duration=duration,
+        )
+
+    def _ensure_transcriber_capacity(self, audio_file: str, duration: float = 0) -> None:
+        """在线转写引擎的容量预检（当前只对 Groq 的单文件 18MB 限制生效）。
+
+        超过上限时在调用引擎之前就失败，并给出「改用本地 Whisper / 必剪」的
+        中文建议，避免用户对着 Groq 的 413 报错猜原因。
+        """
+        if self.transcriber_type != "groq":
+            return
+        limit = int(os.getenv("GROQ_MAX_AUDIO_BYTES", str(18 * 1024 * 1024)))
+        actual = 0
+        try:
+            if audio_file and os.path.exists(audio_file):
+                actual = os.path.getsize(audio_file)
+        except OSError:
+            actual = 0
+        # 还没下载到文件时按 64kbps mp3 估算：每秒约 8000 字节
+        estimated = int(float(duration or 0) * 8000)
+        size = max(actual, estimated)
+        if size <= limit:
+            return
+        raise AudioEngineLimitError(
+            f"音频约 {size / (1024 * 1024):.1f}MB，超过 Groq 单文件上限 "
+            f"{limit / (1024 * 1024):.0f}MB（时长约 {_fmt_dur(duration)}）"
         )
 
     def _transcribe_audio(
@@ -1009,6 +1045,7 @@ class NoteGenerator:
         audio_file: str,
         transcript_cache_file: Path,
         status_phase: TaskStatus,
+        duration: float = 0,
     ) -> TranscriptResult | None:
         """
         1. 检查转写缓存；若存在则尝试加载，否则调用转写器生成并缓存。
@@ -1017,6 +1054,7 @@ class NoteGenerator:
         :param audio_file: 音频文件本地路径
         :param transcript_cache_file: 转写结果缓存路径
         :param status_phase: 对应的状态枚举，如 TaskStatus.TRANSCRIBING
+        :param duration: 音频时长（秒），用于在线引擎容量预检
         :return: TranscriptResult 对象
         """
         task_id = transcript_cache_file.stem.split("_")[0]
@@ -1031,6 +1069,9 @@ class NoteGenerator:
                 return TranscriptResult(language=data["language"], full_text=data["full_text"], segments=segments)
             except Exception as e:
                 logger.warning(f"加载转写缓存失败，将重新转写：{e}")
+
+        # 容量预检：超限的音频不要发给在线引擎（Groq 18MB），直接给中文建议
+        self._ensure_transcriber_capacity(audio_file, duration)
 
         # 调用转写器
         self._emit_event(task_id, "progress", status_phase.value, sub="MODEL_LOADING",
@@ -1311,6 +1352,7 @@ class NoteGenerator:
         formats: List[str],
         audio_meta: AudioDownloadResult,
         platform: str,
+        media_type: str = "video",
     ) -> str:
         """
         对生成的 Markdown 做后期处理：插入截图和/或插入链接。
@@ -1320,15 +1362,22 @@ class NoteGenerator:
         :param formats: 包含 'link' 或 'screenshot' 的列表
         :param audio_meta: AudioDownloadResult 元信息，用于链接替换
         :param platform: 平台标识，用于链接替换
+        :param media_type: 内容形态；纯音频时跳过截图（没有视频帧可截）
         :return: 处理后的 Markdown 字符串
         """
-        if "screenshot" in formats and video_path:
+        effective_formats = list(formats or [])
+        if media_type == "audio" and "screenshot" in effective_formats:
+            # 播客没有画面：用户勾了截图也只能忽略，不能让流程失败
+            logger.info("纯音频内容跳过截图插入")
+            effective_formats = [f for f in effective_formats if f != "screenshot"]
+
+        if "screenshot" in effective_formats and video_path:
             try:
                 markdown = self._insert_screenshots(markdown, video_path)
             except Exception as exc:
                 logger.warning("截图插入失败，跳过该步骤")
 
-        if "link" in formats:
+        if "link" in effective_formats:
             try:
                 markdown = replace_content_markers(markdown, video_id=audio_meta.video_id, platform=platform)
             except Exception as e:
