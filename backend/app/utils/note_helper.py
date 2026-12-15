@@ -34,9 +34,12 @@ def prepend_source_link(markdown: str | None, source_url: str) -> str | None:
 def replace_content_markers(markdown: str, video_id: str, platform: str = 'bilibili') -> str:
     """
     替换 *Content-04:16*、Content-04:16 或 Content-[04:16] 为超链接，跳转到对应平台视频的时间位置
+
+    小红书 / 小宇宙没有稳定的「带 t= 参数」时间跳转（链接形态会变、播客页不认），
+    因此这两个平台只输出纯文本 `[mm:ss]`，不生成伪时间链接。
     """
-    # 匹配三种形式：*Content-04:16*、Content-04:16、Content-[04:16]
-    pattern = r"(?:\*?)Content-(?:\[(\d{2}):(\d{2})\]|(\d{2}):(\d{2}))"
+    # 匹配三种形式：*Content-04:16*、Content-04:16、Content-[04:16]，连同前后星号一起吃掉
+    pattern = r"(?:\*?)Content-(?:\[(\d{2}):(\d{2})\]|(\d{2}):(\d{2}))(?:\*?)"
 
     safe_video_id = video_id
 
@@ -57,6 +60,9 @@ def replace_content_markers(markdown: str, video_id: str, platform: str = 'bilib
             url = f"https://www.douyin.com/video/{video_id}"
             url = f"https://www.douyin.com/video/{safe_video_id}"
             return f"[原片 @ {mm}:{ss}]({url})"
+        elif platform in ('xiaohongshu', 'xiaoyuzhou'):
+            # 纯文本时间戳：保留可读性，但不生成会 404 的伪跳转链接
+            return f"[{mm}:{ss}]"
         else:
             return f"({mm}:{ss})"
 

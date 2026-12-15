@@ -21,7 +21,7 @@ from app.services.note import NoteGenerator, logger
 from app.services.task_event_bus import TaskEventBus
 from app.services.task_serial_executor import task_serial_executor
 from app.utils.response import ResponseWrapper as R
-from app.utils.url_parser import extract_video_id
+from app.utils.url_parser import detect_platform, extract_video_id
 from app.validators.video_url_validator import is_supported_video_url
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
@@ -57,10 +57,22 @@ class VideoRequest(BaseModel):
     # 长视频分层摘要质量档位：economy(省钱) / standard(标准) / fine(精细)。
     # 留空时由后端按视频时长自动判断；短视频仍走原有一次性总结。
     quality_tier: Optional[str] = None
+    # 内容形态：null(自动识别) / "video"(视频) / "images"(图文)。
+    # 目前只有小红书有图文通道；留空时由下载器按笔记页判断是视频还是图文。
+    note_type: Optional[str] = None
     # 客户端（如浏览器插件）已经在用户浏览器里抓到字幕，直接传给后端复用，
     # 跳过 download_subtitles 和音频转写。形如：
     #   {"language": "zh", "full_text": "...", "segments": [{"start","end","text"}, ...]}
     prefetched_transcript: Optional[dict] = None
+
+    @field_validator("note_type")
+    def validate_note_type(cls, v):
+        if v is None:
+            return v
+        value = str(v).strip().lower()
+        if value not in ("video", "images"):
+            raise ValueError("note_type 只支持 null / video / images")
+        return value
 
     @field_validator("video_url")
     def validate_supported_url(cls, v):
@@ -77,6 +89,38 @@ class VideoRequest(BaseModel):
 
 NOTE_OUTPUT_DIR = os.getenv("NOTE_OUTPUT_DIR", "note_results")
 UPLOAD_DIR = "uploads"
+
+# 图片代理白名单：域名 -> 拉图时需要带的 Referer。
+# 只放行这些图片 CDN，避免 /api/image_proxy 变成可访问任意地址的开放代理。
+IMAGE_PROXY_REFERERS = {
+    "hdslb.com": "https://www.bilibili.com/",
+    "bilibili.com": "https://www.bilibili.com/",
+    "xhscdn.com": "https://www.xiaohongshu.com/",
+    "xiaohongshu.com": "https://www.xiaohongshu.com/",
+    "xyzcdn.net": "https://www.xiaoyuzhoufm.com/",
+    "xiaoyuzhoufm.com": "https://www.xiaoyuzhoufm.com/",
+    "ytimg.com": "https://www.youtube.com/",
+    "douyinpic.com": "https://www.douyin.com/",
+    "douyinstatic.com": "https://www.douyin.com/",
+    "kuaishou.com": "https://www.kuaishou.com/",
+}
+
+
+def get_image_proxy_referer(url: str) -> Optional[str]:
+    """按来源域名返回 Referer；不在白名单内返回 None（调用方应拒绝）。"""
+    try:
+        parsed = urlparse(str(url or ""))
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return None
+    for suffix, referer in IMAGE_PROXY_REFERERS.items():
+        if host == suffix or host.endswith("." + suffix):
+            return referer
+    return None
 
 
 def _task_params_snapshot(data: VideoRequest) -> dict:
@@ -100,6 +144,7 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
         "video_understanding": bool(data.video_understanding),
         "video_interval": data.video_interval or 0,
         "grid_size": list(data.grid_size or []),
+        "note_type": data.note_type,
     }
 
 
@@ -146,7 +191,7 @@ def _persist_prefetched_transcript(task_id: str, transcript: dict) -> None:
 def run_note_task(task_id: str, video_url: str, platform: str, quality: DownloadQuality,
                   link: bool = False, screenshot: bool = False, model_name: str = None, provider_id: str = None,
                   _format: list = None, style: str = None, extras: str = None, video_understanding: bool = False,
-                  video_interval=0, grid_size=[], quality_tier: str = None
+                  video_interval=0, grid_size=[], quality_tier: str = None, note_type: str = None
                   ):
 
     if not model_name or not provider_id:
@@ -177,6 +222,7 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
             video_interval=video_interval,
             grid_size=grid_size,
             quality_tier=quality_tier,
+            note_type=note_type,
         )
 
     logger.info(f"任务进入执行队列 (task_id={task_id})")
@@ -306,7 +352,21 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
                     },
                 )
 
-        video_id = extract_video_id(data.video_url, data.platform)
+        # 平台以服务端识别结果为准：客户端（浏览器插件 / 旧版前端）传错 platform 时，
+        # 按 URL 纠正并记 warning，避免「选了 B 站却贴了小红书链接」直接解析失败。
+        platform = data.platform
+        detected = detect_platform(str(data.video_url))
+        if detected:
+            if detected != data.platform:
+                logger.warning(
+                    f"平台识别与客户端不一致，以 URL 为准：client={data.platform} "
+                    f"server={detected} url={data.video_url}"
+                )
+            platform = detected
+        if data.note_type == "images" and platform != "xiaohongshu":
+            return R.error(msg="图文模式目前仅支持小红书", code=300101)
+
+        video_id = extract_video_id(data.video_url, platform)
         # if not video_id:
         #     raise HTTPException(status_code=400, detail="无法提取视频 ID")
         # existing = get_task_by_video(video_id, data.platform)
@@ -328,7 +388,7 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         record, _created, deduped = task_dao.create_task(
             task_id=task_id,
             video_id=video_id,
-            platform=data.platform,
+            platform=platform,
             video_url=data.video_url,
             params=_task_params_snapshot(data),
             dedupe=not data.task_id,
@@ -355,10 +415,10 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
             except Exception as e:
                 logger.warning(f"写入预取字幕失败 (task_id={task_id}): {e}")
 
-        background_tasks.add_task(run_note_task, task_id, data.video_url, data.platform, data.quality, data.link,
+        background_tasks.add_task(run_note_task, task_id, data.video_url, platform, data.quality, data.link,
                                   data.screenshot, data.model_name, data.provider_id, data.format, data.style,
                                   data.extras, data.video_understanding, data.video_interval, data.grid_size,
-                                  data.quality_tier)
+                                  data.quality_tier, data.note_type)
         return R.success({"task_id": task_id})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -378,6 +438,8 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         "message": status_content.get("message", ""),
         "events": status_content.get("events", []),
         "updated_at": status_content.get("updated_at"),
+        # 内容形态：video / audio / images，前端据此隐藏截图等不适用的产物入口
+        "media_type": status_content.get("media_type") or "video",
     }
     # 错误信息（仅失败时存在）：code 供前端做 i18n，title/detail/suggestion 是直接能显示的中文
     if status_content.get("code"):
@@ -408,6 +470,10 @@ def get_task_status(task_id: str):
                     result_content = json.load(rf)
                 payload = _task_payload(status_content, task_id, status)
                 payload["result"] = result_content
+                # 以结果里的 audio_meta 为准（状态文件可能没来得及写 media_type）
+                meta_media_type = (result_content.get("audio_meta") or {}).get("media_type")
+                if meta_media_type:
+                    payload["media_type"] = meta_media_type
                 return R.success(payload)
             else:
                 # 理论上不会出现，保险处理
@@ -534,8 +600,14 @@ def task_stream(task_id: str):
 
 @router.get("/image_proxy")
 async def image_proxy(request: Request, url: str):
+    # 域名白名单 + 按来源设置 Referer：小红书 / 小宇宙的图片 CDN 会校验 Referer，
+    # 同时拒绝非白名单地址，避免变成开放代理。
+    referer = get_image_proxy_referer(url)
+    if not referer:
+        raise HTTPException(status_code=403, detail="图片域名不在白名单内，已拒绝代理")
+
     headers = {
-        "Referer": "https://www.bilibili.com/",
+        "Referer": referer,
         "User-Agent": request.headers.get("User-Agent", ""),
     }
 

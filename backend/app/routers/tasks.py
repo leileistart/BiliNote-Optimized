@@ -193,4 +193,6 @@ def _schedule_retry(background_tasks: BackgroundTasks, task_id: str, params: dic
         bool(params.get("video_understanding", False)),
         params.get("video_interval") or 0,
         params.get("grid_size") or [],
+        params.get("quality_tier"),
+        params.get("note_type"),
     )

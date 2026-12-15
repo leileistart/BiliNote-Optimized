@@ -19,15 +19,34 @@ note_styles = [
     {'label': '会议纪要', 'value': 'meeting_minutes'}
 ]
 
+# 内容形态提示：BASE_PROMPT 默认按「视频转录」写，图文 / 播客需要显式纠正，
+# 否则模型会输出「本视频讲述了…」这种与内容形态不符的表述。
+CONTENT_TYPE_HINTS = {
+    'images': (
+        '内容形态补充：这是一篇 **图文笔记**（多张配图 + 文字正文），不是视频。\n'
+        '- 不要使用「本视频」「视频中」「UP 主」等措辞，改用「这篇笔记」「图中」「作者」。\n'
+        '- 不要输出任何时间戳 / 原片跳转标记。'
+    ),
+    'audio': (
+        '内容形态补充：这是一期 **播客音频**节目，没有画面。\n'
+        '- 不要使用「本视频」「视频中」等措辞，改用「这一期节目」「主播」。\n'
+        '- 不要生成截图标记。'
+    ),
+}
+
 
 # 生成 BASE_PROMPT 函数
-def generate_base_prompt(title, segment_text, tags, _format=None, style=None, extras=None):
+def generate_base_prompt(title, segment_text, tags, _format=None, style=None, extras=None, note_type=None):
     # 生成 Base Prompt 开头部分
     prompt = BASE_PROMPT.format(
         video_title=title,
         segment_text=segment_text,
         tags=tags
     )
+
+    content_hint = CONTENT_TYPE_HINTS.get(str(note_type or '').strip().lower())
+    if content_hint:
+        prompt += "\n" + content_hint + "\n"
 
     # 添加用户选择的格式
     if _format:

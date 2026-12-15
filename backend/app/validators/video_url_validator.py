@@ -9,12 +9,23 @@ SUPPORTED_PLATFORMS = {
     "kuaishou": "kuaishou"
 }
 
+# 新增平台的链接白名单：只放行「笔记 / 单集」页，整档播客页（/podcast/）也放行，
+# 由下载器返回 xyz_episode_required，错误提示比「不支持该平台」更准确。
+NEW_PLATFORM_PATTERNS = {
+    "xiaohongshu": r"(https?://)?(www\.)?xiaohongshu\.com/(explore|discovery/item)/[0-9a-zA-Z]+",
+    "xiaoyuzhou": r"(https?://)?(www\.)?xiaoyuzhoufm\.com/(episode|podcast)/[0-9a-zA-Z]+",
+}
+
+# 短链域名：先放行，真实形态由 url_parser.resolve_short_url 在下载阶段解析
+SHORT_LINK_HOSTS = frozenset({"b23.tv", "xhslink.com", "xhslink.cn", "xyzfm.link"})
+
 
 def is_supported_video_url(url: str) -> bool:
     parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
 
-    # 检查是否为Bilibili的短链接
-    if parsed.netloc == "b23.tv":
+    # 检查是否为短链接（B 站 / 小红书 / 小宇宙）
+    if host in SHORT_LINK_HOSTS:
         return True
 
     for name, pattern in SUPPORTED_PLATFORMS.items():
@@ -24,6 +35,10 @@ def is_supported_video_url(url: str) -> bool:
         else:
             if re.match(pattern, url):
                 return True
+
+    for pattern in NEW_PLATFORM_PATTERNS.values():
+        if re.match(pattern, url):
+            return True
     return False
 
 
