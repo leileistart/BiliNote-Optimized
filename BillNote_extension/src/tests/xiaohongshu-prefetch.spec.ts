@@ -34,7 +34,7 @@ describe('xiaohongshu-prefetch', () => {
 
   it('解析 noteDetailMap 的图文笔记', () => {
     expect(parseXiaohongshuInitialState(noteDetail())).toEqual({
-      note_type: 'image',
+      note_type: 'images',
       desc: '这周的citywalk路线整理好了',
       images: [
         'https://sns-webpic-qc.xhscdn.com/a.jpg',
@@ -65,7 +65,7 @@ describe('xiaohongshu-prefetch', () => {
       },
     })
     expect(parsed).toEqual({
-      note_type: 'image',
+      note_type: 'images',
       desc: '旧版结构',
       images: ['https://sns-webpic-qc.xhscdn.com/old.jpg'],
     })

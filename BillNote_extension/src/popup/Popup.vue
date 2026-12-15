@@ -136,7 +136,7 @@ const activeCover = computed(() => activeTask.value?.result?.audio_meta?.cover_u
 const activeTitle = computed(() => getTaskDisplayTitle(activeTask.value, tabTitle.value))
 
 // 内容形态以后端返回的 media_type 为准（小红书图文/视频、小宇宙音频）
-const MEDIA_TYPE_LABELS: Record<string, string> = { video: '视频', image: '图文', audio: '音频' }
+const MEDIA_TYPE_LABELS: Record<string, string> = { video: '视频', images: '图文', audio: '音频' }
 const activeMediaType = computed(() => {
   const raw = activeTask.value?.result?.media_type
   if (!raw)

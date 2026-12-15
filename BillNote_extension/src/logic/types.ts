@@ -2,7 +2,7 @@
 export type Platform = 'bilibili' | 'youtube' | 'douyin' | 'kuaishou' | 'xiaohongshu' | 'xiaoyuzhou' | 'local'
 export type Quality = 'fast' | 'medium' | 'slow'
 // 内容形态：小红书视频/图文、小宇宙音频；未识别时留空
-export type NoteType = 'video' | 'image' | 'audio'
+export type NoteType = 'video' | 'images' | 'audio'
 
 export type TaskStatus =
   | 'PENDING'
@@ -76,7 +76,7 @@ export interface NoteResult {
     cover_url?: string
     [k: string]: unknown
   }
-  // 后端解析出的内容形态（video / image / audio），popup 展示时读这里
+  // 后端解析出的内容形态（video / images / audio），popup 展示时读这里
   media_type?: string
 }
 

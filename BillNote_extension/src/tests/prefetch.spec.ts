@@ -22,7 +22,7 @@ const XYZ_PREFETCH = {
 }
 
 const XHS_PREFETCH = {
-  note_type: 'image' as const,
+  note_type: 'images' as const,
   desc: '这周的citywalk路线',
   images: ['https://sns-webpic-qc.xhscdn.com/a.jpg'],
 }
@@ -34,13 +34,13 @@ describe('attachPrefetch', () => {
     expect(body.prefetched_meta).toEqual(XYZ_PREFETCH)
   })
 
-  it('小红书图文预取完整时带上 desc/images 与 note_type=image', () => {
+  it('小红书图文预取完整时带上 desc/images 与 note_type=images', () => {
     const body = attachPrefetch(
       { ...BASE, video_url: 'https://www.xiaohongshu.com/explore/66c1', platform: 'xiaohongshu' },
       'xiaohongshu',
       XHS_PREFETCH,
     )
-    expect(body.note_type).toBe('image')
+    expect(body.note_type).toBe('images')
     expect(body.prefetched_meta).toEqual({ desc: XHS_PREFETCH.desc, images: XHS_PREFETCH.images })
   })
 
@@ -51,7 +51,7 @@ describe('attachPrefetch', () => {
   })
 
   it('小红书未识别出内容形态时 note_type 留空', () => {
-    const body = attachPrefetch(BASE, 'xiaohongshu', { note_type: 'image', desc: 'x', images: [] })
+    const body = attachPrefetch(BASE, 'xiaohongshu', { note_type: 'images', desc: 'x', images: [] })
     expect(body.note_type).toBeNull()
     expect('prefetched_meta' in body).toBe(false)
   })

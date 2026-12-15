@@ -2,7 +2,8 @@
 // 内容脚本（隔离世界）读不到页面 window 变量，所以直接取脚本源码再解析 JSON。
 // 纯可选增强：任何一步失败都返回 null，静默回落到后端自己解析页面。
 
-export type XiaohongshuNoteType = 'video' | 'image'
+// 与后端 note_type / media_type 契约一致：图文形态是 'images'（复数）
+export type XiaohongshuNoteType = 'video' | 'images'
 
 export interface XiaohongshuPrefetch {
   note_type: XiaohongshuNoteType
@@ -49,13 +50,14 @@ function pickNoteType(note: AnyRecord): XiaohongshuNoteType | null {
   const type = (pickString(note.type) || pickString(note.noteType)).toLowerCase()
   if (type === 'video')
     return 'video'
-  if (type === 'normal' || type === 'image' || type === 'pic')
-    return 'image'
+  // 页面自身用 normal/image/pic 表示图文，统一映射成后端契约的 'images'
+  if (type === 'normal' || type === 'image' || type === 'images' || type === 'pic')
+    return 'images'
   // 没写 type 但带视频信息时按视频处理
   if (asRecord(note.video))
     return 'video'
   if (Array.isArray(note.imageList))
-    return 'image'
+    return 'images'
   return null
 }
 
@@ -103,7 +105,7 @@ export function isCompleteXiaohongshuPrefetch(value: unknown): value is Xiaohong
   const v = asRecord(value)
   if (!v)
     return false
-  return (v.note_type === 'video' || v.note_type === 'image')
+  return (v.note_type === 'video' || v.note_type === 'images')
     && Array.isArray(v.images)
     && v.images.length > 0
 }
