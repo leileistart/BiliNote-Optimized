@@ -137,6 +137,14 @@ const DownloaderForm = () => {
     }
   }
 
+  if (!id) {
+    return (
+      <div className="text-muted-foreground p-4 text-sm">
+        从左侧选择一个平台，查看并填写它的 Cookie。
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="flex items-center gap-2 p-4 text-muted-foreground">

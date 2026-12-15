@@ -4,7 +4,7 @@ import ProxyConfig from '@/components/Form/DownloaderForm/ProxyConfig.tsx'
 const Downloader = () => {
   return (
     <div className={'flex h-full min-h-0 bg-background'}>
-      <div className={'flex min-h-0 flex-1/5 flex-col gap-3 overflow-y-auto border-r border-border p-2'}>
+      <div className={'flex min-h-0 w-[210px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-2'}>
         <ProxyConfig />
         <Options></Options>
       </div>

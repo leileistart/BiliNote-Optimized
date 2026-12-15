@@ -97,6 +97,8 @@ function App() {
                   <Route path=":id" element={<ProviderForm />} />
                 </Route>
                 <Route path="download" element={<Downloader />}>
+                  {/* 只进「下载配置」时右栏默认展示哔哩哔哩，避免整块空白 */}
+                  <Route index element={<Navigate to="bilibili" replace />} />
                   <Route path=":id" element={<DownloaderForm />} />
                 </Route>
                 <Route path="transcriber" element={<TranscriberPage />} />

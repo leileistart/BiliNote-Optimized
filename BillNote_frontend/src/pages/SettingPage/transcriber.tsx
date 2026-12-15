@@ -354,18 +354,7 @@ export default function Transcriber() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Alert className="text-sm">
-              <AlertDescription>
-                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
-                <code className="rounded bg-neutral-100 px-1">whisper-base</code>、
-                <code className="rounded bg-neutral-100 px-1">whisper-large-v3-turbo</code>
-                ），子文件夹里需要有 <code className="rounded bg-neutral-100 px-1">model.bin</code>。
-                保存后会自动识别 <code className="rounded bg-neutral-100 px-1">whisper-</code> /{' '}
-                <code className="rounded bg-neutral-100 px-1">faster-whisper-</code> 这类前缀并归一化，
-                检测到可用模型后不会再联网下载。留空则使用安装版默认目录（见下方「实际检查路径」）。
-              </AlertDescription>
-            </Alert>
-
+            {/* 输入框放最前：长说明折叠起来，窗口不最大化时也不用先滚动才能填路径 */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 placeholder="例如 D:\BiliNote\backend\models\whisper（留空恢复默认）"
@@ -385,6 +374,21 @@ export default function Transcriber() {
                 保存并扫描
               </Button>
             </div>
+
+            <details className="rounded-md border border-border px-3 py-2 text-sm">
+              <summary className="text-muted-foreground cursor-pointer select-none text-xs">
+                目录结构说明（子文件夹需含 model.bin，支持 whisper- / faster-whisper- 前缀）
+              </summary>
+              <div className="text-muted-foreground mt-2 text-xs leading-relaxed">
+                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
+                <code className="rounded bg-muted px-1">whisper-base</code>、
+                <code className="rounded bg-muted px-1">whisper-large-v3-turbo</code>
+                ），子文件夹里需要有 <code className="rounded bg-muted px-1">model.bin</code>。
+                保存后会自动识别 <code className="rounded bg-muted px-1">whisper-</code> /{' '}
+                <code className="rounded bg-muted px-1">faster-whisper-</code> 这类前缀并归一化，
+                检测到可用模型后不会再联网下载。留空则扫描安装版默认目录（见下方「实际检查路径」）。
+              </div>
+            </details>
 
             {localModels && (
               <p className="text-xs text-muted-foreground">

@@ -65,8 +65,11 @@ export default function Monitor() {
             }
             await fetchStatus()
             setRecheckNotice('已重新检测')
-        } catch (e: any) {
-            setRecheckNotice(`重新检测失败：${typeof e === 'string' ? e : e?.message || '未知错误'}`)
+        } catch (e: unknown) {
+            const msg = typeof e === 'string'
+                ? e
+                : (e as { message?: string } | null)?.message || '未知错误'
+            setRecheckNotice(`重新检测失败：${msg}`)
         } finally {
             setRechecking(false)
             setTimeout(() => setRecheckNotice(''), 4000)

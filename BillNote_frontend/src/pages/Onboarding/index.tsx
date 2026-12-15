@@ -11,6 +11,7 @@ import {
   restartBackendSidecar,
 } from '@/services/desktop'
 import logo from '@/assets/icon.svg'
+import { Input } from '@/components/ui/input'
 
 // 后端 R.error / ProviderError 的形状是 { code, msg, data }，没有 .message。
 // 直接 ${e} 会渲染成 [object Object]，这里统一抽取可读文案。
@@ -137,7 +138,7 @@ const Onboarding = () => {
         const msg = errText(addErr)
         if (!msg.includes('已存在')) throw addErr
         // 撞名：复用已存在的同名供应商
-        const list: any[] = (await getProviderList({ silent: true })) || []
+        const list = ((await getProviderList({ silent: true })) || []) as unknown as Array<{ id?: string, name?: string }>
         const existing = list.find(p => p?.name === name)
         if (!existing?.id) throw new Error(`供应商「${name}」已存在但无法定位，请换个名字`)
         pid = existing.id
@@ -239,9 +240,8 @@ const Onboarding = () => {
             <p className="text-sm text-muted-foreground">填一个 OpenAI 兼容供应商：DeepSeek / Qwen / Claude / 自托管 / OpenAI 都行。</p>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">供应商名（自取）</span>
-              <input
+              <Input
                 autoFocus
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
                 value={providerName}
                 onChange={e => setProviderName(e.target.value)}
                 onKeyDown={onProviderKeyDown}
@@ -249,8 +249,7 @@ const Onboarding = () => {
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">API 地址</span>
-              <input
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+              <Input
                 value={baseUrl}
                 onChange={e => setBaseUrl(e.target.value)}
                 onKeyDown={onProviderKeyDown}
@@ -258,9 +257,8 @@ const Onboarding = () => {
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">API Key</span>
-              <input
+              <Input
                 type="password"
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
                 value={apiKey}
                 onChange={e => setApiKey(e.target.value)}
                 onKeyDown={onProviderKeyDown}
@@ -268,8 +266,7 @@ const Onboarding = () => {
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted-foreground">模型名（如 gpt-4o-mini / deepseek-chat / qwen-turbo）</span>
-              <input
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded border px-2 py-1"
+              <Input
                 value={modelName}
                 onChange={e => setModelName(e.target.value)}
                 onKeyDown={onProviderKeyDown}
