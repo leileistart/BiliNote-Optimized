@@ -157,15 +157,20 @@ jobs:
           "FFmpeg 随包：$bundled" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
-      # tag 前缀是 installer-v（不是 v），这里按前缀截断，installer-v2.4.4 -> 2.4.4
+      # tag 前缀是 installer-v，版本取前三段数字：installer-v2.4.4 -> 2.4.4，installer-v2.4.4-r2 -> 2.4.4
       - name: 12 tag 构建时同步版本号
         id: version_sync
         if: startsWith(github.ref, 'refs/tags/installer-v')
         working-directory: BillNote_frontend
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#installer-v}"
-          echo "Injecting version $VERSION into tauri.conf.json"
+          RAW="${GITHUB_REF_NAME#installer-v}"
+          VERSION="$(printf '%s' "$RAW" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || true)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::无法从 tag '$GITHUB_REF_NAME' 解析版本号（期望 installer-v<major>.<minor>.<patch>[-后缀]）"
+            exit 1
+          fi
+          echo "tag=$GITHUB_REF_NAME -> version=$VERSION"
           node -e "const f='src-tauri/tauri.conf.json'; const fs=require('fs'); const j=JSON.parse(fs.readFileSync(f,'utf8')); j.version=process.argv[1]; fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');" "$VERSION"
 
       - name: 13 读取产物版本号
@@ -200,26 +205,65 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
 
-          # 先确认 sidecar + _internal（PyInstaller 依赖）确实进了构建输出，
-          # 否则装完会起不来后端，早失败比装完再排查好。
-          $out = 'BillNote_frontend/src-tauri/target/release'
-          if (-not (Test-Path "$out/BiliNoteBackend.exe")) {
-            throw "构建输出缺少后端 sidecar（$out/BiliNoteBackend.exe），请检查第 09 步"
-          }
-          if (-not (Test-Path "$out/_internal")) {
-            throw "构建输出缺少 _internal 依赖目录（$out/_internal），请检查 tauri.conf.json 的 resources 映射"
-          }
-          Write-Host "后端 sidecar 与 _internal 已在构建输出中"
-
-          $bundle = 'BillNote_frontend/src-tauri/target/release/bundle'
+          # 实测（run 49347083551）：tauri 把 NSIS 产物写到
+          #   BillNote_frontend/src-tauri/target/release/bundle/nsis/BiliNote_<version>_x64-setup.exe
+          # 而 sidecar 不会被复制到 target/release，仍然是打包源目录
+          #   BillNote_frontend/src-tauri/bin/BiliNoteBackend/BiliNoteBackend-<triple>.exe
+          # 所以这里不写死 release 目录，改为在 target 下递归找 bundle/nsis，并把真实文件列表打进日志。
+          $targetRoot = 'BillNote_frontend/src-tauri/target'
+          $sidecarDir = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend'
+          $diag = 'bundle-contents.log'
           New-Item -ItemType Directory -Force -Path 'release-artifacts' | Out-Null
+          "== 构建产物诊断 ==" | Out-File -FilePath $diag -Encoding utf8
 
-          $nsis = Get-ChildItem -Path "$bundle/nsis" -Filter '*.exe' -ErrorAction SilentlyContinue
-          if (-not $nsis) { throw "没有找到 NSIS 安装包（$bundle/nsis），请查看第 14 步日志" }
-          $nsis | ForEach-Object { Copy-Item $_.FullName 'release-artifacts/' -Force }
+          if (Test-Path $targetRoot) {
+            "bundle 目录：" | Out-File -FilePath $diag -Append -Encoding utf8
+            Get-ChildItem -Path $targetRoot -Recurse -Directory -Filter 'bundle' -ErrorAction SilentlyContinue |
+              ForEach-Object { "  $($_.FullName)" } | Out-File -FilePath $diag -Append -Encoding utf8
+            "exe/msi 文件：" | Out-File -FilePath $diag -Append -Encoding utf8
+            Get-ChildItem -Path $targetRoot -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Extension -in '.exe', '.msi' } |
+              ForEach-Object { "  {0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) } |
+              Out-File -FilePath $diag -Append -Encoding utf8
+          }
+          else {
+            "目标目录不存在：$targetRoot" | Out-File -FilePath $diag -Append -Encoding utf8
+          }
 
-          $msi = Get-ChildItem -Path "$bundle/msi" -Filter '*.msi' -ErrorAction SilentlyContinue
-          $msi | ForEach-Object { Copy-Item $_.FullName 'release-artifacts/' -Force }
+          "sidecar 源目录：$sidecarDir" | Out-File -FilePath $diag -Append -Encoding utf8
+          if (Test-Path $sidecarDir) {
+            Get-ChildItem $sidecarDir -File -ErrorAction SilentlyContinue |
+              ForEach-Object { "  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) } |
+              Out-File -FilePath $diag -Append -Encoding utf8
+            Get-ChildItem $sidecarDir -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { "  $($_.Name)/" } | Out-File -FilePath $diag -Append -Encoding utf8
+            if (-not (Get-ChildItem $sidecarDir -Filter 'BiliNoteBackend*.exe' -File -ErrorAction SilentlyContinue)) {
+              Write-Host "::warning::sidecar 源目录里没有 BiliNoteBackend*.exe，请检查第 09 步"
+            }
+          }
+          else {
+            "sidecar 源目录不存在" | Out-File -FilePath $diag -Append -Encoding utf8
+            Write-Host "::warning::sidecar 源目录不存在：$sidecarDir"
+          }
+          Get-Content $diag | ForEach-Object { Write-Host $_ }
+
+          # 递归查找：兼容 target/release 与 target/<triple>/release 两种布局
+          $nsis = @(Get-ChildItem -Path $targetRoot -Recurse -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Extension -eq '.exe' -and $_.DirectoryName -match '[\\/]nsis$' })
+          $msi = @(Get-ChildItem -Path $targetRoot -Recurse -File -ErrorAction SilentlyContinue |
+                   Where-Object { $_.Extension -eq '.msi' })
+
+          if ($nsis.Count -eq 0) {
+            throw "没有找到 NSIS 安装包（已在 $targetRoot 下递归查找 */bundle/nsis/*.exe），请查看第 14 步日志与 $diag"
+          }
+          $nsis | ForEach-Object {
+            Copy-Item $_.FullName 'release-artifacts/' -Force
+            Write-Host "找到 NSIS：$($_.FullName)"
+          }
+          $msi | ForEach-Object {
+            Copy-Item $_.FullName 'release-artifacts/' -Force
+            Write-Host "找到 MSI：$($_.FullName)"
+          }
 
           Get-ChildItem 'release-artifacts' -File | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -246,6 +290,7 @@ jobs:
           name: windows-installer-logs-${{ github.run_id }}
           path: |
             tauri-build-*.log
+            bundle-contents.log
           if-no-files-found: ignore
           retention-days: 7
 
