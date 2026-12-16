@@ -12,6 +12,9 @@ class GPTSource:
     screenshot: Optional[bool] = False
     link: Optional[bool] = False
     style: Optional[str] = None
+    # 笔记类型 / 深度（P0）：为空时走旧 style 路径
+    note_type: Optional[str] = None
+    note_depth: Optional[str] = None
     extras: Optional[str] = None
     _format: Optional[list] = None
     video_img_urls:  Optional[list] = None
