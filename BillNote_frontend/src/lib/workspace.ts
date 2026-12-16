@@ -274,6 +274,8 @@ const normalizeVersions = (raw: any): NoteVersion[] | undefined => {
         ver_id: firstString(v?.ver_id, v?.id) || `v-${i}`,
         content,
         style: firstString(v?.style),
+        note_style_type: firstString(v?.note_style_type, v?.noteStyleType) || undefined,
+        note_depth: firstString(v?.note_depth, v?.noteDepth) || undefined,
         model_name: firstString(v?.model_name, v?.model),
         created_at: firstString(v?.created_at, v?.createdAt),
       } as NoteVersion
@@ -363,6 +365,8 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
     modelName: firstString(raw.model_name, raw.model) || undefined,
     providerId: firstString(raw.provider_id, raw.provider) || undefined,
     style: firstString(raw.style) || undefined,
+    noteStyleType: firstString(raw.note_style_type, raw.noteStyleType) || undefined,
+    noteDepth: firstString(raw.note_depth, raw.noteDepth) || undefined,
     segments: normalizeSegments(raw),
     tags,
     source: 'server',
@@ -451,6 +455,8 @@ export const legacyTaskToDocument = (raw: any): WorkspaceDocument | null => {
     modelName: firstString(raw.formData?.model_name) || undefined,
     providerId: firstString(raw.formData?.provider_id) || undefined,
     style: firstString(raw.formData?.style) || undefined,
+    noteStyleType: firstString(raw.formData?.note_style_type) || undefined,
+    noteDepth: firstString(raw.formData?.note_depth) || undefined,
     segments: normalizeSegments(raw),
     tags: [],
     source: 'local',
@@ -490,6 +496,8 @@ export const documentToViewTask = (doc: WorkspaceDocument): NoteViewTask => ({
     model_name: doc.modelName || '',
     provider_id: doc.providerId || '',
     style: doc.style || '',
+    note_style_type: doc.noteStyleType,
+    note_depth: doc.noteDepth,
   },
 })
 

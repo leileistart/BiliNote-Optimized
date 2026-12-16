@@ -1349,6 +1349,10 @@ class NoteGenerator:
 
         try:
             if use_long_video:
+                # 长视频 P1：类型 / 深度同样生效，旧 style 走同一套映射与默认深度
+                long_note_style_type, long_note_depth = resolve_note_style(
+                    note_type=note_style_type, note_depth=note_depth, style=style
+                )
                 markdown = self._summarize_long_video(
                     audio_meta=audio_meta,
                     transcript=transcript,
@@ -1358,6 +1362,8 @@ class NoteGenerator:
                     link=link,
                     formats=formats,
                     on_chunk=on_chunk,
+                    note_style_type=long_note_style_type,
+                    note_depth=long_note_depth,
                 )
             else:
                 # V2：解析类型 + 深度；关闭 feature flag 时保持旧 style 路径
@@ -1464,6 +1470,8 @@ class NoteGenerator:
         link: bool,
         formats: List[str],
         on_chunk,
+        note_style_type: Optional[str] = None,
+        note_depth: Optional[str] = None,
     ) -> str:
         """执行长视频分层摘要，并把结构化中间产物落到任务 artifacts 目录。"""
         from app.services.long_video.artifacts import ArtifactStore
@@ -1488,6 +1496,8 @@ class NoteGenerator:
             # 同一 task_id 重试时复用已成功产物，只重跑失败/缺失章节
             rerun_failed=True,
             include_content_markers=bool(link or "link" in (formats or [])),
+            note_style_type=note_style_type,
+            note_depth=note_depth,
             on_chunk=on_chunk,
             on_stage=lambda stage, message, progress: self._emit_long_stage(
                 task_id, stage, message, progress

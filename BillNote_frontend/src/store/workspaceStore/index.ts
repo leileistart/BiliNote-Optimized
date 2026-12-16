@@ -335,7 +335,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       quality: 'medium',
       model_name: model.model_name,
       provider_id: model.provider_id,
-      style: 'minimal',
+      note_style_type: 'general',
+      note_depth: 'brief',
       format: ['toc', 'summary'],
       grid_size: [],
     })

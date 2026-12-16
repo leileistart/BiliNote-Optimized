@@ -21,16 +21,20 @@ import inspect
 import json
 from typing import Any, Callable, Optional
 
+from app.gpt.note_style import resolve_note_style
 from app.services.long_video.artifacts import ArtifactStore
 from app.services.long_video.assembler import (
+    body_section_title,
     build_chapter_block,
     build_leading_sections,
     build_trailing_sections,
     missing_sections,
+    section_titles,
 )
 from app.services.long_video.budget import split_text_by_budget
 from app.services.long_video.planner import plan_chapters, validate_outline
 from app.services.long_video.prompts import (
+    PROMPT_VERSION,
     body_messages,
     card_messages,
     compose_messages,
@@ -100,6 +104,8 @@ class LongVideoNotePipeline:
         force: bool = False,
         rerun_failed: bool = True,
         include_content_markers: bool = False,
+        note_style_type: Optional[str] = None,
+        note_depth: Optional[str] = None,
         on_chunk: Optional[Callable[[str], None]] = None,
         on_stage: Optional[Callable[[str, str, Optional[int]], None]] = None,
     ):
@@ -107,6 +113,9 @@ class LongVideoNotePipeline:
         self.store = store
         self.profile = profile
         self.title = title or "视频笔记"
+        self.note_style_type, self.note_depth = resolve_note_style(
+            note_type=note_style_type, note_depth=note_depth
+        )
         self.max_request_bytes = int(max_request_bytes or DEFAULT_MAX_REQUEST_BYTES)
         self.force = bool(force)
         self.rerun_failed = bool(rerun_failed)
@@ -130,6 +139,7 @@ class LongVideoNotePipeline:
             max(_seg_start(seg) for seg in segments),
         )
         signature = self._signature(segments, resolved_duration)
+        compose_key = self._compose_key(signature)
 
         self._stage(STAGE_OUTLINE, "规划章节结构（时间 + 话题 + 停顿）", 2)
         plan = self._load_or_plan(segments, resolved_duration, signature)
@@ -142,18 +152,22 @@ class LongVideoNotePipeline:
         threads = self._build_threads(cards, signature)
 
         self._stage(STAGE_COMPOSE, "生成一句话结论、看点与可执行清单", 70)
-        compose = self._build_compose(plan, cards, threads, signature)
+        compose = self._build_compose(plan, cards, threads, compose_key)
 
         self.store.ensure_bodies_signature(signature)
         markdown = self._assemble_and_stream(plan, cards, threads, compose, signature)
 
-        self._stage(STAGE_QA, "校验覆盖率、七段结构与时间戳回填", 96)
+        self._stage(STAGE_QA, "校验覆盖率、类型骨架与时间戳回填", 96)
         qa = self._build_qa(plan, cards, threads, markdown, failed, resumed, regenerated)
         self.store.save_qa(qa)
         self.store.save_note(markdown)
         self.store.update_manifest(
             status="success" if qa.get("passed") else "partial",
             signature=signature,
+            compose_key=compose_key,
+            prompt_version=PROMPT_VERSION,
+            note_style_type=self.note_style_type,
+            note_depth=self.note_depth,
             quality_tier=self.profile.tier.value,
             quality_label=self.profile.label,
             chapter_count=len(plan.chapters),
@@ -190,6 +204,20 @@ class LongVideoNotePipeline:
                 {"start": round(_seg_start(seg), 3), "end": round(_seg_end(seg), 3), "text": _seg_text(seg)}
                 for seg in segments
             ],
+        }
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _compose_key(self, signature: str) -> str:
+        """合成缓存键：类型 / 深度 / 提示词版本变化都要重新合成。
+
+        章节卡（cards/chapter_XX.json）不带这个键，所以切换类型时仍可复用。
+        """
+        payload = {
+            "version": PROMPT_VERSION,
+            "base_signature": signature,
+            "note_style_type": self.note_style_type,
+            "note_depth": self.note_depth,
         }
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -320,15 +348,15 @@ class LongVideoNotePipeline:
     # ---------------- 阶段 4：全局文案 ----------------
 
     def _build_compose(
-        self, plan: OutlinePlan, cards: list[ChapterCard], threads: list[Thread], signature: str
+        self, plan: OutlinePlan, cards: list[ChapterCard], threads: list[Thread], compose_key: str
     ) -> ComposeResult:
-        cached = None if self.force else self.store.load_composition(signature)
+        cached = None if self.force else self.store.load_composition(compose_key)
 
         if self.profile.compose_mode == "none":
             if cached is not None:
                 return cached["composition"]
             compose = fallback_compose(cards, threads)
-            self.store.save_composition(compose, signature, status="deterministic")
+            self.store.save_composition(compose, compose_key, status="deterministic")
             return compose
 
         if cached is not None and cached["status"] == "ok":
@@ -338,7 +366,9 @@ class LongVideoNotePipeline:
 
         try:
             raw = self._call(
-                compose_messages(self.title, cards, threads), kind="compose", temperature=0.3
+                compose_messages(self.title, cards, threads, note_depth=self.note_depth),
+                kind="compose",
+                temperature=0.3,
             )
             compose = parse_compose(raw)
             status = "ok"
@@ -347,7 +377,7 @@ class LongVideoNotePipeline:
             compose = fallback_compose(cards, threads)
             status = "fallback"
 
-        self.store.save_composition(compose, signature, status=status)
+        self.store.save_composition(compose, compose_key, status=status)
         return compose
 
     # ---------------- 阶段 5：组装 + 流式 ----------------
@@ -360,7 +390,7 @@ class LongVideoNotePipeline:
         compose: ComposeResult,
         signature: str,
     ) -> str:
-        self._stage(STAGE_ASSEMBLE, "按七段式组装成稿（时间戳程序回填）", 93)
+        self._stage(STAGE_ASSEMBLE, f"按「{self.note_style_type}/{self.note_depth}」骨架组装成稿（时间戳程序回填）", 93)
         card_by_index = {card.index: card for card in cards}
         blocks: list[str] = []
 
@@ -372,12 +402,14 @@ class LongVideoNotePipeline:
             compose=compose,
             quality_label=self.profile.label,
             include_content_markers=self.include_content_markers,
+            note_style_type=self.note_style_type,
+            note_depth=self.note_depth,
         )
         for block in leading:
             blocks.append(block)
             self._emit(block)
 
-        body_header = "## 正文\n\n"
+        body_header = f"## {body_section_title(self.note_style_type)}\n\n"
         blocks.append(body_header)
         self._emit(body_header)
 
@@ -410,6 +442,8 @@ class LongVideoNotePipeline:
             cards=cards,
             compose=compose,
             include_content_markers=self.include_content_markers,
+            note_style_type=self.note_style_type,
+            note_depth=self.note_depth,
         )
         for block in trailing:
             blocks.append(block)
@@ -449,7 +483,7 @@ class LongVideoNotePipeline:
     ) -> dict[str, Any]:
         segments = self._segments_snapshot
         outline_report = validate_outline(plan, segments)
-        missing = missing_sections(markdown)
+        missing = missing_sections(markdown, self.note_style_type)
         ranges_present = all(
             format_range(chapter.start, chapter.end) in markdown for chapter in plan.chapters
         )
@@ -466,6 +500,9 @@ class LongVideoNotePipeline:
             "version": 1,
             "quality_tier": self.profile.tier.value,
             "quality_label": self.profile.label,
+            "note_style_type": self.note_style_type,
+            "note_depth": self.note_depth,
+            "prompt_version": PROMPT_VERSION,
             "passed": passed,
             "outline": outline_report,
             "cards": {
@@ -479,7 +516,8 @@ class LongVideoNotePipeline:
             "note": {
                 "missing_sections": missing,
                 "chapter_ranges_present": ranges_present,
-                "seven_sections": 7 - len(missing),
+                "section_titles": section_titles(self.note_style_type),
+                "section_count": len(section_titles(self.note_style_type)) - len(missing),
                 "program_timestamps_backfilled": ranges_present,
             },
             "llm_calls": self.llm_calls,

@@ -8,9 +8,22 @@ from __future__ import annotations
 import json
 from typing import Iterable
 
+from app.gpt.prompt import NOTE_DEPTH_MODIFIERS
 from app.services.long_video.quality import QualityProfile
 from app.services.long_video.text_utils import truncate
 from app.services.long_video.types import ChapterCard, ChapterOutline, Thread
+
+# 提示词版本：进入 compose 缓存键，改动提示词时递增即可让旧合成缓存失效
+PROMPT_VERSION = "long-video-p1-v1"
+
+# 合并/成稿前置文案阶段只带共享规则与深度修饰，不带类型骨架，避免结构漂移。
+# 类型骨架由 assembler 在程序侧统一组装。
+LONG_VIDEO_SHARED_RULES = (
+    "只使用章节要点卡与转写中出现的信息，不发明事实、数字、结论或引文；"
+    "保留关键术语、数字、限定条件与因果链；"
+    "使用中文，专有名词、技术术语、品牌与人名保留英文；"
+    "只输出严格 JSON，不要 Markdown 代码块。"
+)
 
 _CARD_DETAIL_RULES = {
     "compact": (
@@ -127,7 +140,12 @@ def threads_messages(video_title: str, cards: list[ChapterCard]) -> list[dict[st
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-def compose_messages(video_title: str, cards: list[ChapterCard], threads: list[Thread]) -> list[dict[str, str]]:
+def compose_messages(
+    video_title: str,
+    cards: list[ChapterCard],
+    threads: list[Thread],
+    note_depth: str = "standard",
+) -> list[dict[str, str]]:
     payload = json.dumps(
         {
             "chapters": _compact_cards(cards),
@@ -136,6 +154,7 @@ def compose_messages(video_title: str, cards: list[ChapterCard], threads: list[T
         ensure_ascii=False,
         indent=2,
     )
+    depth_modifier = NOTE_DEPTH_MODIFIERS.get(note_depth) or NOTE_DEPTH_MODIFIERS["standard"]
     system = (
         "你是长视频笔记的主编。请基于章节要点卡与全局主线，写出成稿前置的全局文案，"
         "只输出严格 JSON，不要 Markdown 代码块。"
@@ -157,7 +176,9 @@ def compose_messages(video_title: str, cards: list[ChapterCard], threads: list[T
 2. 看点覆盖全片最重要的信息，避免只复述第一章。
 3. 可执行清单必须是具体动作，不要写“继续学习”这类空泛建议。
 4. {_NO_TIMESTAMP_RULE}
-5. 使用中文；专有名词保留英文。
+5. {LONG_VIDEO_SHARED_RULES}
+6. 全局文案的篇幅与信息密度遵循下面的深度要求（不要输出类型骨架或章节标题）：
+{depth_modifier}
 """
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 

@@ -28,6 +28,162 @@ export const noteStyles = [
   { label: '会议纪要', value: 'meeting_minutes' },
 ] as const
 
+/* -------------------- 笔记类型 / 深度（P1） -------------------- */
+
+export const NOTE_STYLE_TYPE_VALUES = [
+  'general',
+  'article',
+  'decision',
+  'tutorial',
+  'academic',
+  'minutes',
+  'journal',
+] as const
+export type NoteStyleType = (typeof NOTE_STYLE_TYPE_VALUES)[number]
+
+export const NOTE_DEPTH_VALUES = ['brief', 'standard', 'deep'] as const
+export type NoteDepth = (typeof NOTE_DEPTH_VALUES)[number]
+
+export const noteStyleTypes: {
+  value: NoteStyleType
+  label: string
+  desc: string
+  primary: boolean
+}[] = [
+  { value: 'general', label: '通用笔记', desc: '导语 + 30 秒看懂 + 章节详解', primary: true },
+  { value: 'article', label: '干货文章', desc: '观点标题 + 道法术 + 金句', primary: true },
+  { value: 'decision', label: '决策简报', desc: '结论 + 事实 + 行动建议', primary: true },
+  { value: 'tutorial', label: '教程指南', desc: '目标 + 步骤 + 坑 + 验证', primary: true },
+  { value: 'academic', label: '学术笔记', desc: '问题 + 方法 + 证据 + 局限', primary: false },
+  { value: 'minutes', label: '会议纪要', desc: '议题 + 结论 + 待办 + 分歧', primary: false },
+  { value: 'journal', label: '生活记录', desc: '时间线 + 片段 + 感受 + 金句', primary: false },
+]
+
+export const primaryNoteStyleTypes = noteStyleTypes.filter(item => item.primary)
+export const moreNoteStyleTypes = noteStyleTypes.filter(item => !item.primary)
+
+export const noteDepths: { value: NoteDepth; label: string; range: string }[] = [
+  { value: 'brief', label: '精简', range: '300~600 字' },
+  { value: 'standard', label: '标准', range: '800~1800 字' },
+  { value: 'deep', label: '详细', range: '2000~4000 字' },
+]
+
+/** 教程默认详细，其余默认标准 */
+export const defaultDepthFor = (type?: string | null): NoteDepth =>
+  type === 'tutorial' ? 'deep' : 'standard'
+
+/** 旧 9 个 style → 类型 / 深度（用于历史任务回显与旧客户端兼容） */
+export const legacyStyleToNoteStyle: Record<
+  string,
+  { noteStyleType: NoteStyleType; noteDepth: NoteDepth }
+> = {
+  minimal: { noteStyleType: 'general', noteDepth: 'brief' },
+  detailed: { noteStyleType: 'general', noteDepth: 'deep' },
+  tutorial: { noteStyleType: 'tutorial', noteDepth: 'deep' },
+  academic: { noteStyleType: 'academic', noteDepth: 'standard' },
+  xiaohongshu: { noteStyleType: 'article', noteDepth: 'brief' },
+  life_journal: { noteStyleType: 'journal', noteDepth: 'standard' },
+  task_oriented: { noteStyleType: 'decision', noteDepth: 'brief' },
+  business: { noteStyleType: 'decision', noteDepth: 'standard' },
+  meeting_minutes: { noteStyleType: 'minutes', noteDepth: 'standard' },
+}
+
+export const noteStyleTypeLabel = (value?: string | null): string =>
+  noteStyleTypes.find(item => item.value === value)?.label || ''
+
+export const noteDepthLabel = (value?: string | null): string =>
+  noteDepths.find(item => item.value === value)?.label || ''
+
+export const noteDepthRange = (value?: string | null): string =>
+  noteDepths.find(item => item.value === value)?.range || ''
+
+export interface NoteStyleMeta {
+  noteStyleType: NoteStyleType
+  noteDepth: NoteDepth
+  /** 是否存在可展示的显式元数据（含旧 style 折算） */
+  explicit: boolean
+  legacyStyle?: string
+}
+
+/**
+ * 兼容新旧字段：优先 note_style_type / note_depth，缺失时按旧 style 折算。
+ * 两者都没有时回退 general/standard，但 explicit=false，避免历史页无中生有。
+ */
+export const resolveNoteStyleMeta = (raw: {
+  note_style_type?: string | null
+  noteStyleType?: string | null
+  note_depth?: string | null
+  noteDepth?: string | null
+  style?: string | null
+}): NoteStyleMeta => {
+  const explicitType = (raw.note_style_type || raw.noteStyleType || '').trim().toLowerCase()
+  const explicitDepth = (raw.note_depth || raw.noteDepth || '').trim().toLowerCase()
+  const legacyStyle = (raw.style || '').trim().toLowerCase()
+  const legacy = legacyStyle ? legacyStyleToNoteStyle[legacyStyle] : undefined
+
+  const type = (
+    NOTE_STYLE_TYPE_VALUES.includes(explicitType as NoteStyleType)
+      ? explicitType
+      : legacy?.noteStyleType || 'general'
+  ) as NoteStyleType
+  const depth = (
+    NOTE_DEPTH_VALUES.includes(explicitDepth as NoteDepth)
+      ? explicitDepth
+      : legacy?.noteDepth || defaultDepthFor(type)
+  ) as NoteDepth
+
+  return {
+    noteStyleType: type,
+    noteDepth: depth,
+    explicit: Boolean(explicitType || explicitDepth || legacyStyle),
+    legacyStyle: legacyStyle || undefined,
+  }
+}
+
+/* -------------------- 类型自动推荐（只推荐类型，不推荐深度） -------------------- */
+
+const RECOMMEND_KEYWORDS: Record<NoteStyleType, string[]> = {
+  general: ['分享', '聊聊', '杂谈', '随笔', '复盘', '经验', '总结', 'vlog', '日常记录'],
+  article: ['干货', '攻略', '方法', '技巧', '清单', '必看', '收藏', '解析', '认知', '思维', '指南', '秘籍'],
+  decision: ['决策', '选择', '对比', '评测', '测评', '值不值', '优缺点', '建议', '方案', '要不要', '哪个好', 'vs'],
+  tutorial: ['教程', '手把手', '入门', '实操', '步骤', '安装', '配置', '搭建', '实战', '保姆级', '从零', 'how to', 'tutorial'],
+  academic: ['论文', '研究', '实验', '学术', '理论', '模型', '算法', '数据', '实证', 'paper', 'research'],
+  minutes: ['会议', '纪要', '议程', '讨论', '汇报', '周会', '例会', '决议', '待办', '复盘会'],
+  journal: ['生活', '记录', '旅行', '美食', '情感', '心情', '日记', '周末', '探店', 'vlog'],
+}
+
+export interface NoteStyleRecommendation {
+  type: NoteStyleType
+  score: number
+  lead: number
+}
+
+/** 标题/正文关键词打分：最高分 ≥ 0.60 且领先第二名 ≥ 0.15 才推荐。 */
+export const recommendNoteStyle = (text?: string | null): NoteStyleRecommendation | null => {
+  const normalized = (text || '').toLowerCase().trim()
+  if (!normalized) return null
+
+  const scores = NOTE_STYLE_TYPE_VALUES.map(type => ({
+    type,
+    hits: RECOMMEND_KEYWORDS[type].reduce(
+      (count, keyword) => count + (normalized.includes(keyword.toLowerCase()) ? 1 : 0),
+      0,
+    ),
+  }))
+  const total = scores.reduce((sum, item) => sum + item.hits, 0)
+  if (total <= 0) return null
+
+  const ranked = [...scores].sort((a, b) => b.hits - a.hits)
+  const top = ranked[0]
+  const second = ranked[1]?.hits || 0
+  const score = top.hits / total
+  const lead = (top.hits - second) / total
+  if (top.hits > 0 && score >= 0.6 && lead >= 0.15) {
+    return { type: top.type, score, lead }
+  }
+  return null
+}
+
 /** 内容形态：决定可用的笔记选项与阶段文案（后端用 media_type 回传，规范值为 video / images / audio） */
 export type MediaType = 'video' | 'images' | 'audio'
 

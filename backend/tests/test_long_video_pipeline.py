@@ -65,6 +65,11 @@ from app.services.long_video.types import (  # noqa: E402
     OutlinePlan,
     Thread,
 )
+from app.services.long_video.prompts import (  # noqa: E402
+    LONG_VIDEO_SHARED_RULES,
+    PROMPT_VERSION,
+)
+from app.gpt.prompt import NOTE_TYPE_SKELETONS  # noqa: E402
 
 
 @dataclass
@@ -112,6 +117,7 @@ class FakeLLM:
         self.failed_once: set[int] = set()
         self.calls: list[tuple[str, int]] = []
         self.models: list[str | None] = []
+        self.prompt_texts: list[str] = []
 
     @staticmethod
     def _content(messages) -> str:
@@ -119,6 +125,7 @@ class FakeLLM:
 
     def complete(self, messages, model=None, temperature=None):
         text = self._content(messages)
+        self.prompt_texts.append(text)
         self.models.append(model)
 
         if "写作要求" in text:
@@ -357,7 +364,15 @@ class TestBudget(unittest.TestCase):
 
 
 class TestPipeline(unittest.TestCase):
-    def _run(self, tmp_dir: str, tier: str, fake: FakeLLM, force: bool = False):
+    def _run(
+        self,
+        tmp_dir: str,
+        tier: str,
+        fake: FakeLLM,
+        force: bool = False,
+        note_style_type: str | None = None,
+        note_depth: str | None = None,
+    ):
         segments = make_segments(duration=2400, count=80)
         profile = get_quality_profile(tier)
         store = ArtifactStore(tmp_dir, "mock-task")
@@ -369,6 +384,8 @@ class TestPipeline(unittest.TestCase):
             max_request_bytes=45 * 1024 * 1024,
             force=force,
             rerun_failed=True,
+            note_style_type=note_style_type,
+            note_depth=note_depth,
         )
         return pipeline.run(FakeTranscript(segments), duration=2400), store
 
@@ -437,6 +454,95 @@ class TestPipeline(unittest.TestCase):
             else:
                 os.environ["LONG_VIDEO_ECONOMY_MODEL"] = previous
         self.assertIn("economy-mock-model", fake.models)
+
+
+class TestNoteStyleP1(unittest.TestCase):
+    """P1：长视频按类型组装、切类型复用要点卡、改深度重合成。"""
+
+    def test_tutorial_defaults_to_deep_and_uses_type_skeleton(self):
+        fake = FakeLLM()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            result, store = TestPipeline()._run(
+                tmp_dir, "standard", fake, note_style_type="tutorial"
+            )
+            markdown = result.markdown
+            for title in ("目标", "前置条件", "步骤", "坑", "验证"):
+                self.assertIn(f"## {title}", markdown)
+            self.assertNotIn("## 一句话结论", markdown)
+
+            qa = store.read_json("qa.json")
+            manifest = store.read_manifest()
+            self.assertEqual(qa["note_style_type"], "tutorial")
+            self.assertEqual(qa["note_depth"], "deep")
+            self.assertEqual(qa["prompt_version"], PROMPT_VERSION)
+            self.assertEqual(manifest["note_style_type"], "tutorial")
+            self.assertEqual(manifest["note_depth"], "deep")
+            self.assertTrue(qa["passed"], qa.get("note", {}).get("missing_sections"))
+
+    def test_switch_type_reuses_cards_and_recomposes(self):
+        fake = FakeLLM()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            runner = TestPipeline()
+            first, store = runner._run(tmp_dir, "standard", fake, note_style_type="general")
+            self.assertTrue(first.cards)
+
+            fake.calls.clear()
+            second, _ = runner._run(tmp_dir, "standard", fake, note_style_type="article")
+
+            self.assertEqual(
+                [call for call in fake.calls if call[0] == "card"], [],
+                "切换类型不应重新生成章节要点卡",
+            )
+            self.assertIn(("compose", 0), fake.calls, "切换类型必须重新合成全局文案")
+            self.assertEqual(
+                sorted(second.resumed_chapters),
+                sorted(card.index for card in second.cards),
+            )
+            self.assertIn("## 观点标题", second.markdown)
+            self.assertIn("## 道法术", second.markdown)
+            self.assertEqual(store.load_card(1).status, "ok")
+
+    def test_change_depth_recomposes_with_different_compose_key(self):
+        fake = FakeLLM()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            runner = TestPipeline()
+            _, store = runner._run(
+                tmp_dir, "standard", fake, note_style_type="general", note_depth="standard"
+            )
+            standard_key = store.read_manifest()["compose_key"]
+
+            fake.calls.clear()
+            result, store = runner._run(
+                tmp_dir, "standard", fake, note_style_type="general", note_depth="deep"
+            )
+            deep_key = store.read_manifest()["compose_key"]
+
+            self.assertNotEqual(standard_key, deep_key)
+            self.assertIn(("compose", 0), fake.calls, "改深度必须重新合成全局文案")
+            self.assertEqual(
+                [call for call in fake.calls if call[0] == "card"], [],
+                "改深度不应重新生成章节要点卡",
+            )
+            self.assertEqual(result.resumed_chapters, [card.index for card in result.cards])
+
+    def test_compose_prompt_only_carries_shared_rules_and_depth(self):
+        fake = FakeLLM()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            TestPipeline()._run(
+                tmp_dir, "standard", fake, note_style_type="tutorial", note_depth="deep"
+            )
+
+        compose_prompts = [
+            text for text in fake.prompt_texts if '"one_line_conclusion"' in text
+        ]
+        self.assertTrue(compose_prompts)
+        prompt = compose_prompts[0]
+        self.assertIn(LONG_VIDEO_SHARED_RULES, prompt)
+        self.assertIn("深度要求：详细（deep）", prompt)
+        # 合并阶段不允许出现任何类型骨架，避免结构漂移
+        for skeleton in NOTE_TYPE_SKELETONS.values():
+            self.assertNotIn(skeleton, prompt)
+        self.assertNotIn("笔记类型：教程指南", prompt)
 
 
 if __name__ == "__main__":

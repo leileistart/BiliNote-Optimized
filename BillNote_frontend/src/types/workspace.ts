@@ -55,6 +55,9 @@ export interface NoteVersion {
   ver_id: string
   content: string
   style: string
+  /** 笔记类型 / 深度（P1）；旧版本只有 style */
+  note_style_type?: string
+  note_depth?: string
   model_name: string
   created_at: string
 }
@@ -80,6 +83,9 @@ export interface WorkspaceDocument {
   modelName?: string
   providerId?: string
   style?: string
+  /** 笔记类型 / 深度（P1） */
+  noteStyleType?: string
+  noteDepth?: string
   segments: NoteSegment[]
   tags: string[]
   source: DataSource
@@ -144,5 +150,7 @@ export interface NoteViewTask {
     model_name: string
     provider_id: string
     style?: string
+    note_style_type?: string
+    note_depth?: string
   }
 }

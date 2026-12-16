@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { documentToViewTask, formatDateTime, platformLabel } from '@/lib/workspace'
-import { mediaTypeLabel } from '@/constant/note.ts'
+import { mediaTypeLabel, noteDepthLabel, noteStyleTypeLabel, resolveNoteStyleMeta } from '@/constant/note.ts'
 import MarkdownViewer from '@/pages/HomePage/components/MarkdownViewer'
 import type { WorkspaceDocument } from '@/types/workspace'
 
@@ -45,6 +45,15 @@ const DocumentDetailPage: FC = () => {
   }, [id, getDocumentById])
 
   const viewTask = useMemo(() => (doc ? documentToViewTask(doc) : null), [doc])
+  const styleMeta = useMemo(
+    () =>
+      resolveNoteStyleMeta({
+        note_style_type: doc?.noteStyleType,
+        note_depth: doc?.noteDepth,
+        style: doc?.style,
+      }),
+    [doc?.noteStyleType, doc?.noteDepth, doc?.style],
+  )
 
   const handleFavorite = () => {
     if (!doc) return
@@ -72,6 +81,9 @@ const DocumentDetailPage: FC = () => {
             <p className="text-muted-foreground text-[11px]">
               {platformLabel(doc.platform)} · {formatDateTime(doc.createdAt)}
               {mediaTypeLabel(doc.mediaType) ? ` · ${mediaTypeLabel(doc.mediaType)}` : ''}
+              {styleMeta.explicit
+                ? ` · ${noteStyleTypeLabel(styleMeta.noteStyleType)} · ${noteDepthLabel(styleMeta.noteDepth)}`
+                : ''}
               {doc.source === 'local' ? ' · 本地历史' : ''}
             </p>
           )}
