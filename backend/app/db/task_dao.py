@@ -119,6 +119,8 @@ def _to_dict(row: Task, include_params: bool = False, document_ids: Optional[set
         "error_message": row.error_message,
         "retry_count": row.retry_count or 0,
         "queue_position": row.queue_position or 0,
+        "run_id": row.run_id,
+        "last_progress_at": _dt_iso(row.last_progress_at),
         "created_at": _dt_iso(row.created_at),
         "updated_at": _dt_iso(row.updated_at),
         "started_at": _dt_iso(row.started_at),
@@ -254,6 +256,8 @@ def _reset_for_run(
     row.error_message = None
     row.finished_at = None
     row.started_at = None
+    row.run_id = None
+    row.last_progress_at = now
     row.queue_position = _next_queue_position(db)
     row.params_json = params_json
     if video_url:
@@ -349,8 +353,12 @@ def sync_task_status(
     error_code: Optional[str] = None,
     message: Optional[str] = None,
     throttle: bool = True,
+    run_id: Optional[str] = None,
 ) -> bool:
     """把生成流程里的状态镜像到数据库（只更新已存在的任务，不新建）。
+
+    run_id 非空时做执行代次校验：数据库里记录的 run_id 与此不一致，
+    说明是旧实例在写，直接拒绝，避免旧实例覆盖新实例的状态。
 
     任何异常都由调用方兜底，不能影响笔记生成主流程。
     """
@@ -374,6 +382,12 @@ def sync_task_status(
         row = db.query(Task).filter(Task.task_id == task_id).first()
         if not row:
             return False
+        if run_id and row.run_id and row.run_id != run_id:
+            logger.warning(
+                f"忽略旧执行实例的状态写入 (task_id={task_id}, "
+                f"current_run={row.run_id}, stale_run={run_id})"
+            )
+            return False
         # 已被取消的任务不允许被后台线程重新拉回执行态
         if row.status == CANCELLED and status_value not in FINISHED_STATUSES:
             return False
@@ -381,6 +395,7 @@ def sync_task_status(
         previous = row.status
         now = _now()
         row.status = status_value
+        row.last_progress_at = now
         if stage is not None:
             row.stage = stage
         if progress is not None:
@@ -457,6 +472,8 @@ def prepare_retry(task_id: str) -> tuple:
         row.error_message = None
         row.started_at = None
         row.finished_at = None
+        row.run_id = None
+        row.last_progress_at = now
         row.retry_count = (row.retry_count or 0) + 1
         row.queue_position = _next_queue_position(db)
         row.updated_at = now
@@ -476,6 +493,41 @@ def delete_task(task_id: str) -> bool:
         with _sync_lock:
             _last_sync.pop(task_id, None)
         logger.info(f"任务记录已删除 (task_id={task_id})")
+        return True
+
+
+def claim_run(task_id: str, run_id: str) -> bool:
+    """登记当前执行实例 token（开始执行时调用）。"""
+    if not task_id or not run_id:
+        return False
+    with _session() as db:
+        row = db.query(Task).filter(Task.task_id == task_id).first()
+        if not row:
+            return False
+        now = _now()
+        row.run_id = run_id
+        row.last_progress_at = now
+        if not row.started_at:
+            row.started_at = now
+        row.updated_at = now
+        db.commit()
+        return True
+
+
+def touch_task(task_id: str, run_id: Optional[str] = None) -> bool:
+    """只刷新心跳时间（last_progress_at），不改状态。"""
+    if not task_id:
+        return False
+    with _session() as db:
+        row = db.query(Task).filter(Task.task_id == task_id).first()
+        if not row:
+            return False
+        if run_id and row.run_id and row.run_id != run_id:
+            return False
+        now = _now()
+        row.last_progress_at = now
+        row.updated_at = now
+        db.commit()
         return True
 
 
@@ -539,6 +591,7 @@ def recover_interrupted_tasks() -> list:
             row.error_code = TaskErrorCode.TASK_INTERRUPTED.value
             row.error_message = "服务重启时任务尚未完成，已标记为中断"
             row.queue_position = 0
+            row.run_id = None
             row.finished_at = now
             row.updated_at = now
         db.commit()

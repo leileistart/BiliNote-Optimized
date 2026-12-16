@@ -9,7 +9,6 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File
 from pydantic import BaseModel, validator, field_validator
-from dataclasses import asdict
 
 from app.db.video_task_dao import get_task_by_video
 from app.db import task_dao
@@ -20,14 +19,16 @@ from app.exceptions.note import NoteError
 from app.gpt.note_style import resolve_note_style
 from app.services.note import NoteGenerator, logger
 from app.services.task_event_bus import TaskEventBus
+from app.services.task_run_registry import task_run_registry
 from app.services.task_serial_executor import task_serial_executor
+from app.services.task_storage import cleanup_task
 from app.utils.response import ResponseWrapper as R
 from app.utils.url_parser import detect_platform, extract_video_id
 from app.validators.video_url_validator import is_supported_video_url
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
 import httpx
-from app.enmus.task_status_enums import TaskStatus
+from app.enmus.task_status_enums import ACTIVE_STATUSES, TaskStatus
 
 # from app.services.downloader import download_raw_audio
 # from app.services.whisperer import transcribe_audio
@@ -156,12 +157,6 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
     }
 
 
-def save_note_to_file(task_id: str, note):
-    os.makedirs(NOTE_OUTPUT_DIR, exist_ok=True)
-    with open(os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.json"), "w", encoding="utf-8") as f:
-        json.dump(asdict(note), f, ensure_ascii=False, indent=2)
-
-
 def _persist_prefetched_transcript(task_id: str, transcript: dict) -> None:
     """把客户端预取的字幕写到 NoteGenerator 期望的转写缓存文件里。
 
@@ -214,73 +209,89 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
     except Exception as e:
         logger.warning(f"检查任务取消状态失败（继续执行）: {e}")
 
-    def _execute_note_task():
-        return NoteGenerator().generate(
-            video_url=video_url,
-            platform=platform,
-            quality=quality,
-            task_id=task_id,
-            model_name=model_name,
-            provider_id=provider_id,
-            link=link,
-            _format=_format,
-            style=style,
-            note_type=note_type,
-            note_style_type=note_style_type,
-            note_depth=note_depth,
-            extras=extras,
-            screenshot=screenshot,
-            video_understanding=video_understanding,
-            video_interval=video_interval,
-            grid_size=grid_size,
-            quality_tier=quality_tier,
-        )
-
-    logger.info(f"任务进入执行队列 (task_id={task_id})")
-    note = task_serial_executor.run(_execute_note_task)
-    logger.info(f"Note generated: {task_id}")
-    if not note or not note.markdown:
-        logger.warning(f"任务 {task_id} 执行失败，跳过保存")
-        # 兜底：异常路径通常已由 NoteGenerator 标记 FAILED，这里覆盖空结果的情况
-        try:
-            task_dao.sync_task_status(task_id, TaskStatus.FAILED, message="任务未产出笔记内容")
-        except Exception as e:
-            logger.warning(f"标记任务失败状态失败 (task_id={task_id}): {e}")
+    # 任务级互斥：同一 task_id 同时只允许一个执行实例。
+    # 并发重试 / 重复提交时，后到的线程拿不到租约直接返回，不启动第二个实例。
+    run_token = task_run_registry.try_acquire(task_id)
+    if run_token is None:
+        logger.warning(f"任务已在执行，跳过重复实例 (task_id={task_id})")
         return
-    save_note_to_file(task_id, note)
 
-    # 写入笔记库（SQLite），供 /api/documents 列表与详情使用
     try:
-        resolved_style_type, resolved_depth = resolve_note_style(
-            note_type=note_style_type,
-            note_depth=note_depth,
-            style=style,
-        )
-        document = upsert_document_from_note(
-            task_id=task_id,
-            note=note,
-            video_url=video_url,
-            note_style_type=resolved_style_type,
-            note_depth=resolved_depth,
-        )
-        logger.info(f"笔记已写入笔记库 (document_id={document.get('document_id') if document else None})")
-    except Exception as e:
-        logger.warning(f"写入笔记库失败（不影响笔记生成）: {e}")
+        task_dao.claim_run(task_id, run_token)
 
-    # 自动建立向量索引（用于 AI 问答），失败不影响笔记生成
-    try:
-        from app.services.vector_store import VectorStoreManager
-        VectorStoreManager().index_task(task_id)
-    except Exception as e:
-        logger.warning(f"向量索引失败（不影响笔记）: {e}")
+        def _execute_note_task():
+            return NoteGenerator().generate(
+                video_url=video_url,
+                platform=platform,
+                quality=quality,
+                task_id=task_id,
+                model_name=model_name,
+                provider_id=provider_id,
+                link=link,
+                _format=_format,
+                style=style,
+                note_type=note_type,
+                note_style_type=note_style_type,
+                note_depth=note_depth,
+                extras=extras,
+                screenshot=screenshot,
+                video_understanding=video_understanding,
+                video_interval=video_interval,
+                grid_size=grid_size,
+                quality_tier=quality_tier,
+                run_token=run_token,
+            )
 
-    # 知识库钩子：登记 documents 记录，并在配置允许时自动导出到 Obsidian。
-    # 放在最后且整体兜底——知识库出任何问题都不能影响笔记生成结果。
-    try:
-        from app.services.knowledge_export import handle_note_generated
-        handle_note_generated(task_id, note=note)
-    except Exception as e:
-        logger.warning(f"知识库导出失败（不影响笔记生成）: {e}")
+        logger.info(f"任务进入执行队列 (task_id={task_id})")
+        note = task_serial_executor.run(_execute_note_task)
+        logger.info(f"Note generated: {task_id}")
+        if not note or not note.markdown:
+            logger.warning(f"任务 {task_id} 执行失败，跳过保存")
+            # 兜底：异常路径通常已由 NoteGenerator 标记 FAILED，这里覆盖空结果的情况
+            try:
+                task_dao.sync_task_status(
+                    task_id, TaskStatus.FAILED, message="任务未产出笔记内容", run_id=run_token
+                )
+            except Exception as e:
+                logger.warning(f"标记任务失败状态失败 (task_id={task_id}): {e}")
+            return
+
+        # 结果文件已在 generate() 内以「临时文件 + 原子 rename」写入，
+        # 这里只做笔记库 / 向量索引 / 知识库导出等派生写入。
+        # 写入笔记库（SQLite），供 /api/documents 列表与详情使用
+        try:
+            resolved_style_type, resolved_depth = resolve_note_style(
+                note_type=note_style_type,
+                note_depth=note_depth,
+                style=style,
+            )
+            document = upsert_document_from_note(
+                task_id=task_id,
+                note=note,
+                video_url=video_url,
+                note_style_type=resolved_style_type,
+                note_depth=resolved_depth,
+            )
+            logger.info(f"笔记已写入笔记库 (document_id={document.get('document_id') if document else None})")
+        except Exception as e:
+            logger.warning(f"写入笔记库失败（不影响笔记生成）: {e}")
+
+        # 自动建立向量索引（用于 AI 问答），失败不影响笔记生成
+        try:
+            from app.services.vector_store import VectorStoreManager
+            VectorStoreManager().index_task(task_id)
+        except Exception as e:
+            logger.warning(f"向量索引失败（不影响笔记）: {e}")
+
+        # 知识库钩子：登记 documents 记录，并在配置允许时自动导出到 Obsidian。
+        # 放在最后且整体兜底——知识库出任何问题都不能影响笔记生成结果。
+        try:
+            from app.services.knowledge_export import handle_note_generated
+            handle_note_generated(task_id, note=note)
+        except Exception as e:
+            logger.warning(f"知识库导出失败（不影响笔记生成）: {e}")
+    finally:
+        task_run_registry.release(task_id, run_token)
 
 
 @router.post('/delete_task')
@@ -298,43 +309,83 @@ def delete_task(data: RecordRequest):
         queue_task_ids = task_dao.get_task_ids_by_video(video_id, platform)
         all_task_ids = list(dict.fromkeys(list(task_ids) + list(queue_task_ids)))
 
-        # 1) 删除数据库记录（旧表）
-        deleted = NoteGenerator().delete_note(video_id=video_id, platform=platform)
-        # 1.1) 删除新任务队列记录 + 笔记库文档，保持两个视图一致
-        removed_queue = task_dao.delete_tasks_by_video(video_id, platform)
-        removed_docs = 0
+        # 已开始执行的任务不能删：后台线程可能还在写文件，先拒绝
         for tid in all_task_ids:
-            try:
-                from app.db.document_dao import delete_document
-                if delete_document(tid):
-                    removed_docs += 1
-            except Exception as e:
-                logger.warning(f"删除笔记库记录失败 {tid}: {e}")
-        if not deleted and (removed_queue or removed_docs):
-            deleted = max(len(removed_queue), removed_docs)
+            record = task_dao.get_task(tid)
+            if (record and record.get("status") in ACTIVE_STATUSES) or task_run_registry.is_running(tid):
+                return R.error(
+                    msg="任务正在执行中，请等待结束或先取消后再删除",
+                    code=409,
+                    data={
+                        "task_id": tid,
+                        "status": (record or {}).get("status"),
+                    },
+                )
+        # 排队中的任务先取消，避免后台线程接单后继续写文件
+        for tid in all_task_ids:
+            record = task_dao.get_task(tid)
+            if record and record.get("status") == TaskStatus.PENDING.value:
+                task_dao.cancel_task(tid)
 
-        # 2) 删除笔记文件（结果 / 状态 / 字幕缓存）与向量索引
-        try:
-            vsm = VectorStoreManager()
-        except Exception as e:
-            vsm = None
-            logger.warning(f"向量存储不可用，跳过索引清理: {e}")
+        # 删除期间占住执行租约，阻止刚好要启动 / 正在启动的后台实例继续写
+        delete_tokens = {}
         for tid in all_task_ids:
-            for suffix in (".json", ".status.json", "_transcript.json"):
-                file_path = os.path.join(NOTE_OUTPUT_DIR, f"{tid}{suffix}")
-                if os.path.exists(file_path):
-                    try:
-                        os.remove(file_path)
-                    except Exception as e:
-                        logger.warning(f"删除笔记文件失败 {file_path}: {e}")
-            if vsm is not None:
+            token = task_run_registry.try_acquire(tid)
+            if token is None:
+                for held_id, held_token in delete_tokens.items():
+                    task_run_registry.release(held_id, held_token)
+                return R.error(
+                    msg="任务正在执行中，请等待结束或先取消后再删除",
+                    code=409,
+                    data={"task_id": tid},
+                )
+            delete_tokens[tid] = token
+
+        try:
+            # 1) 清理任务文件 / 产物 / 截图 / 独占上传源文件（必须在删 DB 记录之前，
+            #    否则拿不到任务参数快照里的上传路径）
+            cleanup_results = [cleanup_task(tid) for tid in all_task_ids]
+
+            # 1.1) 删除数据库记录（旧表）
+            deleted = NoteGenerator().delete_note(video_id=video_id, platform=platform)
+            # 1.2) 删除新任务队列记录 + 笔记库文档，保持两个视图一致
+            removed_queue = task_dao.delete_tasks_by_video(video_id, platform)
+            removed_docs = 0
+            for tid in all_task_ids:
                 try:
-                    vsm.delete_index(tid)
+                    from app.db.document_dao import delete_document
+                    if delete_document(tid):
+                        removed_docs += 1
                 except Exception as e:
-                    logger.warning(f"删除向量索引失败 {tid}: {e}")
+                    logger.warning(f"删除笔记库记录失败 {tid}: {e}")
+            if not deleted and (removed_queue or removed_docs):
+                deleted = max(len(removed_queue), removed_docs)
+
+            # 2) 删除向量索引
+            try:
+                vsm = VectorStoreManager()
+            except Exception as e:
+                vsm = None
+                logger.warning(f"向量存储不可用，跳过索引清理: {e}")
+            for tid in all_task_ids:
+                if vsm is not None:
+                    try:
+                        vsm.delete_index(tid)
+                    except Exception as e:
+                        logger.warning(f"删除向量索引失败 {tid}: {e}")
+        finally:
+            for held_id, held_token in delete_tokens.items():
+                task_run_registry.release(held_id, held_token)
 
         msg = '删除成功' if deleted else '没有可删除的记录'
-        return R.success(msg=msg, data={"deleted": deleted, "task_ids": all_task_ids})
+        return R.success(
+            msg=msg,
+            data={
+                "deleted": deleted,
+                "task_ids": all_task_ids,
+                "cleanup": cleanup_results,
+            },
+        )
     except Exception as e:
         logger.error(f"删除笔记异常 (video_id={getattr(data, 'video_id', '')}): {e}", exc_info=True)
         return R.error(msg=f"删除失败：{e}")
@@ -411,6 +462,14 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         if data.task_id:
             # 如果传了task_id，说明是重试！
             task_id = data.task_id
+            # 内存租约仍在：状态可能刚好落到终态，也不能启动第二个实例
+            if task_run_registry.is_running(task_id):
+                current = task_dao.get_task(task_id) or {}
+                return R.error(
+                    msg="任务正在执行中，请稍后再试",
+                    code=409,
+                    data={"task_id": task_id, "status": current.get("status")},
+                )
             logger.info(f"重试模式，复用已有 task_id={task_id}")
         else:
             # 正常新建任务
@@ -471,6 +530,9 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         "message": status_content.get("message", ""),
         "events": status_content.get("events", []),
         "updated_at": status_content.get("updated_at"),
+        # 心跳：最近一次有进展的时间。前端可用它区分「还在跑」和「长时间无进展」
+        "last_progress_at": status_content.get("last_progress_at") or status_content.get("updated_at"),
+        "is_stalled": _is_stalled(status_content, status),
         # 内容形态：video / audio / images，前端据此隐藏截图等不适用的产物入口
         "media_type": status_content.get("media_type") or "video",
     }
@@ -483,6 +545,47 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
     return payload
 
 
+def _is_stalled(status_content: dict, status: str) -> bool:
+    """进行中任务是否已经超过阈值没有心跳（后端判定，不强制前端算）。"""
+    from app.enmus.task_status_enums import ACTIVE_STATUSES
+
+    if status not in ACTIVE_STATUSES:
+        return False
+    raw = status_content.get("last_progress_at") or status_content.get("updated_at")
+    if not raw:
+        return False
+    try:
+        from datetime import datetime
+
+        last = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if last.tzinfo is not None:
+            last = last.astimezone().replace(tzinfo=None)
+        threshold = int(os.getenv("TASK_STALL_TIMEOUT_SECONDS", "300"))
+        return (datetime.now() - last).total_seconds() > threshold
+    except (TypeError, ValueError):
+        return False
+
+
+def _missing_result_payload(status_content: dict, task_id: str, reason: str) -> dict:
+    """SUCCESS 但结果文件缺失 / 损坏：返回可操作的中断态，而不是继续 PENDING。"""
+    from app.enmus.error_code import TaskErrorCode
+
+    _title, _detail, _suggestion = TaskErrorCode.description(TaskErrorCode.TASK_INTERRUPTED)
+    payload = _task_payload(status_content, task_id, TaskStatus.INTERRUPTED.value)
+    payload.update(
+        {
+            "status": TaskStatus.INTERRUPTED.value,
+            "code": TaskErrorCode.TASK_INTERRUPTED.value,
+            "title": "结果文件缺失",
+            "detail": reason,
+            "suggestion": "在任务列表点「重试」重新生成；若反复出现，请检查磁盘空间与缓存目录权限",
+            "message": reason,
+            "result_missing": True,
+        }
+    )
+    return payload
+
+
 @router.get("/task_status/{task_id}")
 def get_task_status(task_id: str):
     status_path = os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.status.json")
@@ -490,17 +593,33 @@ def get_task_status(task_id: str):
 
     # 优先读状态文件
     if os.path.exists(status_path):
-        with open(status_path, "r", encoding="utf-8") as f:
-            status_content = json.load(f)
+        try:
+            with open(status_path, "r", encoding="utf-8") as f:
+                status_content = json.load(f)
+            if not isinstance(status_content, dict):
+                raise ValueError("status file is not an object")
+        except Exception as e:
+            logger.warning(f"读取状态文件失败 (task_id={task_id})：{e}")
+            return R.success(
+                _missing_result_payload({}, task_id, f"状态文件损坏或无法读取：{e}")
+            )
 
         status = status_content.get("status")
         message = status_content.get("message", "")
 
         if status == TaskStatus.SUCCESS.value:
-            # 成功状态的话，继续读取最终笔记内容
+            # 成功状态必须能读到结果文件，否则是「假成功」
             if os.path.exists(result_path):
-                with open(result_path, "r", encoding="utf-8") as rf:
-                    result_content = json.load(rf)
+                try:
+                    with open(result_path, "r", encoding="utf-8") as rf:
+                        result_content = json.load(rf)
+                    if not isinstance(result_content, dict):
+                        raise ValueError("result file is not an object")
+                except Exception as e:
+                    logger.warning(f"读取结果文件失败 (task_id={task_id})：{e}")
+                    return R.success(
+                        _missing_result_payload(status_content, task_id, f"结果文件损坏或无法读取：{e}")
+                    )
                 payload = _task_payload(status_content, task_id, status)
                 payload["result"] = result_content
                 # 以结果里的 audio_meta 为准（状态文件可能没来得及写 media_type）
@@ -508,13 +627,13 @@ def get_task_status(task_id: str):
                 if meta_media_type:
                     payload["media_type"] = meta_media_type
                 return R.success(payload)
-            else:
-                # 理论上不会出现，保险处理
-                return R.success({
-                    "status": TaskStatus.PENDING.value,
-                    "message": "任务完成，但结果文件未找到",
-                    "task_id": task_id
-                })
+            return R.success(
+                _missing_result_payload(
+                    status_content,
+                    task_id,
+                    "任务状态为成功，但结果文件不存在（可能被清理，或写入磁盘失败）",
+                )
+            )
 
         if status == TaskStatus.FAILED.value:
             # 关键：失败**不能**走 R.error！
@@ -544,8 +663,12 @@ def get_task_status(task_id: str):
 
     # 没有状态文件，但有结果
     if os.path.exists(result_path):
-        with open(result_path, "r", encoding="utf-8") as f:
-            result_content = json.load(f)
+        try:
+            with open(result_path, "r", encoding="utf-8") as f:
+                result_content = json.load(f)
+        except Exception as e:
+            logger.warning(f"读取结果文件失败 (task_id={task_id})：{e}")
+            return R.success(_missing_result_payload({}, task_id, f"结果文件损坏或无法读取：{e}"))
         return R.success({
             "status": TaskStatus.SUCCESS.value,
             "result": result_content,

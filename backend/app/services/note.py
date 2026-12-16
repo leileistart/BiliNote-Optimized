@@ -38,6 +38,8 @@ from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.services.constant import SUPPORT_PLATFORM_MAP
 from app.services.provider import ProviderService
 from app.services.task_event_bus import TaskEventBus
+from app.services.task_run_registry import task_run_registry
+from app.services.task_storage import write_note_result
 from app.transcriber.base import Transcriber
 from app.transcriber.transcriber_provider import get_transcriber, _transcribers
 from app.utils.note_helper import replace_content_markers, prepend_source_link
@@ -126,6 +128,65 @@ def _fmt_dur(seconds: float) -> str:
     if minutes <= 0:
         return f"{sec}秒"
     return f"{minutes}分{sec:02d}秒"
+
+
+def _cache_file_valid(path: Path) -> bool:
+    """缓存文件必须存在且大小 > 0 才允许复用。"""
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _load_transcript_cache(path: Path) -> Optional[TranscriptResult]:
+    """读取转写 / 字幕缓存；缺失、为空或内容损坏时返回 None（调用方重跑该阶段）。"""
+    if not _cache_file_valid(path):
+        if path.exists():
+            logger.warning(f"转写缓存为空，将重新生成 ({path})")
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        full_text = data.get("full_text")
+        if not isinstance(full_text, str) or not full_text.strip():
+            logger.warning(f"转写缓存内容不完整，将重新生成 ({path})")
+            return None
+        segments = [TranscriptSegment(**seg) for seg in (data.get("segments") or [])]
+        return TranscriptResult(
+            language=data.get("language"),
+            full_text=full_text,
+            segments=segments,
+        )
+    except Exception as e:
+        logger.warning(f"加载转写缓存失败，将重新生成：{e}")
+        return None
+
+
+def _load_audio_cache(path: Path, require_media_file: bool) -> Optional[AudioDownloadResult]:
+    """读取音频元信息缓存。
+
+    require_media_file=True 时还要求缓存里引用的音频文件真实存在且非空，
+    避免「缓存 JSON 在、音频文件被清掉」导致后续转写报磁盘错误。
+    """
+    if not _cache_file_valid(path):
+        if path.exists():
+            logger.warning(f"音频缓存为空，将重新下载 ({path})")
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        audio = AudioDownloadResult(**data)
+    except Exception as e:
+        logger.warning(f"读取音频缓存失败，将重新下载：{e}")
+        return None
+    if require_media_file:
+        media = audio.file_path
+        try:
+            exists = bool(media) and Path(media).is_file() and Path(media).stat().st_size > 0
+        except OSError:
+            exists = False
+        if not exists:
+            logger.warning(f"音频缓存引用的文件缺失或为空（{media}），将重新下载")
+            return None
+    return audio
 
 
 def _create_stream_sink(
@@ -236,6 +297,9 @@ class NoteGenerator:
         self.transcriber: Transcriber = self._init_transcriber()
         self.video_path: Optional[Path] = None
         self.video_img_urls=[]
+        # 当前执行实例 token / task_id：用于状态写入的旧实例防护与截图目录隔离
+        self._run_token: Optional[str] = None
+        self._task_id: Optional[str] = None
         logger.info("NoteGenerator 初始化完成")
 
 
@@ -262,6 +326,7 @@ class NoteGenerator:
         video_interval: int = 0,
         grid_size: Optional[List[int]] = None,
         quality_tier: Optional[str] = None,
+        run_token: Optional[str] = None,
     ) -> NoteResult | None:
         """
         主流程：按步骤依次下载、转写、GPT 总结、截图/链接处理、存库、返回 NoteResult。
@@ -284,10 +349,14 @@ class NoteGenerator:
         :param video_interval: 视频帧截取间隔（秒），仅在 video_understanding 为 True 时生效
         :param grid_size: 生成缩略图时的网格大小，如 [3, 3]
         :param note_type: 内容形态 null / video / images（图文通道目前仅小红书支持）
+        :param run_token: 本次执行实例 token（任务级互斥租约），用于阻止旧实例写入状态
         :return: NoteResult 对象，包含 markdown 文本、转写结果和音频元信息
         """
         if grid_size is None:
             grid_size = []
+
+        self._run_token = run_token
+        self._task_id = task_id
 
         try:
             logger.info(f"开始生成笔记 (task_id={task_id})")
@@ -345,20 +414,12 @@ class NoteGenerator:
                 # 1. 获取字幕/转写：优先缓存 → 平台字幕 → 音频转写
                 transcript = None
 
-                # 尝试读取缓存
+                # 尝试读取缓存（文件必须存在且非空，否则重跑字幕 / 转写阶段）
                 if transcript_cache_file.exists():
                     logger.info(f"检测到转写缓存 ({transcript_cache_file})，尝试读取")
-                    try:
-                        data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
-                        segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
-                        transcript = TranscriptResult(
-                            language=data.get("language"),
-                            full_text=data["full_text"],
-                            segments=segments,
-                        )
-                        logger.info(f"已从缓存加载转写结果，共 {len(segments)} 段")
-                    except Exception as e:
-                        logger.warning(f"加载转写缓存失败: {e}")
+                    transcript = _load_transcript_cache(transcript_cache_file)
+                    if transcript is not None:
+                        logger.info(f"已从缓存加载转写结果，共 {len(transcript.segments)} 段")
 
                 # 缓存没有，尝试获取平台字幕
                 if transcript is None:
@@ -469,14 +530,28 @@ class NoteGenerator:
                     audio_meta=audio_meta,
                     platform=platform,
                     media_type=audio_meta.media_type,
+                    task_id=task_id,
                 )
 
             markdown = prepend_source_link(markdown, str(video_url))
+            result = NoteResult(markdown=markdown, transcript=transcript, audio_meta=audio_meta)
 
-            # 5. 保存记录到数据库
+            # 5. 先原子写结果文件，再写 SUCCESS：避免「状态成功但结果文件不存在」。
             self._update_status(task_id, TaskStatus.SUMMARIZING, sub="SUMMARIZE_DONE")
             self._update_status(task_id, TaskStatus.SAVING, sub="WRITING_FILES",
                                 message=f"笔记已生成（{len(markdown)} 字符），开始保存")
+            try:
+                write_note_result(task_id, result)
+            except Exception as e:
+                logger.error(f"结果文件写入失败 (task_id={task_id})：{e}", exc_info=True)
+                self._update_status(
+                    task_id, TaskStatus.FAILED,
+                    message=f"结果文件写入失败：{e}",
+                    code=TaskErrorCode.DISK_IO_ERROR,
+                )
+                TaskEventBus.finish(task_id, TaskStatus.FAILED.value)
+                return None
+
             self._update_status(task_id, TaskStatus.SAVING, sub="WRITING_DB")
             try:
                 self._save_metadata(video_id=audio_meta.video_id, platform=platform, task_id=task_id)
@@ -495,7 +570,7 @@ class NoteGenerator:
             # 通知 SSE 订阅方：任务结束，可以关闭连接去拉最终结果了
             TaskEventBus.finish(task_id, TaskStatus.SUCCESS.value)
             logger.info(f"笔记生成成功 (task_id={task_id})")
-            return NoteResult(markdown=markdown, transcript=transcript, audio_meta=audio_meta)
+            return result
 
         except Exception as exc:
             logger.error(f"生成笔记流程异常 (task_id={task_id})：{exc}", exc_info=True)
@@ -596,8 +671,15 @@ class NoteGenerator:
         - message: 原始 str(exc)，保留供调试
         - events: 事件追加流（最多保留最近 200 条），前端渲染实时日志面板
         - updated_at: ISO 时间戳
+        - last_progress_at: 最近一次有进展的时间（心跳），用于区分「还在跑」与「无进展」
         """
         if not task_id:
+            return
+        # 旧执行实例：租约已被新实例接管后，不允许再覆盖状态文件 / 数据库状态
+        if self._run_token and not task_run_registry.is_current(task_id, self._run_token):
+            logger.warning(
+                f"忽略旧执行实例的状态写入 (task_id={task_id}, run_token={self._run_token})"
+            )
             return
 
         NOTE_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -620,7 +702,10 @@ class NoteGenerator:
             "status": status_value,
             "events": events,
             "updated_at": now,
+            "last_progress_at": now,
         }
+        if self._run_token:
+            data["run_id"] = self._run_token
         if media_type is not None:
             data["media_type"] = media_type
         elif status_file.exists():
@@ -720,6 +805,7 @@ class NoteGenerator:
                 progress=progress,
                 error_code=code.value if code is not None else None,
                 message=message,
+                run_id=self._run_token,
             )
         except Exception as e:
             logger.warning(f"任务状态同步数据库失败 (task_id={task_id})：{e}")
@@ -736,6 +822,11 @@ class NoteGenerator:
     ):
         """只追加一条事件，不切换大状态。用于"字幕获取失败，自动切到 Whisper"这种细颗粒日志。"""
         if not task_id:
+            return
+        if self._run_token and not task_run_registry.is_current(task_id, self._run_token):
+            logger.warning(
+                f"忽略旧执行实例的事件写入 (task_id={task_id}, run_token={self._run_token})"
+            )
             return
 
         NOTE_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -787,7 +878,10 @@ class NoteGenerator:
             "status": phase,
             "events": events[-200:],
             "updated_at": now,
+            "last_progress_at": now,
         }
+        if self._run_token:
+            data["run_id"] = self._run_token
         if current_sub is not None:
             data["sub"] = current_sub
         if current_progress is not None:
@@ -812,6 +906,13 @@ class NoteGenerator:
             temp_file.replace(status_file)
         except Exception as e:
             logger.error(f"追加事件失败 (task_id={task_id})：{e}")
+
+        # 心跳同步数据库：事件也是「有进展」的信号
+        try:
+            from app.db.task_dao import touch_task
+            touch_task(task_id, run_id=self._run_token)
+        except Exception as e:
+            logger.warning(f"刷新任务心跳失败 (task_id={task_id})：{e}")
 
     @staticmethod
     def _classify_exception(exc: BaseException) -> TaskErrorCode:
@@ -939,16 +1040,14 @@ class NoteGenerator:
         self._update_status(task_id, status_phase, sub="AUDIO_FETCHING",
                             message="正在准备下载资源")
 
-        # 已有缓存，尝试加载
+        # 已有缓存：JSON 必须非空，且（需要音频时）引用文件必须真实存在
         if audio_cache_file.exists():
-            logger.info(f"检测到音频缓存 ({audio_cache_file})，直接读取")
-            try:
-                data = json.loads(audio_cache_file.read_text(encoding="utf-8"))
+            logger.info(f"检测到音频缓存 ({audio_cache_file})，尝试读取")
+            cached = _load_audio_cache(audio_cache_file, require_media_file=not skip_download)
+            if cached is not None:
                 self._emit_event(task_id, "info", status_phase.value, sub="AUDIO_DONE",
                                  message="命中本地音频缓存，跳过下载")
-                return AudioDownloadResult(**data)
-            except Exception as e:
-                logger.warning(f"读取音频缓存失败，将重新下载：{e}")
+                return cached
 
         # 有字幕且不需要截图/视频理解时，只提取元信息不下载文件
         if skip_download:
@@ -1071,18 +1170,14 @@ class NoteGenerator:
         """
         self._update_status(task_id, status_phase)
 
-        # 已有缓存，直接返回
+        # 已有缓存（存在且非空、内容完整）才复用
         if transcript_cache_file.exists():
             logger.info(f"检测到转写缓存 ({transcript_cache_file})，尝试读取")
-            try:
-                data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
-                segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
-                src = (data.get("raw") or {}).get("source") or "本地缓存"
+            cached = _load_transcript_cache(transcript_cache_file)
+            if cached is not None:
                 self._emit_event(task_id, "info", status_phase.value, sub="TRANSCRIPT_DONE",
-                                 message=f"命中文字缓存（{len(segments)} 段，来源：{src}），跳过转录")
-                return TranscriptResult(language=data.get("language"), full_text=data["full_text"], segments=segments)
-            except Exception as e:
-                logger.warning(f"加载转写缓存失败，将重新获取：{e}")
+                                 message=f"命中文字缓存（{len(cached.segments)} 段），跳过转录")
+                return cached
 
         # 1. 先尝试获取平台字幕
         logger.info("尝试获取平台字幕...")
@@ -1154,15 +1249,12 @@ class NoteGenerator:
         task_id = transcript_cache_file.stem.split("_")[0]
         self._update_status(task_id, status_phase)
 
-        # 已有缓存，尝试加载
+        # 已有缓存（存在且非空、内容完整）才复用；损坏 / 为空则重新转写
         if transcript_cache_file.exists():
             logger.info(f"检测到转写缓存 ({transcript_cache_file})，尝试读取")
-            try:
-                data = json.loads(transcript_cache_file.read_text(encoding="utf-8"))
-                segments = [TranscriptSegment(**seg) for seg in data.get("segments", [])]
-                return TranscriptResult(language=data["language"], full_text=data["full_text"], segments=segments)
-            except Exception as e:
-                logger.warning(f"加载转写缓存失败，将重新转写：{e}")
+            cached = _load_transcript_cache(transcript_cache_file)
+            if cached is not None:
+                return cached
 
         # 容量预检：超限的音频不要发给在线引擎（Groq 18MB），直接给中文建议
         self._ensure_transcriber_capacity(audio_file, duration)
@@ -1561,6 +1653,7 @@ class NoteGenerator:
         audio_meta: AudioDownloadResult,
         platform: str,
         media_type: str = "video",
+        task_id: Optional[str] = None,
     ) -> str:
         """
         对生成的 Markdown 做后期处理：插入截图和/或插入链接。
@@ -1571,6 +1664,7 @@ class NoteGenerator:
         :param audio_meta: AudioDownloadResult 元信息，用于链接替换
         :param platform: 平台标识，用于链接替换
         :param media_type: 内容形态；纯音频时跳过截图（没有视频帧可截）
+        :param task_id: 任务 ID，截图按 static/screenshots/{task_id}/ 隔离
         :return: 处理后的 Markdown 字符串
         """
         effective_formats = list(formats or [])
@@ -1581,9 +1675,9 @@ class NoteGenerator:
 
         if "screenshot" in effective_formats and video_path:
             try:
-                markdown = self._insert_screenshots(markdown, video_path)
+                markdown = self._insert_screenshots(markdown, video_path, task_id=task_id)
             except Exception as exc:
-                logger.warning("截图插入失败，跳过该步骤")
+                logger.warning(f"截图插入失败，保留原 Markdown：{exc}")
 
         if "link" in effective_formats:
             try:
@@ -1593,26 +1687,50 @@ class NoteGenerator:
 
         return markdown
 
-    def _insert_screenshots(self, markdown: str, video_path: Path) -> str | None | Any:
+    def _insert_screenshots(
+        self, markdown: str, video_path: Path, task_id: Optional[str] = None
+    ) -> str:
         """
         扫描 Markdown 文本中所有 Screenshot 标记，并替换为实际生成的截图链接。
 
+        单张截图失败只跳过该标记（保留原文），绝不返回 None、不丢整篇笔记；
+        所有截图都失败时保留 Markdown 并记 warning。
+
         :param markdown: 含有 *Screenshot-mm:ss 或 Screenshot-[mm:ss] 标记的 Markdown 文本
         :param video_path: 本地视频文件路径
+        :param task_id: 任务 ID，截图落到 static/screenshots/{task_id}/screenshot_XXX.jpg
         :return: 替换后的 Markdown 字符串
         """
+        task_id = task_id or self._task_id
         matches: List[Tuple[str, int]] = extract_screenshot_timestamps(markdown)
+        if not matches:
+            return markdown
+
+        succeeded = 0
+        failed = 0
         for idx, (marker, ts) in enumerate(matches):
             try:
-                img_path = generate_screenshot(str(video_path), str(IMAGE_OUTPUT_DIR), ts, idx)
+                img_path = generate_screenshot(
+                    str(video_path), str(IMAGE_OUTPUT_DIR), ts, idx, task_id=task_id
+                )
                 filename = Path(img_path).name
-                # 构建前端可访问的 URL，例如 /static/screenshots/{filename}
-                img_url = f"{IMAGE_BASE_URL.rstrip('/')}/{filename}"
+                # 构建前端可访问的 URL，例如 /static/screenshots/{task_id}/screenshot_000.jpg
+                if task_id:
+                    img_url = f"{IMAGE_BASE_URL.rstrip('/')}/{task_id}/{filename}"
+                else:
+                    img_url = f"{IMAGE_BASE_URL.rstrip('/')}/{filename}"
                 markdown = markdown.replace(marker, f"![]({img_url})", 1)
+                succeeded += 1
             except Exception as exc:
-                logger.error(f"生成截图失败 (timestamp={ts})：{exc}")
-                # self._handle_exception(task_id, exc)
-                return None
+                failed += 1
+                logger.warning(f"生成截图失败，跳过该标记 (timestamp={ts})：{exc}")
+
+        if failed and not succeeded:
+            logger.warning(
+                f"全部截图生成失败（{failed} 张），保留 Markdown 原文与截图标记 (task_id={task_id})"
+            )
+        elif failed:
+            logger.warning(f"部分截图生成失败：成功 {succeeded} 张，失败 {failed} 张 (task_id={task_id})")
         return markdown
 
     @staticmethod

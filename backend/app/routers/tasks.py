@@ -10,7 +10,9 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.db import task_dao
-from app.enmus.task_status_enums import TaskStatus
+from app.enmus.task_status_enums import ACTIVE_STATUSES, TaskStatus
+from app.services.task_run_registry import task_run_registry
+from app.services.task_storage import cleanup_task
 from app.utils.logger import get_logger
 from app.utils.response import ResponseWrapper as R
 
@@ -134,6 +136,9 @@ def retry_task(task_id: str, background_tasks: BackgroundTasks):
                 msg="该任务缺少参数快照（通常是历史回填记录），请重新发起生成",
                 code=409,
             )
+        # 内存租约仍在：即便数据库状态刚好落到终态，也不能启动第二个实例
+        if task_run_registry.is_running(task_id):
+            return R.error(msg="任务正在执行中，请稍后再试", code=409)
         ok, reason, retried = task_dao.prepare_retry(task_id)
         if not ok:
             messages = {
@@ -154,10 +159,48 @@ def retry_task(task_id: str, background_tasks: BackgroundTasks):
 @router.delete("/{task_id}")
 def delete_task(task_id: str):
     try:
-        deleted = task_dao.delete_task(task_id)
+        task = task_dao.get_task(task_id)
+        if not task:
+            return R.error(msg="任务不存在", code=404)
+        status = task.get("status")
+        # 已开始执行的任务不能直接删：后台线程可能还在写状态与结果文件
+        if status in ACTIVE_STATUSES:
+            return R.error(
+                msg="任务正在执行，请等待结束或先取消后再删除",
+                code=409,
+                data={"task_id": task_id, "status": status},
+            )
+        # 状态可能刚更新，但后台线程已经拿到执行租约：同样不能删
+        if task_run_registry.is_running(task_id):
+            return R.error(
+                msg="任务正在执行，请等待结束或先取消后再删除",
+                code=409,
+                data={"task_id": task_id, "status": status},
+            )
+        # 排队中的任务先取消，避免后台线程接单后继续写文件
+        if status == TaskStatus.PENDING.value:
+            task_dao.cancel_task(task_id)
+
+        # 删除期间占住执行租约，阻止刚好要启动 / 正在启动的后台实例继续写
+        delete_token = task_run_registry.try_acquire(task_id)
+        if delete_token is None:
+            return R.error(
+                msg="任务正在执行，请等待结束或先取消后再删除",
+                code=409,
+                data={"task_id": task_id, "status": status},
+            )
+        try:
+            # 先清理文件（需要任务参数快照定位上传源文件），再删数据库记录
+            cleanup = cleanup_task(task_id)
+            deleted = task_dao.delete_task(task_id)
+        finally:
+            task_run_registry.release(task_id, delete_token)
         if not deleted:
             return R.error(msg="任务不存在", code=404)
-        return R.success({"task_id": task_id, "deleted": True}, msg="任务记录已删除")
+        return R.success(
+            {"task_id": task_id, "deleted": True, "cleanup": cleanup},
+            msg="任务记录已删除",
+        )
     except Exception as e:
         logger.exception(f"删除任务失败 (task_id={task_id})")
         return R.error(msg=f"删除任务失败：{e}", code=500)

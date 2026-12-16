@@ -9,9 +9,12 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
-from app.db.engine import get_db
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
+
+from app.db.engine import get_db, get_engine
 from app.db.models.app_meta import AppMeta
 from app.db.models.tasks import Task
 from app.enmus.task_status_enums import TaskStatus
@@ -19,7 +22,7 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 SCHEMA_VERSION_KEY = "schema_version"
 BACKFILL_KEY = "note_results_backfill_v1"
 
@@ -62,9 +65,39 @@ def _note_output_dir() -> Path:
 def run_migrations(note_dir: Optional[str] = None, force_backfill: bool = False) -> dict:
     """启动时调用：登记 schema 版本并执行一次性回填。"""
     set_meta(SCHEMA_VERSION_KEY, SCHEMA_VERSION)
+    ensure_task_compat_columns()
     result = backfill_note_results(note_dir=note_dir, force=force_backfill)
     logger.info(f"数据迁移检查完成：schema={SCHEMA_VERSION}, 回填={result}")
     return result
+
+
+# 任务生命周期 P0 新增列；SQLite 的 ADD COLUMN 只允许常量默认值
+_TASK_COLUMNS = {
+    "run_id": ("VARCHAR(64)", None),
+    "last_progress_at": ("DATETIME", None),
+}
+
+
+def ensure_task_compat_columns(engine: Optional[Engine] = None) -> List[str]:
+    """给已存在的 tasks 表补齐执行租约 / 心跳列（幂等）。"""
+    target_engine = engine or get_engine()
+    inspector = inspect(target_engine)
+    if "tasks" not in inspector.get_table_names():
+        return []
+    existing = {column["name"] for column in inspector.get_columns("tasks")}
+    added: List[str] = []
+    with target_engine.begin() as conn:
+        for name, (ddl_type, default) in _TASK_COLUMNS.items():
+            if name in existing:
+                continue
+            ddl = f"ALTER TABLE tasks ADD COLUMN {name} {ddl_type}"
+            if default is not None:
+                ddl += f" NOT NULL DEFAULT {default}"
+            conn.execute(text(ddl))
+            added.append(name)
+    if added:
+        logger.info(f"tasks 表已补列：{', '.join(added)}")
+    return added
 
 
 def backfill_note_results(note_dir: Optional[str] = None, force: bool = False) -> dict:

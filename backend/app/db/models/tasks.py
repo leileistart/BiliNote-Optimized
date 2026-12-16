@@ -28,6 +28,10 @@ class Task(Base):
     error_code = Column(String, nullable=True)     # TaskErrorCode.value
     error_message = Column(Text, nullable=True)
     retry_count = Column(Integer, nullable=False, default=0)
+    # 当前执行实例 token：旧实例 token 不匹配时不能覆盖数据库状态
+    run_id = Column(String, nullable=True)
+    # 最近一次有进展的时间（心跳），用于区分「还在跑」和「卡住没进展」
+    last_progress_at = Column(DateTime, nullable=True)
 
     # 1 起递增；0 表示已开始执行 / 已结束，不再排队
     queue_position = Column(Integer, nullable=False, default=0)
