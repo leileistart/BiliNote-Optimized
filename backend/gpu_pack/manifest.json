@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "bilinote-gpu-runtime",
+  "version": "0.0.0-placeholder",
+  "status": "placeholder",
+  "description": "可选 GPU 加速包：cuDNN 9 + cuBLAS 12 + CUDA 12 运行时。本期只提供检测与入口，不构建安装包，也不随主包分发。",
+  "requires": {
+    "os": "windows-x64",
+    "cuda": "12.x",
+    "nvidia_driver_min": "527.41",
+    "disk_mb": 1400
+  },
+  "install": {
+    "root": "<安装目录>",
+    "targets": {
+      "cudnn": "_internal/cudnn/bin",
+      "cublas": "_internal/cublas/bin",
+      "cuda": "_internal/cuda/bin"
+    }
+  },
+  "files": [
+    { "name": "cudnn_ops64_9.dll", "target": "cudnn" },
+    { "name": "cudnn_cnn64_9.dll", "target": "cudnn" },
+    { "name": "cublas64_12.dll", "target": "cublas" }
+  ],
+  "optional_files": [
+    { "name": "cudnn64_9.dll", "target": "cudnn" },
+    { "name": "cudnn_heuristic64_9.dll", "target": "cudnn" },
+    { "name": "cudnn_graph64_9.dll", "target": "cudnn" },
+    { "name": "cublasLt64_12.dll", "target": "cublas" },
+    { "name": "cudart64_12.dll", "target": "cuda" }
+  ],
+  "size_hint_mb": 1200,
+  "download": null,
+  "note": "本期（2.5.x）只做检测与入口：主安装包不包含这些运行库，需要 GPU 加速请手动把对应 bin 目录放到 _internal/cudnn/bin 与 _internal/cublas/bin，然后在「设置 → 设备与性能」点「重新检测」。缺库时自动使用 CPU，不会崩溃。"
+}

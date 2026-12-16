@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from typing import Optional
 from app.utils.response import ResponseWrapper as R
 from app.utils.logger import get_logger
-from app.utils.env_checker import is_cuda_available
 from app.utils.path_helper import get_model_dir
 
 from app.services.cookie_manager import CookieConfigManager
@@ -94,7 +93,13 @@ def get_gpu_runtime(refresh: bool = False):
     from app.utils.cuda_runtime import REQUIRED_DLLS, clear_cache
 
     if refresh:
-        clear_cache()  # 用户刚放好 DLL：绕过 10 秒缓存，按最新状态检测
+        # 用户刚放好 DLL：同时清掉 DLL 级预检缓存与系统能力缓存，按最新状态检测
+        clear_cache()
+        try:
+            from app.utils.system_capabilities import clear_cache as clear_capability_cache
+            clear_capability_cache()
+        except Exception as e:
+            logger.debug(f"清理系统能力缓存失败（不影响检测结果）：{e}")
         # 之前因缺库回退 CPU 的 WhisperTranscriber 还在单例缓存里，必须丢掉，
         # 否则界面显示「GPU 加速」但实际仍用 CPU 到下次重启。
         try:
@@ -104,6 +109,8 @@ def get_gpu_runtime(refresh: bool = False):
             logger.debug(f"清理转录器缓存失败（不影响检测结果）：{e}")
     return R.success(data={
         "device": device_status(),
+        # 完整能力探测（驱动 / 显存 / 各运行库），设置页「设备与性能」直接用这份
+        "capabilities": _capabilities_payload(force=False).get("capabilities", {}),
         "required_dlls": list(REQUIRED_DLLS),
         "hint": (
             "GPU 转写需要 cuDNN 9（cudnn_ops64_9.dll、cudnn_cnn64_9.dll）与 cuBLAS 12"
@@ -117,6 +124,157 @@ def get_gpu_runtime(refresh: bool = False):
 class WhisperCustomModelRequest(BaseModel):
     name: str
     target: str  # HF repo_id（如 Systran/faster-whisper-large-v3）或本地模型目录路径
+
+
+# ---- 系统能力探测 v1（客户端配置检测 P0）----
+# 设计要点：
+#   1) 探测在子进程里跑（app/utils/cuda_probe_worker.py），主进程不加载显卡库；
+#   2) 结果缓存 600 秒；POST /recheck 强制刷新（用户装完运行库点一下即可）；
+#   3) 返回值全部脱敏（路径里的用户名替换为 ***），不回传任何环境变量值。
+
+def _capabilities_payload(force: bool = False) -> dict:
+    """组装 /system_capabilities 的完整响应（任何子项失败都不让接口 500）。"""
+    from app.utils import safe_mode, system_capabilities
+    from app.transcriber.whisper_device import device_status
+
+    try:
+        caps = system_capabilities.probe(force=force)
+    except Exception as e:  # probe 本身已兜底，这里再保险一层
+        logger.warning(f"系统能力探测异常，按 CPU 返回：{e}")
+        caps = {"version": 1, "ok": False, "device": "cpu",
+                "reason_code": "gpu_probe_failed", "reason": f"探测异常：{e}"}
+
+    try:
+        device_info = device_status()
+    except Exception as e:
+        device_info = {"mode": "auto", "device": "cpu", "reason": f"设备状态探测失败：{e}",
+                       "reason_code": "gpu_probe_failed", "precheck": {}}
+
+    try:
+        recommendation = system_capabilities.recommendation(caps)
+    except Exception as e:
+        logger.debug(f"档位推荐失败（忽略）：{e}")
+        recommendation = {}
+
+    try:
+        from app.services.gpu_pack import status as gpu_pack_status
+        gpu_pack = gpu_pack_status()
+    except Exception as e:
+        logger.debug(f"GPU 加速包状态读取失败（忽略）：{e}")
+        gpu_pack = {}
+
+    return {
+        "version": system_capabilities.SCHEMA_VERSION,
+        "capabilities": caps,
+        # 本次实际会用的设备（含安全模式 / 7 天冷却的影响）
+        "device": device_info,
+        "safe_mode": device_info.get("safe_mode") or safe_mode.status(),
+        "cooldown": device_info.get("cooldown") or safe_mode.gpu_cooldown(),
+        "recommendation": recommendation,
+        "gpu_pack": gpu_pack,
+        "cache": caps.get("cache"),
+    }
+
+
+@router.get("/system_capabilities")
+def get_system_capabilities():
+    """系统能力探测 v1：驱动 / CUDA 12 / cuDNN 9 / cuBLAS 12 / 显存 / ctranslate2。
+
+    缓存策略：结果缓存 600 秒；需要最新状态请调用 POST /system_capabilities/recheck。
+    """
+    return R.success(data=_capabilities_payload(force=False))
+
+
+@router.post("/system_capabilities/recheck")
+def recheck_system_capabilities():
+    """强制重新探测（绕过缓存），并清掉此前因缺库回退 CPU 的转录器单例。"""
+    from app.utils import system_capabilities
+    from app.utils.cuda_runtime import clear_cache as clear_cuda_cache
+
+    system_capabilities.clear_cache()
+    clear_cuda_cache()
+    try:
+        from app.transcriber.transcriber_provider import reset_transcriber_cache
+        reset_transcriber_cache("fast-whisper")
+    except Exception as e:
+        logger.debug(f"清理转录器缓存失败（不影响检测结果）：{e}")
+
+    return R.success(data=_capabilities_payload(force=True), msg="已重新检测设备与运行库")
+
+
+class SafeModeRequest(BaseModel):
+    enabled: bool
+
+
+@router.post("/system_capabilities/safe_mode")
+def set_safe_mode(data: SafeModeRequest):
+    """手动开启 / 关闭安全模式。
+
+    关闭（enabled=false）等价于「重新启用 GPU」：同时清掉 7 天 GPU 失败冷却，
+    否则 auto 模式仍会被冷却拦回 CPU。
+    """
+    from app.utils import safe_mode
+
+    if data.enabled:
+        safe_mode.activate("用户在设置页手动开启安全模式")
+        msg = "已开启安全模式（CPU + tiny）"
+    else:
+        safe_mode.deactivate()
+        msg = "已关闭安全模式，下次转写会重新按探测结果选择设备"
+
+    try:
+        from app.transcriber.transcriber_provider import reset_transcriber_cache
+        reset_transcriber_cache("fast-whisper")
+    except Exception as e:
+        logger.debug(f"清理转录器缓存失败：{e}")
+
+    return R.success(data=_capabilities_payload(force=False), msg=msg)
+
+
+class ApplyRecommendationRequest(BaseModel):
+    # 不传则采用当前推荐档位
+    model_size: Optional[str] = None
+
+
+@router.post("/system_capabilities/apply_recommendation")
+def apply_recommendation(data: ApplyRecommendationRequest):
+    """采用硬件推荐档位（首次确认）：写回转写配置并记录「已确认」。"""
+    from app.utils import system_capabilities
+
+    rec = system_capabilities.recommendation()
+    size = (data.model_size or rec.get("model_size") or "").strip()
+    if not size:
+        return R.error(msg="没有可用的推荐档位，请手动在「音频转写配置」选择模型")
+
+    current = transcriber_config_manager.get_config()
+    cfg = transcriber_config_manager.update_config(
+        transcriber_type=current.get("transcriber_type") or "fast-whisper",
+        whisper_model_size=size,
+    )
+    system_capabilities.confirm_recommendation(size)
+
+    try:
+        from app.transcriber.transcriber_provider import reset_transcriber_cache
+        reset_transcriber_cache("fast-whisper")
+    except Exception as e:
+        logger.debug(f"清理转录器缓存失败：{e}")
+
+    return R.success(
+        data={"config": cfg, "recommendation": system_capabilities.recommendation()},
+        msg=f"已采用推荐档位 {size}",
+    )
+
+
+@router.post("/system_capabilities/session_end")
+def mark_session_end():
+    """正常退出标记：桌面端 taskkill sidecar 之前会先调一次。
+
+    否则强杀会留下会话标记，下次启动被误判成「上次崩溃」而自动进安全模式。
+    """
+    from app.utils import safe_mode
+
+    safe_mode.end_session("desktop shutdown hook")
+    return R.success(msg="已标记正常退出")
 
 
 @router.get("/whisper_models")
@@ -480,55 +638,32 @@ async def deploy_status():
     """返回部署监控所需的所有状态信息。
 
     所有子项都用 try 包起来——监控页本身不应该被任何一个子项打死。
-    特别是 torch：它只在 fast-whisper 路径用得到，用 Groq / 必剪 / 快手在线
-    引擎的轻量部署完全可以不装，那种情况这个 endpoint 不应该 500。
+    显卡能力一律来自子进程探测（system_capabilities），本进程不再 import torch /
+    ctranslate2 / ctypes 加载 DLL：那正是 2.5.0 「后端直接退出」的根因。
     """
     import os
 
-    # CUDA 状态
-    cuda_available = False
-    torch_installed = False
-    cuda_version = None
-    gpu_name = None
-
+    # 显卡能力（子进程探测 + 缓存）：驱动 / 显存 / cuDNN / cuBLAS / ctranslate2
+    capabilities: dict = {}
     try:
-        import torch
-        torch_installed = True
-        if torch.cuda.is_available():
-            cuda_available = True
-            cuda_version = torch.version.cuda
-            gpu_name = torch.cuda.get_device_name(0)
+        from app.utils.system_capabilities import probe as capabilities_probe
+        capabilities = capabilities_probe()
     except Exception as e:
-        logger.debug(f"torch CUDA 探测失败（可能未安装 torch 或仅 CPU 版）: {e}")
+        logger.warning(f"系统能力探测失败（按无 GPU 处理）: {e}")
 
-    # faster-whisper 真正的推理引擎是 ctranslate2。如果 torch 是 CPU 版
-    # （torch.cuda.is_available 返回 False），但 ctranslate2 能探测到 GPU，
-    # 仍应把 CUDA 标记为可用，避免监控页显示"未启用"。
-    if not cuda_available and torch_installed:
-        if is_cuda_available():
-            cuda_available = True
-            # 从 nvidia-smi 获取 GPU 名称/驱动版本
-            try:
-                import subprocess
-                smi = subprocess.run(
-                    ["nvidia-smi", "--query-gpu=gpu_name,driver_version", "--format=csv,noheader,nounits"],
-                    capture_output=True, text=True, check=True, timeout=5
-                )
-                parts = smi.stdout.strip().split(", ")
-                if parts:
-                    gpu_name = parts[0]
-                if len(parts) >= 2:
-                    cuda_version = f"Driver {parts[1]}"
-            except Exception as e:
-                logger.debug(f"nvidia-smi 探测失败（可能无 GPU 或无 nvidia-smi）: {e}")
-            if not gpu_name:
-                gpu_name = "NVIDIA GPU"
-
+    components = capabilities.get("components") or {}
+    ct2 = components.get("ctranslate2") or {}
+    cuda_available = bool(capabilities.get("ok")) or bool(ct2.get("cuda_device_count"))
     cuda_info = {
         "available": cuda_available,
-        "torch_installed": torch_installed,
-        "version": cuda_version,
-        "gpu_name": gpu_name,
+        # 老字段保留：轻量部署没装 torch，这里固定 False，避免监控页误判为故障
+        "torch_installed": False,
+        "version": (
+            f"Driver {capabilities.get('driver_version')}"
+            if capabilities.get("driver_version")
+            else (capabilities.get("cuda_runtime_version") or None)
+        ),
+        "gpu_name": capabilities.get("gpu_name"),
     }
 
     # Whisper 模型 / 转写器配置 + 本地下载状态
@@ -590,14 +725,24 @@ async def deploy_status():
             "mode": "auto",
             "device": "cpu",
             "reason": f"设备状态探测失败，按 CPU 处理：{e}",
+            "reason_code": "gpu_probe_failed",
             "forced_cuda_failed": False,
             "precheck": {},
         }
     whisper_info["device"] = device_info.get("device")
     whisper_info["device_mode"] = device_info.get("mode")
     whisper_info["device_reason"] = device_info.get("reason")
+    whisper_info["device_reason_code"] = device_info.get("reason_code")
     whisper_info["forced_cuda_failed"] = device_info.get("forced_cuda_failed", False)
     whisper_info["gpu_precheck"] = device_info.get("precheck", {})
+
+    # GPU 加速包：本期只做检测与入口（不构建安装包、不随主包分发）
+    try:
+        from app.services.gpu_pack import status as gpu_pack_status
+        gpu_pack_info = gpu_pack_status()
+    except Exception as e:
+        logger.debug(f"GPU 加速包状态读取失败（不影响监控页）: {e}")
+        gpu_pack_info = {"installed": False, "missing": [], "download_url": None}
 
     return R.success(data={
         "backend": {"status": "running", "port": int(os.getenv("BACKEND_PORT", 8483))},
@@ -607,8 +752,17 @@ async def deploy_status():
             "device": device_info.get("device"),
             "device_mode": device_info.get("mode"),
             "device_reason": device_info.get("reason"),
+            "device_reason_code": device_info.get("reason_code"),
             "precheck_ok": (device_info.get("precheck") or {}).get("ok"),
+            "vram_mb": capabilities.get("vram_mb"),
+            "driver_version": capabilities.get("driver_version"),
+            "missing": capabilities.get("missing", []),
+            "checked_paths": capabilities.get("checked_paths", []),
         },
+        "capabilities": capabilities,
+        "safe_mode": device_info.get("safe_mode"),
+        "cooldown": device_info.get("cooldown"),
+        "gpu_pack": gpu_pack_info,
         "whisper": whisper_info,
         "ffmpeg": {
             "available": bool(ffmpeg_info.get("available")),

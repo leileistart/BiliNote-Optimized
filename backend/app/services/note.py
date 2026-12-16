@@ -636,6 +636,10 @@ class NoteGenerator:
             data["title"] = title
             data["detail"] = detail
             data["suggestion"] = suggestion
+            # 四段式：设备类错误额外给出「影响」（本次是否还能出笔记 / 会不会再崩）
+            impact = TaskErrorCode.impact_of(code)
+            if impact:
+                data["impact"] = impact
 
         if append_event:
             raw_message = None
@@ -789,6 +793,10 @@ class NoteGenerator:
             data["title"] = title
             data["detail"] = detail
             data["suggestion"] = suggestion
+            # 四段式：设备类错误额外给出「影响」（本次是否还能出笔记 / 会不会再崩）
+            impact = TaskErrorCode.impact_of(code)
+            if impact:
+                data["impact"] = impact
 
         try:
             temp_file = status_file.with_suffix('.tmp')
@@ -805,6 +813,15 @@ class NoteGenerator:
         task_code = getattr(exc, "task_error_code", None)
         if isinstance(task_code, TaskErrorCode):
             return task_code
+
+        # 设备类：WhisperDeviceError 自带 reason_code（gpu_cudnn_missing 等），
+        # gpu_probe_crashed 对外归并为 gpu_probe_failed（设备错误码只暴露 9 个）
+        device_code = getattr(exc, "reason_code", None)
+        if isinstance(device_code, str) and device_code:
+            if device_code == "gpu_probe_crashed":
+                return TaskErrorCode.GPU_PROBE_FAILED
+            if device_code in TaskErrorCode._value2member_map_:
+                return TaskErrorCode(device_code)
 
         raw = str(exc).lower()
 
@@ -848,6 +865,16 @@ class NoteGenerator:
         # 转写
         if isinstance(exc, FileNotFoundError) and "model" in raw:
             return TaskErrorCode.WHISPER_MODEL_NOT_READY
+        # 设备 / GPU：原生崩溃的日志特征（ctranslate2 加载 cuDNN 失败会直接 fail-fast，
+        # 进程级退出码 0xC0000409）。按缺失的库名细分，方便前端给出「放哪个 DLL」的建议。
+        if "0xc0000409" in raw or "-1073740791" in raw or "fail-fast" in raw:
+            return TaskErrorCode.GPU_RUNTIME_CRASHED
+        if any(t in raw for t in ("could not locate cudnn", "cannot load symbol cudnn", "cudnn_ops64_9", "cudnn_cnn64_9")):
+            return TaskErrorCode.GPU_CUDNN_MISSING
+        if "cublas64_12" in raw or "cublaslt64_12" in raw:
+            return TaskErrorCode.GPU_CUBLAS_MISSING
+        if "cudart64_12" in raw:
+            return TaskErrorCode.GPU_CUDA_RUNTIME_MISSING
 
         # 系统层：先用字符串判（普通 Exception 也带这些文案），再回退到异常类型
         if any(t in raw for t in ("no space left", "errno 28", "disk full", "not enough space")):

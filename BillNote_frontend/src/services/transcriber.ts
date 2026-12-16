@@ -24,6 +24,8 @@ export interface WhisperDeviceStatus {
   device: 'cuda' | 'cpu'
   /** 中文原因：为什么用 GPU / 为什么回退 CPU */
   reason: string
+  /** 设备类错误码（gpu_cudnn_missing / gpu_safe_mode 等），与 /system_capabilities 同源 */
+  reason_code?: string
   /** 强制 cuda 但预检失败（此时不会转写，接口给出可读错误） */
   forced_cuda_failed: boolean
   precheck: GpuPrecheck

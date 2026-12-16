@@ -54,8 +54,17 @@ export interface DeployStatus {
     device_mode?: string | null
     /** 中文原因：为什么用 GPU / 为什么回退 CPU */
     device_reason?: string | null
+    /** 设备类错误码（gpu_cudnn_missing 等），与 /system_capabilities 同源 */
+    device_reason_code?: string | null
     /** cuDNN 9 / cuBLAS 12 预检是否通过 */
     precheck_ok?: boolean | null
+    /** 显存（MB，来自子进程探测的 nvidia-smi） */
+    vram_mb?: number | null
+    driver_version?: string | null
+    /** 缺失的必需 DLL */
+    missing?: string[]
+    /** 检查过的运行库目录（脱敏） */
+    checked_paths?: CapabilityPath[]
   }
   whisper: {
     model_size: string
@@ -74,6 +83,8 @@ export interface DeployStatus {
     device?: 'cuda' | 'cpu' | null
     device_mode?: string | null
     device_reason?: string | null
+    /** 设备类错误码（gpu_cudnn_missing 等） */
+    device_reason_code?: string | null
     forced_cuda_failed?: boolean
     gpu_precheck?: {
       supported?: boolean
@@ -95,9 +106,162 @@ export interface DeployStatus {
     /** 后端按顺序检查过的候选路径，缺失时用于自查 */
     checked_paths?: string[]
   }
+  /** 安全模式（上次异常退出后自动 CPU + tiny） */
+  safe_mode?: SafeModeStatus | null
+  /** GPU 失败冷却（7 天） */
+  cooldown?: GpuCooldown | null
+  /** GPU 加速包检测结果（本期只做检测与入口） */
+  gpu_pack?: GpuPackStatus | null
+  /** 完整能力探测（与 /system_capabilities 同源） */
+  capabilities?: SystemCapabilities | null
 }
 
 export const getDeployStatus = async (): Promise<DeployStatus> => {
   return await request.get('/deploy_status')
+}
+
+// ---- 系统能力探测 v1（客户端配置检测 P0，后端 app/utils/system_capabilities.py）----
+
+export interface CapabilityPath {
+  path: string
+  source: string
+  exists: boolean
+}
+
+/** 子进程探测的原始结论（已脱敏：路径里的用户名替换为 ***） */
+export interface SystemCapabilities {
+  version: number
+  /** 硬件是否可安全用 GPU（DLL 齐全 + 驱动正常 + ctranslate2 看得到 GPU） */
+  ok: boolean
+  /** 硬件能力对应设备（不是本次实际设备） */
+  device: 'cuda' | 'cpu'
+  /** 空字符串表示 ok；否则是 gpu_cudnn_missing 这类错误码 */
+  reason_code: string
+  reason: string
+  gpu_name: string | null
+  driver_version: string | null
+  vram_mb: number | null
+  cuda_runtime_version: string | null
+  missing: string[]
+  optional_missing: string[]
+  checked_paths: CapabilityPath[]
+  components: Record<string, Record<string, unknown>>
+  probe?: {
+    mode?: string
+    returncode?: number | null
+    duration_ms?: number
+    timed_out?: boolean
+    crashed?: boolean
+    stderr_tail?: string
+  }
+  probed_at: string
+  cached: boolean
+  cache?: { ttl_seconds: number; age_seconds: number; refresh_hint: string }
+  platform?: string
+}
+
+/** 安全模式：上次异常退出后自动 CPU + tiny，用户可在设置页手动关闭 */
+export interface SafeModeStatus {
+  active: boolean
+  reason: string
+  activated_at: string | null
+  deactivated_at?: string | null
+  crash_detected: boolean
+  crash_count: number
+  model_size: string | null
+  device: string | null
+  disabled_by_env?: boolean
+  state_dir?: string
+  session_started_at?: string | null
+}
+
+/** GPU 失败后的 7 天冷却 */
+export interface GpuCooldown {
+  active: boolean
+  until: string | null
+  remaining_days: number
+  reason: string
+  recorded_at: string | null
+}
+
+/** 按硬件推荐的 Whisper 档位（首次让用户确认） */
+export interface DeviceRecommendation {
+  model_size: string
+  device: 'cuda' | 'cpu'
+  reason: string
+  confirmed: boolean
+  confirmed_model_size?: string | null
+  confirmed_at?: string | null
+}
+
+/** GPU 加速包：本期只做检测与入口（不构建安装包、不随主包分发） */
+export interface GpuPackStatus {
+  manifest_found: boolean
+  manifest_path?: string | null
+  id?: string
+  version?: string | null
+  status?: string
+  installed: boolean
+  present: string[]
+  missing: string[]
+  targets?: Record<string, string>
+  download_url: string | null
+  size_hint_mb?: number | null
+  requires?: Record<string, unknown>
+  install_base?: string
+  note: string
+}
+
+export interface SystemCapabilitiesResponse {
+  version: number
+  capabilities: SystemCapabilities
+  /** 本次实际会用的设备（含安全模式 / 冷却影响） */
+  device: WhisperDeviceStatusLike
+  safe_mode: SafeModeStatus
+  cooldown: GpuCooldown
+  recommendation: DeviceRecommendation
+  gpu_pack: GpuPackStatus
+  cache?: SystemCapabilities['cache']
+}
+
+/** 与 services/transcriber.ts 的 WhisperDeviceStatus 同构（避免循环 import 用结构类型） */
+export interface WhisperDeviceStatusLike {
+  mode: 'auto' | 'cpu' | 'cuda'
+  device: 'cuda' | 'cpu'
+  reason: string
+  reason_code?: string
+  forced_cuda_failed: boolean
+  precheck: {
+    supported?: boolean
+    cuda_available?: boolean
+    ok?: boolean
+    missing?: string[]
+    optional_missing?: string[]
+    search_dirs?: CapabilityPath[]
+    reason?: string
+    reason_code?: string
+  }
+}
+
+/** 系统能力探测结果（带 600 秒缓存） */
+export const getSystemCapabilities = async (): Promise<SystemCapabilitiesResponse> => {
+  return await request.get('/system_capabilities')
+}
+
+/** 强制重新检测（绕过缓存，并清掉回退 CPU 的转录器单例） */
+export const recheckSystemCapabilities = async (): Promise<SystemCapabilitiesResponse> => {
+  return await request.post('/system_capabilities/recheck')
+}
+
+/** 手动开启 / 关闭安全模式（关闭 = 重新启用 GPU，同时清掉 7 天冷却） */
+export const setSafeMode = async (enabled: boolean): Promise<SystemCapabilitiesResponse> => {
+  return await request.post('/system_capabilities/safe_mode', { enabled })
+}
+
+/** 采用硬件推荐档位（写回转写配置并记录「已确认」） */
+export const applyRecommendation = async (
+  model_size?: string,
+): Promise<{ config: Record<string, unknown>; recommendation: DeviceRecommendation }> => {
+  return await request.post('/system_capabilities/apply_recommendation', { model_size })
 }
 

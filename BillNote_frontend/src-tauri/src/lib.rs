@@ -85,16 +85,135 @@ pub fn run() {
             // 安装路径诊断：PyInstaller sidecar 在含非 ASCII / 空格的路径下经常炸（README 已警告但缺主动防御）
             // 命中时把诊断信息 emit 给前端，由顶端横幅展示，不阻断启动
             let diag = analyze_install_path(&exe_path);
+            let (log_file, _) = backend_log_paths();
+            let webview2 = detect_webview2();
+            let port = backend_port();
+
             if diag.path_has_non_ascii || diag.path_has_space || !diag.parent_writable {
-                let app_handle = app.handle().clone();
-                // 等前端首屏挂载好 listener；setup 阶段 window 已存在但 React 还没 render
-                // 用独立线程 + 标准 sleep，不引入 tokio 依赖
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(1500));
-                    if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW) {
-                        let _ = window.emit("backend-warning", &diag);
-                    }
-                });
+                let mut problems: Vec<String> = Vec::new();
+                if diag.path_has_non_ascii {
+                    problems.push("安装路径包含非 ASCII 字符（中文 / 日文等）".to_string());
+                }
+                if diag.path_has_space {
+                    problems.push("安装路径包含空格".to_string());
+                }
+                if !diag.parent_writable {
+                    problems.push("安装目录不可写（缺少权限或只读）".to_string());
+                }
+                emit_startup_warning(
+                    app.handle(),
+                    StartupWarning {
+                        kind: "install_path".to_string(),
+                        title: "检测到可能导致后端启动失败的安装路径".to_string(),
+                        detail: format!(
+                            "{}。\n建议把 BiliNote 重新安装到一个纯英文、无空格、可写的路径下（如 C:\\BiliNote\\）。\n当前路径：{}\n日志位置：{}",
+                            problems.join("；"),
+                            diag.exe_path,
+                            log_file.display()
+                        ),
+                        exe_path: diag.exe_path.clone(),
+                        path_has_non_ascii: diag.path_has_non_ascii,
+                        path_has_space: diag.path_has_space,
+                        parent_writable: diag.parent_writable,
+                        port,
+                        log_path: log_file.display().to_string(),
+                        webview2_available: webview2.available,
+                        webview2_version: webview2.version.clone(),
+                    },
+                );
+            }
+
+            // WebView2 缺失：Tauri 窗口无法渲染。这里仍然 emit 一条告警（有 WebView2 时不会触发），
+            // 并把它写进 check_backend_environment，供启动失败对话框展示修复指引。
+            if !webview2.available {
+                emit_startup_warning(
+                    app.handle(),
+                    StartupWarning {
+                        kind: "webview2_missing".to_string(),
+                        title: "缺少 Microsoft Edge WebView2 运行时".to_string(),
+                        detail: "BiliNote 桌面窗口依赖 WebView2 才能显示界面。\n安装「Microsoft Edge WebView2 Runtime」（Windows 10/11 通常已自带），装好后重新打开 BiliNote。\n也可以在浏览器里直接用 Web 版（后端起来后访问 http://127.0.0.1:8483）。".to_string(),
+                        exe_path: diag.exe_path.clone(),
+                        path_has_non_ascii: diag.path_has_non_ascii,
+                        path_has_space: diag.path_has_space,
+                        parent_writable: diag.parent_writable,
+                        port,
+                        log_path: log_file.display().to_string(),
+                        webview2_available: false,
+                        webview2_version: None,
+                    },
+                );
+            }
+
+            // 8483 被占用：先判断占用者是不是上次残留的 BiliNote 后端。
+            // 是 → 自动清理并继续启动；不是 → 中文提示明确指出占用程序，让用户自己决定。
+            if TcpListener::bind(("127.0.0.1", port)).is_err() {
+                let occupant = port_occupant(port);
+                let occupant_name = occupant
+                    .as_ref()
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_default();
+                let is_bilinote = occupant_name.to_lowercase().contains("bilinote");
+                let reclaimed = if is_bilinote {
+                    occupant
+                        .as_ref()
+                        .map(|(pid, _)| kill_pid(*pid))
+                        .unwrap_or(false)
+                } else {
+                    false
+                };
+
+                if reclaimed {
+                    emit_startup_warning(
+                        app.handle(),
+                        StartupWarning {
+                            kind: "port_recovered".to_string(),
+                            title: format!("端口 {} 被上次残留的 BiliNote 后端占用，已自动清理", port),
+                            detail: format!(
+                                "已结束残留进程 {}（PID {}），继续启动本次后端。\n如果多次出现，说明上次退出时后端没有正常结束；可以点「打开日志」查看退出原因。\n日志位置：{}",
+                                occupant_name,
+                                occupant.as_ref().map(|(pid, _)| *pid).unwrap_or(0),
+                                log_file.display()
+                            ),
+                            exe_path: diag.exe_path.clone(),
+                            path_has_non_ascii: diag.path_has_non_ascii,
+                            path_has_space: diag.path_has_space,
+                            parent_writable: diag.parent_writable,
+                            port,
+                            log_path: log_file.display().to_string(),
+                            webview2_available: webview2.available,
+                            webview2_version: webview2.version.clone(),
+                        },
+                    );
+                } else {
+                    let who = if occupant_name.is_empty() {
+                        "未知程序".to_string()
+                    } else {
+                        format!(
+                            "{}（PID {}）",
+                            occupant_name,
+                            occupant.as_ref().map(|(pid, _)| *pid).unwrap_or(0)
+                        )
+                    };
+                    emit_startup_warning(
+                        app.handle(),
+                        StartupWarning {
+                            kind: "port_in_use".to_string(),
+                            title: format!("端口 {} 已被占用", port),
+                            detail: format!(
+                                "占用程序：{}。\n后端无法绑定 127.0.0.1:{}，界面会一直停在「后端未就绪」。\n处理方式任选其一：\n1) 在任务管理器里结束占用程序后点「重试」；\n2) 设置环境变量 BACKEND_PORT=8484 后重新打开 BiliNote；\n3) 如果是别的 BiliNote 实例在运行，直接使用那一个窗口即可。\n日志位置：{}",
+                                who, port, log_file.display()
+                            ),
+                            exe_path: diag.exe_path.clone(),
+                            path_has_non_ascii: diag.path_has_non_ascii,
+                            path_has_space: diag.path_has_space,
+                            parent_writable: diag.parent_writable,
+                            port,
+                            log_path: log_file.display().to_string(),
+                            webview2_available: webview2.available,
+                            webview2_version: webview2.version.clone(),
+                        },
+                    );
+                }
             }
 
             // 检查 ffmpeg 是否在 PATH 中可用
@@ -363,6 +482,10 @@ fn quit_from_tray(app: &AppHandle) {
 
 // 关闭 / 重启 / 退出统一走这里：take() 把 child 从 state 拿走避免重复 kill。
 fn stop_backend_sidecar(app: &AppHandle) {
+    // 先发一次「正常退出」标记，再 taskkill：否则强杀会留下会话标记，
+    // 下次启动被 safe_mode 误判成「上次崩溃」而自动降级 CPU + tiny。
+    notify_backend_shutdown(backend_port());
+
     let Some(state) = app.try_state::<SidecarHandle>() else {
         return;
     };
@@ -908,6 +1031,174 @@ fn open_install_directory() -> Result<String, String> {
     Ok(dir.display().to_string())
 }
 
+// ---------------- 启动告警（横幅） ----------------
+
+// 统一告警结构：前端 StartupBanner 按 kind 渲染标题/详情，并提供「打开日志 / 重试」。
+// 兼容旧字段（path_has_non_ascii 等）：老版本前端仍能按安装路径问题展示。
+#[derive(Serialize, Clone)]
+struct StartupWarning {
+    kind: String,
+    title: String,
+    detail: String,
+    exe_path: String,
+    path_has_non_ascii: bool,
+    path_has_space: bool,
+    parent_writable: bool,
+    port: u16,
+    log_path: String,
+    webview2_available: bool,
+    webview2_version: Option<String>,
+}
+
+// 延后 1.5s 再 emit：setup 阶段窗口已存在但 React 还没挂上 listener，早发会丢。
+fn emit_startup_warning(app: &AppHandle, warning: StartupWarning) {
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        if let Some(window) = app_handle.get_webview_window(MAIN_WINDOW) {
+            let _ = window.emit("backend-warning", &warning);
+        }
+    });
+}
+
+// WebView2 运行时检测（Windows 专用）：Tauri 依赖 Edge WebView2，缺失时窗口根本起不来。
+// 这里按安装目录探测，结果同时给前端横幅和 check_backend_environment 使用。
+#[derive(Serialize, Clone)]
+struct Webview2Status {
+    available: bool,
+    version: Option<String>,
+}
+
+fn detect_webview2() -> Webview2Status {
+    if !cfg!(target_os = "windows") {
+        return Webview2Status {
+            available: true,
+            version: None,
+        };
+    }
+    let roots = [
+        r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application",
+        r"C:\Program Files\Microsoft\EdgeWebView\Application",
+    ];
+    for root in roots.iter() {
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for entry in entries.flatten() {
+                if entry.path().join("msedgewebview2.exe").is_file() {
+                    return Webview2Status {
+                        available: true,
+                        version: Some(entry.file_name().to_string_lossy().to_string()),
+                    };
+                }
+            }
+        }
+    }
+    Webview2Status {
+        available: false,
+        version: None,
+    }
+}
+
+// 端口占用者：Windows 下用 netstat 找监听 8483 的 PID，再用 tasklist 取进程名。
+// 非 Windows 返回 None（macOS/Linux 由用户自行处理，避免误杀）。
+fn port_occupant(port: u16) -> Option<(u32, String)> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let output = std::process::Command::new("netstat")
+            .args(["-ano", "-p", "TCP"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let needle = format!(":{}", port);
+        let mut pid: Option<u32> = None;
+        for line in text.lines() {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 5 {
+                continue;
+            }
+            // cols: Proto 本地地址 外部地址 状态 PID
+            if cols[1].ends_with(&needle) && cols[3].eq_ignore_ascii_case("LISTENING") {
+                if let Ok(value) = cols[4].parse::<u32>() {
+                    pid = Some(value);
+                    break;
+                }
+            }
+        }
+        let pid = pid?;
+
+        let list = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {}", pid), "/FO", "CSV", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()
+            .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
+            .unwrap_or_default();
+        // CSV 形如 "BiliNoteBackend.exe","1234","Console","1","123,456 K"
+        let name = list
+            .lines()
+            .next()
+            .map(|line| {
+                line.trim()
+                    .trim_start_matches('"')
+                    .split("\",\"")
+                    .next()
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .unwrap_or_default();
+        Some((pid, name))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = port;
+        None
+    }
+}
+
+// 只在「占用者确实是 BiliNote」时才结束进程：上次崩溃/强杀留下的孤儿 sidecar
+// 会一直占着 8483，导致新实例永远 bind 失败（用户看到的就是「上次没关干净，这次起不来」）。
+fn kill_pid(pid: u32) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        return std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+// 退出前先告诉后端「我是正常关闭」：否则 taskkill 强杀会留下会话标记，
+// 下次启动被 safe_mode 误判成「上次崩溃」，自动降级成 CPU + tiny。
+fn notify_backend_shutdown(port: u16) {
+    let Ok(addr) = format!("127.0.0.1:{}", port).parse::<SocketAddr>() else {
+        return;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let req = format!(
+        "POST /api/system_capabilities/session_end HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        addr.port()
+    );
+    if stream.write_all(req.as_bytes()).is_ok() {
+        let mut buf = [0u8; 32];
+        let _ = stream.read(&mut buf);
+    }
+}
+
 // ---------------- 环境诊断 ----------------
 
 #[derive(Serialize, Clone)]
@@ -922,6 +1213,9 @@ struct BackendEnvCheck {
     ffmpeg_path: Option<String>,
     log_path: String,
     platform: String,
+    // WebView2 缺失时窗口起不来，必须能把这条原因告诉用户
+    webview2_available: bool,
+    webview2_version: Option<String>,
 }
 
 // 启动失败时前端拿这份体检结果翻译成人话：路径含中文 / 端口被占 / 缺 FFmpeg / 目录不可写
@@ -932,6 +1226,7 @@ fn check_backend_environment() -> BackendEnvCheck {
     let port = backend_port();
     let ffmpeg = detect_ffmpeg();
     let (log_file, _) = backend_log_paths();
+    let webview2 = detect_webview2();
 
     BackendEnvCheck {
         exe_path: diag.exe_path,
@@ -945,6 +1240,8 @@ fn check_backend_environment() -> BackendEnvCheck {
         ffmpeg_path: ffmpeg,
         log_path: log_file.display().to_string(),
         platform: std::env::consts::OS.to_string(),
+        webview2_available: webview2.available,
+        webview2_version: webview2.version,
     }
 }
 

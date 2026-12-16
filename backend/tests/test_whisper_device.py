@@ -79,11 +79,37 @@ class WhisperDeviceTest(unittest.TestCase):
 
     def _install_stub_packages(self):
         """whisper.py 依赖一堆重模块，单测里全部替换掉（不装 faster-whisper 也能跑）。"""
+        self.safe_state = {"active": False, "reason": "", "crash_count": 0}
+        self.cooldown_state = {"active": False, "until": None, "remaining_days": 0, "reason": "", "recorded_at": None}
+        self.recorded_failures = []
         self._register("app", _module("app", __path__=[]))
         self._register("app.utils", _module("app.utils", __path__=[]))
         self._register(
             "app.utils.logger",
             _module("app.utils.logger", get_logger=lambda name=None: logging.getLogger(name or "test")),
+        )
+        # 安全模式 / 系统能力探测：设备解析会读这两处状态
+        self._register(
+            "app.utils.safe_mode",
+            _module(
+                "app.utils.safe_mode",
+                SAFE_MODE_MODEL_SIZE="tiny",
+                status=lambda: dict(self.safe_state),
+                gpu_cooldown=lambda: dict(self.cooldown_state),
+                record_gpu_failure=lambda reason, **kw: self.recorded_failures.append(reason) or {},
+                clear_gpu_failure=lambda: None,
+                deactivate=lambda *a, **k: {},
+            ),
+        )
+        self._register(
+            "app.utils.system_capabilities",
+            _module(
+                "app.utils.system_capabilities",
+                SCHEMA_VERSION=1,
+                probe=lambda force=False: {},
+                clear_cache=lambda: None,
+                recommendation=lambda caps=None: {"model_size": "base", "device": "cpu", "confirmed": False},
+            ),
         )
         self._register("app.transcriber", _module("app.transcriber", __path__=[]))
         self._register(
@@ -257,6 +283,72 @@ class WhisperDeviceTest(unittest.TestCase):
             self.whisper_mod.WhisperTranscriber(model_size="base", device="cuda")
         # 模型压根没有创建，说明没有把进程交给 ctranslate2 去原生崩溃
         self.assertIsNone(_FakeWhisperModel.last_kwargs)
+
+    # ---------------------------------------------------------------- 安全模式 / 冷却
+
+    def test_safe_mode_forces_cpu_even_if_precheck_ok(self):
+        self._use_probe(self._probe(ok=True))
+        self.safe_state = {"active": True, "reason": "上次未正常退出", "crash_count": 1}
+
+        resolved = self.device_mod.resolve_device("auto")
+        self.assertEqual(resolved["device"], "cpu")
+        self.assertEqual(resolved["reason_code"], "gpu_safe_mode")
+        self.assertIn("安全模式", resolved["reason"])
+
+    def test_safe_mode_forces_tiny_model(self):
+        self._use_probe(self._probe(ok=True))
+        self.safe_state = {"active": True, "reason": "上次未正常退出", "crash_count": 1}
+
+        self.whisper_mod.WhisperTranscriber(model_size="large-v3")
+        # 档位被降级到 tiny，且走 CPU（安全模式的核心目的：先跑通）
+        self.assertEqual(_FakeWhisperModel.last_kwargs["device"], "cpu")
+        self.assertIn("tiny", str(_FakeWhisperModel.last_kwargs["model_size_or_path"]))
+
+    def test_gpu_cooldown_falls_back_to_cpu(self):
+        self._use_probe(self._probe(ok=True))
+        self.cooldown_state = {
+            "active": True,
+            "until": "2026-12-23 10:00:00",
+            "remaining_days": 6.5,
+            "reason": "GPU 加载失败",
+            "recorded_at": "2026-12-16 10:00:00",
+        }
+
+        resolved = self.device_mod.resolve_device("auto")
+        self.assertEqual(resolved["device"], "cpu")
+        self.assertEqual(resolved["reason_code"], "gpu_runtime_crashed")
+        self.assertIn("冷却", resolved["reason"])
+
+    def test_forced_cuda_ignores_cooldown_but_warns(self):
+        self._use_probe(self._probe(ok=True))
+        self.cooldown_state = {
+            "active": True, "until": "2026-12-23 10:00:00", "remaining_days": 6.5,
+            "reason": "GPU 加载失败", "recorded_at": "2026-12-16 10:00:00",
+        }
+
+        resolved = self.device_mod.resolve_device("cuda")
+        self.assertEqual(resolved["device"], "cuda")
+        self.assertIn("手动强制", resolved["reason"])
+
+    def test_gpu_build_failure_records_cooldown_and_falls_back(self):
+        self._use_probe(self._probe(ok=True))
+
+        calls = {"n": 0}
+
+        class _FlakyWhisperModel:
+            def __init__(self, **kwargs):
+                calls["n"] += 1
+                _FlakyWhisperModel.last_kwargs = kwargs
+                if calls["n"] == 1:
+                    raise RuntimeError("CUDA out of memory")
+
+        self.whisper_mod.WhisperModel = _FlakyWhisperModel
+        transcriber = self.whisper_mod.WhisperTranscriber(model_size="base")
+
+        self.assertEqual(transcriber.device, "cpu")
+        self.assertEqual(_FlakyWhisperModel.last_kwargs["device"], "cpu")
+        self.assertTrue(self.recorded_failures)
+        self.assertIn("out of memory", self.recorded_failures[0])
 
 
 if __name__ == "__main__":

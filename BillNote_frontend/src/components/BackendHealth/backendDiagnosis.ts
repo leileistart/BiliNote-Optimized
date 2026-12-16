@@ -45,7 +45,18 @@ export function diagnoseStartupFailure(
       title: `端口 ${env.port} 被占用`,
       detail:
         `后端无法绑定 127.0.0.1:${env.port}，常见原因是上次异常退出残留的后端进程，或其它程序占用了该端口。` +
-        `可在任务管理器里结束占用进程（或结束残留的 BiliNoteBackend）后点「重试」。`,
+        `可在任务管理器里结束占用进程（或结束残留的 BiliNoteBackend）后点「重试」；` +
+        `也可以设置环境变量 BACKEND_PORT=8484 换一个端口后重新打开 BiliNote。`,
+    })
+  }
+
+  if (env.webview2_available === false) {
+    reasons.push({
+      key: 'webview2_missing',
+      title: '缺少 Edge WebView2 运行时',
+      detail:
+        'BiliNote 桌面窗口依赖 Microsoft Edge WebView2 才能显示界面。请安装「Microsoft Edge WebView2 Runtime」后重新打开；' +
+        'Windows 10/11 通常已自带，缺失多见于精简版系统。',
     })
   }
 

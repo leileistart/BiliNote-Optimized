@@ -15,6 +15,9 @@ export interface BackendEnvCheck {
   ffmpeg_path: string | null
   log_path: string
   platform: string
+  /** WebView2 运行时是否可用（Windows 专用；缺失时窗口无法渲染） */
+  webview2_available?: boolean
+  webview2_version?: string | null
 }
 
 // 动态 import @tauri-apps/api：纯 web 构建时不会把桌面端 API 打进首屏

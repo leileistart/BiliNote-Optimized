@@ -132,6 +132,10 @@ export default function Monitor() {
     const deviceReason = status?.whisper.device_reason || status?.cuda.device_reason || ''
     const gpuPrecheck = status?.whisper.gpu_precheck
     const missingDlls = gpuPrecheck?.missing || []
+    // 与「设置 → 设备与性能」同源：错误码 + 安全模式 + 冷却，避免两个页面对同一件事说法不一致
+    const reasonCode = status?.whisper.device_reason_code || status?.cuda.device_reason_code || ''
+    const safeMode = status?.safe_mode
+    const cooldown = status?.cooldown
 
     return (
         <ScrollArea className="h-full overflow-y-auto bg-background">
@@ -235,6 +239,32 @@ export default function Monitor() {
                                         <span className="text-muted-foreground">设备策略:</span>
                                         <span className="font-mono text-xs">{deviceMode}（WHISPER_DEVICE）</span>
                                     </div>
+                                    {reasonCode && (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">错误码:</span>
+                                            <span className="break-all text-right font-mono text-xs">{reasonCode}</span>
+                                        </div>
+                                    )}
+                                    {safeMode?.active && (
+                                        <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
+                                            <div className="flex items-center gap-1 font-medium">
+                                                <AlertTriangle className="h-3.5 w-3.5" />
+                                                安全模式已开启（CPU + {safeMode.model_size || 'tiny'}）
+                                            </div>
+                                            <p className="mt-1">{safeMode.reason}</p>
+                                        </div>
+                                    )}
+                                    {cooldown?.active && (
+                                        <p className="text-xs text-amber-600 dark:text-amber-300">
+                                            GPU 失败冷却中：到 {cooldown.until}（剩 {cooldown.remaining_days} 天）
+                                        </p>
+                                    )}
+                                    {status.cuda.vram_mb ? (
+                                        <div className="flex justify-between gap-4">
+                                            <span className="shrink-0 text-muted-foreground">显存:</span>
+                                            <span className="font-mono text-xs">{status.cuda.vram_mb} MB</span>
+                                        </div>
+                                    ) : null}
                                     {status.cuda.available && status.cuda.gpu_name && (
                                         <div className="flex justify-between gap-4">
                                             <span className="shrink-0 text-muted-foreground">GPU:</span>

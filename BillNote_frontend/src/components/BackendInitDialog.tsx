@@ -125,10 +125,15 @@ function BackendInitDialog({ open, failed = false, lastError = null, onRetry }: 
                 <p>常见原因：</p>
                 <ul className="list-disc list-inside space-y-0.5 pl-1">
                   <li>安装路径含中文 / 空格（PyInstaller 在这种路径下经常起不来）</li>
-                  <li>没装 ffmpeg / 端口 8483 被占用</li>
+                  <li>没装 ffmpeg / 端口被占用 / 缺少 Edge WebView2</li>
                   <li>首次启动时 whisper 模型下载未完成</li>
                 </ul>
               </div>
+            )}
+            {envCheck?.log_path && (
+              <p className="text-xs text-muted-foreground break-all">
+                日志位置：<span className="font-mono">{envCheck.log_path}</span>
+              </p>
             )}
             {stderrPreview.length > 0 && (
               <div className="space-y-1">

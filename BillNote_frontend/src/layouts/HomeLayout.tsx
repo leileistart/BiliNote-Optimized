@@ -12,6 +12,7 @@ import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@/componen
 import { ScrollArea } from "@/components/ui/scroll-area.tsx"
 import type { ImperativePanelHandle } from 'react-resizable-panels'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import DeviceStatusStrip from '@/components/DeviceStatusStrip'
 import logo from '@/assets/icon.svg'
 
 interface IProps {
@@ -115,6 +116,8 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                 </TooltipProvider>
               </div>
             </header>
+            {/* 本次使用 GPU / CPU / 在线转写 + 为什么：放在表单上方，一眼可见且可展开看缺失项 */}
+            <DeviceStatusStrip />
             {/* 表单自己管滚动：顶部状态条 + 可滚动字段 + 底部固定操作条 */}
             <div className="min-h-0 flex-1">{NoteForm}</div>
           </aside>

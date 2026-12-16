@@ -1,4 +1,15 @@
 import os
+import sys
+
+# 子进程能力探测入口：必须放在所有重依赖 import 之前。
+# 打包后 sys.executable 就是本程序，system_capabilities 会带 --probe-cuda 再拉起自己，
+# 这里只输出一段 JSON 后退出，不初始化 FastAPI / 数据库 / 调度器。
+# 目的：把「加载显卡库」的风险关在子进程里，崩了也不会带走后端。
+if __name__ == "__main__" and "--probe-cuda" in sys.argv:
+    from app.utils.cuda_probe_worker import main as _probe_main
+
+    sys.exit(_probe_main())
+
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -43,6 +54,19 @@ async def lifespan(app: FastAPI):
     # 启动序列拆成 6 步、每步独立日志 + 异常时打明确的 [startup N/6 FAILED] 标记。
     # 目的：用户 docker logs 一眼能看出后端死在哪一步，避免「容器一直重启但看不出原因」。
     try:
+        # 崩溃会话标记：上次是异常退出（原生崩溃 / 被强杀）时，本次自动进入安全模式
+        # （CPU + tiny），并把原因写进状态接口给前端横幅展示。
+        logger.info("[startup 0/6] safe_mode.begin_session() — 检查上次是否异常退出")
+        from app.utils import safe_mode as _safe_mode
+        _session = _safe_mode.begin_session()
+        if _session.get("active"):
+            logger.warning(
+                f"           安全模式已开启：{_session.get('reason')}"
+                f"（连续异常次数={_session.get('crash_count')}）"
+            )
+        else:
+            logger.info(f"           会话标记已写入：{_session.get('session_started_at')}")
+
         logger.info("[startup 1/6] register_handler() — 注册事件处理器")
         register_handler()
 
@@ -113,6 +137,13 @@ async def lifespan(app: FastAPI):
         knowledge_scheduler.stop()
     except Exception:
         logger.warning("[shutdown] 知识库调度器停止失败", exc_info=True)
+
+    # 正常退出：清掉会话标记，下次启动就不会被误判成「上次崩溃」而进安全模式
+    try:
+        from app.utils import safe_mode as _safe_mode
+        _safe_mode.end_session("lifespan shutdown")
+    except Exception:
+        logger.warning("[shutdown] 会话标记清理失败", exc_info=True)
 
 app = create_app(lifespan=lifespan)
 

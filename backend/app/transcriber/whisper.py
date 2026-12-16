@@ -23,6 +23,7 @@ from app.transcriber.whisper_models import (
     hf_cache_dirname,
 )
 from app.transcriber.whisper_device import resolve_device
+from app.utils import safe_mode
 from app.utils.logger import get_logger
 from app.transcriber.whisper_local_models import get_effective_dir
 
@@ -62,28 +63,40 @@ class WhisperTranscriber(Transcriber):
         self.device = resolution["device"]
         logger.info(f"Whisper 运行设备：{self.device}（{resolution['reason']}）")
 
+        # 安全模式（上次异常退出后自动开启）：用最小档位先把流程跑通，
+        # 用户确认硬件没问题后在设置页点「重新启用 GPU」即可恢复原档位。
+        safe = resolution.get("safe_mode") or {}
+        if safe.get("active") and self.device != "cuda" and model_size != safe_mode.SAFE_MODE_MODEL_SIZE:
+            logger.warning(
+                f"安全模式生效：模型档位 {model_size} → {safe_mode.SAFE_MODE_MODEL_SIZE}（CPU 转写）"
+            )
+            self.model_size = safe_mode.SAFE_MODE_MODEL_SIZE
+        else:
+            self.model_size = model_size
+
         self.compute_type = compute_type or ("float16" if self.device == "cuda" else "int8")
-        self.model_size = model_size
 
         # 「本地模型目录」可在设置页配置（设置项 > WHISPER_MODEL_DIR > %APPDATA%/backend 默认），
         # 下载 / HF cache 判定都用这个目录，用户已有目录里的模型才不会被无视。
         model_dir = get_effective_dir()
         try:
-            self.model = self._build_model(model_size, model_dir)
+            self.model = self._build_model(self.model_size, model_dir)
         except Exception as e:
             if self.device == "cuda":
-                # 预检已通过仍失败（DLL 版本不匹配 / 显存不足等）→ 第二道防线：回退 CPU
-                logger.warning(f"GPU 加载 whisper-{model_size} 失败：{e}；自动回退 CPU")
+                # 探测已通过仍失败（DLL 版本不匹配 / 显存不足等）→ 第二道防线：回退 CPU，
+                # 并记录 7 天冷却，避免下次任务又自动尝试 GPU 把进程带走。
+                logger.warning(f"GPU 加载 whisper-{self.model_size} 失败：{e}；自动回退 CPU")
+                safe_mode.record_gpu_failure(f"GPU 加载 whisper-{self.model_size} 失败：{e}")
                 self.device = "cpu"
                 self.compute_type = "int8"
                 self.device_info = {**self.device_info, "device": "cpu",
                                     "reason": f"GPU 加载失败，已回退 CPU：{e}"}
-                self.model = self._build_model(model_size, model_dir)
+                self.model = self._build_model(self.model_size, model_dir)
             else:
                 # 自愈：损坏 / 截断 / 半成品 cache → 删掉对应 HF cache 重下一次
-                logger.warning(f"加载 whisper-{model_size} 失败：{e}；清理 cache 后重新下载")
-                self._purge_cache(model_dir, model_size)
-                self.model = self._build_model(model_size, model_dir)
+                logger.warning(f"加载 whisper-{self.model_size} 失败：{e}；清理 cache 后重新下载")
+                self._purge_cache(model_dir, self.model_size)
+                self.model = self._build_model(self.model_size, model_dir)
 
     def _build_model(self, model_size: str, model_dir: str) -> WhisperModel:
         # resolve 把模型名映射成可加载标识：内置 size→Systran repo_id、自定义映射、

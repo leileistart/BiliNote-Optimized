@@ -63,6 +63,19 @@ class TaskErrorCode(str, enum.Enum):
     # 服务重启导致未完成任务中断（可从任务列表重试）
     TASK_INTERRUPTED = "task_interrupted"
 
+    # ---- 设备 / GPU（客户端配置检测 P0）----
+    # 这些错误码的文案是四段式：标题 / 原因 / 影响 / 建议（见 description4）。
+    # value 与 app/utils/system_capabilities.py 的 reason_code 保持一致，前端可直接映射。
+    GPU_DRIVER_MISSING = "gpu_driver_missing"
+    GPU_DRIVER_TOO_OLD = "gpu_driver_too_old"
+    GPU_CUDA_RUNTIME_MISSING = "gpu_cuda_runtime_missing"
+    GPU_CUDNN_MISSING = "gpu_cudnn_missing"
+    GPU_CUBLAS_MISSING = "gpu_cublas_missing"
+    GPU_VRAM_INSUFFICIENT = "gpu_vram_insufficient"
+    GPU_PROBE_FAILED = "gpu_probe_failed"
+    GPU_RUNTIME_CRASHED = "gpu_runtime_crashed"
+    GPU_SAFE_MODE = "gpu_safe_mode"
+
     UNKNOWN = "unknown"
 
     @classmethod
@@ -220,6 +233,52 @@ class TaskErrorCode(str, enum.Enum):
                 "服务重启时该任务还没执行完，已停止",
                 "在任务列表里点「重试」重新生成",
             ),
+            # 设备 / GPU：前三段与 description4 共用，第四段「影响」见 impact_of
+            cls.GPU_DRIVER_MISSING: (
+                "没找到 NVIDIA 驱动",
+                "系统里没有可用的 NVIDIA 驱动（nvidia-smi 查不到 GPU），或显卡不是 NVIDIA",
+                "装好官方驱动后重启；没有 NVIDIA 显卡就保持 CPU 转写",
+            ),
+            cls.GPU_DRIVER_TOO_OLD: (
+                "显卡驱动版本过旧",
+                "当前驱动版本低于 CUDA 12 运行库要求的下限",
+                "去 NVIDIA 官网更新显卡驱动（建议 527.41 及以上）后重启",
+            ),
+            cls.GPU_CUDA_RUNTIME_MISSING: (
+                "缺少 CUDA 12 运行时",
+                "ctranslate2 看不到 CUDA 设备，通常是只装了 CPU 版，或 cudart64_12.dll 缺失",
+                "安装 CUDA 12 运行时，或直接改用 CPU 转写（设置页可一键切回）",
+            ),
+            cls.GPU_CUDNN_MISSING: (
+                "缺少 cuDNN 9",
+                "GPU 转写必需 cuDNN 9 的 cudnn_ops64_9.dll / cudnn_cnn64_9.dll",
+                "把 cuDNN 9 的 bin 目录放到安装目录 _internal\\cudnn\\bin 或加入 PATH，然后点「重新检测」",
+            ),
+            cls.GPU_CUBLAS_MISSING: (
+                "缺少 cuBLAS 12",
+                "GPU 转写必需 cuBLAS 12 的 cublas64_12.dll",
+                "把 cuBLAS 12 的 bin 目录放到安装目录 _internal\\cublas\\bin 或加入 PATH，然后点「重新检测」",
+            ),
+            cls.GPU_VRAM_INSUFFICIENT: (
+                "显存不足",
+                "显卡可用显存低于 GPU 转写的最低要求",
+                "换更小的 Whisper 档位（tiny / base），或改用 CPU 转写",
+            ),
+            cls.GPU_PROBE_FAILED: (
+                "显卡能力检测失败",
+                "探测子进程没有正常返回结果（超时、崩溃或被安全软件拦截）",
+                "重试一次；仍失败请改用 CPU 转写，并把日志发给开发者",
+            ),
+            cls.GPU_RUNTIME_CRASHED: (
+                "GPU 转写失败过，已进入冷却期",
+                "上次 GPU 转写出现原生崩溃或加载失败，为防止反复崩溃，7 天内自动使用 CPU",
+                "确认驱动与运行库已修好后，在「设置 → 设备与性能」点「重新启用 GPU」清除冷却",
+            ),
+            cls.GPU_SAFE_MODE: (
+                "安全模式：已暂停 GPU",
+                "上次运行未正常退出（疑似 GPU 原生崩溃），本次自动改用 CPU + tiny 模型",
+                "在「设置 → 设备与性能」点「重新启用 GPU」即可恢复；也可以继续用 CPU",
+            ),
             # 兜底
             cls.UNKNOWN: (
                 "出了点意外",
@@ -228,3 +287,36 @@ class TaskErrorCode(str, enum.Enum):
             ),
         }
         return desc_map.get(code, desc_map[cls.UNKNOWN])
+
+    # ---- 四段式文案：标题 / 原因 / 影响 / 建议 ----
+    # 设备类错误对用户最重要的其实是「影响」：这次到底还能不能用、会不会崩。
+    # 映射表定义在模块级别（DEVICE_IMPACT）：Enum 类体里的 dict 会被当成枚举成员。
+
+    @classmethod
+    def impact_of(cls, code: "TaskErrorCode") -> str:
+        """四段式的第三段「影响」；非设备类错误返回空字符串。"""
+        return DEVICE_IMPACT.get(getattr(code, "value", str(code)), "")
+
+    @classmethod
+    def description4(cls, code: "TaskErrorCode") -> Tuple[str, str, str, str]:
+        """返回 (标题, 原因, 影响, 建议) 四段文案，供设备类错误展示。
+
+        非设备类错误的「影响」为空字符串，调用方可以直接按需拼接。
+        """
+        title, detail, suggestion = cls.description(code)
+        return title, detail, cls.impact_of(code), suggestion
+
+
+# 设备类错误码的第三段「影响」：用户最关心「这次还能不能出笔记 / 会不会再崩」。
+# 放在类体外：Enum 类体里的 dict 会被当成枚举成员，导致 cls.DEVICE_IMPACT 不可用。
+DEVICE_IMPACT = {
+    "gpu_driver_missing": "本次转写会改用 CPU，不会让后端退出；速度会明显变慢",
+    "gpu_driver_too_old": "GPU 加速不可用，本次已回退 CPU；不影响笔记生成",
+    "gpu_cuda_runtime_missing": "GPU 加速不可用，本次已回退 CPU；不影响笔记生成",
+    "gpu_cudnn_missing": "GPU 加速不可用，本次已回退 CPU；不会再出现「后端直接退出」",
+    "gpu_cublas_missing": "GPU 加速不可用，本次已回退 CPU；不会再出现「后端直接退出」",
+    "gpu_vram_insufficient": "GPU 转写可能 OOM 中断，本次已回退 CPU",
+    "gpu_probe_failed": "无法确认显卡状态，本次按 CPU 处理",
+    "gpu_runtime_crashed": "7 天内自动用 CPU；手动强制 cuda 仍会尝试",
+    "gpu_safe_mode": "本次用 CPU + tiny 模型；已关闭 GPU 加速",
+}

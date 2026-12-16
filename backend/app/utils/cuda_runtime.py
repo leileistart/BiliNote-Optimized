@@ -257,15 +257,20 @@ def _try_load(dll_name: str, dirs: Optional[List[Dict[str, object]]] = None) -> 
     return result
 
 
-def _run_precheck() -> Dict[str, object]:
+def _run_precheck(include_ctranslate2: bool = False) -> Dict[str, object]:
     dirs = search_dirs()
 
     cuda_available = False
-    try:
-        from app.utils.env_checker import is_cuda_available
-        cuda_available = bool(is_cuda_available())
-    except Exception as e:
-        logger.debug(f"CUDA 设备探测失败（按不可用处理）：{e}")
+    if include_ctranslate2:
+        try:
+            from app.utils.env_checker import is_cuda_available
+            cuda_available = bool(is_cuda_available())
+        except Exception as e:
+            logger.debug(f"CUDA 设备探测失败（按不可用处理）：{e}")
+    else:
+        # 只做 DLL 级检查：不 import ctranslate2 / torch。
+        # 供子进程探测脚本（cuda_probe_worker）使用，避免父进程碰显卡库。
+        logger.debug("CUDA 预检：跳过 ctranslate2 设备探测（DLL-only 模式）")
 
     result: Dict[str, object] = {
         "platform": "windows" if _is_windows() else os.name,
@@ -335,13 +340,22 @@ def _run_precheck() -> Dict[str, object]:
     return result
 
 
-def precheck(use_cache: bool = True) -> Dict[str, object]:
-    """CUDA 运行库预检（结果缓存 10 秒，避免监控页轮询反复枚举目录）。"""
+def precheck(use_cache: bool = True, include_ctranslate2: bool = False) -> Dict[str, object]:
+    """CUDA 运行库预检（结果缓存 10 秒，避免监控页轮询反复枚举目录）。
+
+    include_ctranslate2 默认 **False**：默认既不 import ctranslate2 / torch，也不加载
+    显卡驱动 —— 主进程直接调用本函数是安全的。只有探测子进程（cuda_probe_worker）
+    或单测需要设备数时才显式传 True。
+    """
     now = time.time()
-    if use_cache and _cache.get("result") is not None and now - float(_cache["at"] or 0.0) < _CACHE_TTL_SECONDS:
-        return dict(_cache["result"])  # type: ignore[arg-type]
+    if (
+        use_cache
+        and include_ctranslate2
+        and _cache.get("result") is not None
+        and now - float(_cache["at"] or 0.0) < _CACHE_TTL_SECONDS
+    ):        return dict(_cache["result"])  # type: ignore[arg-type]
     try:
-        result = _run_precheck()
+        result = _run_precheck(include_ctranslate2=include_ctranslate2)
     except Exception as e:
         # 预检自身出错时保守判负：宁可回退 CPU，也不能让异常冒到设备选择逻辑里
         logger.warning(f"CUDA 运行库预检异常，按不可用处理：{e}")
@@ -358,7 +372,9 @@ def precheck(use_cache: bool = True) -> Dict[str, object]:
             "reason": f"CUDA 运行库预检异常，使用 CPU 转写：{e}",
             "checked_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
-    _cache.update(at=now, result=result)
+    if include_ctranslate2:
+        # DLL-only 模式（子进程探测用）不回写缓存，避免污染父进程的完整预检结果
+        _cache.update(at=now, result=result)
     return dict(result)
 
 

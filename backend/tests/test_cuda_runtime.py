@@ -114,14 +114,14 @@ class CudaRuntimeTest(unittest.TestCase):
 
     def test_precheck_ok_when_required_dlls_present(self):
         self.mod._try_load = self._fake_loader()
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertTrue(result["ok"])
         self.assertEqual(result["missing"], [])
         self.assertIn("GPU", result["reason"])
 
     def test_precheck_reports_missing_dll_and_refuses_gpu(self):
         self.mod._try_load = self._fake_loader(failing=("cudnn_ops64_9.dll",))
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertFalse(result["ok"])
         self.assertIn("cudnn_ops64_9.dll", result["missing"])
         self.assertIn("缺少 CUDA 运行库", result["reason"])
@@ -131,7 +131,7 @@ class CudaRuntimeTest(unittest.TestCase):
     def test_precheck_refuses_gpu_without_cuda_device(self):
         self._set_cuda_available(False)
         self.mod._try_load = self._fake_loader()
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertFalse(result["ok"])
         self.assertIn("未检测到 NVIDIA GPU", result["reason"])
 
@@ -139,17 +139,42 @@ class CudaRuntimeTest(unittest.TestCase):
         self.mod._try_load = self._fake_loader(
             failing=("cudnn64_9.dll", "cublasLt64_12.dll", "cudart64_12.dll")
         )
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertTrue(result["ok"])
         self.assertIn("cudnn64_9.dll", result["optional_missing"])
         self.assertEqual(result["missing"], [])
 
     def test_non_windows_skips_dll_check(self):
         self.mod._is_windows = lambda: False
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertTrue(result["ok"])
         self.assertFalse(result["dll_check_supported"])
         self.assertIn("非 Windows", result["reason"])
+
+    def test_dll_only_mode_never_imports_ctranslate2(self):
+        """默认（include_ctranslate2=False）主进程只查 DLL，不碰 ctranslate2 / torch。
+
+        这是「探测必须在子进程里跑」的前提：主进程加载显卡库正是 0xC0000409 的来源。
+        """
+        calls = {"n": 0}
+        checker = types.ModuleType("app.utils.env_checker")
+
+        def _count():
+            calls["n"] += 1
+            return True
+
+        checker.is_cuda_available = _count
+        checker.is_torch_installed = lambda: False
+        sys.modules["app.utils.env_checker"] = checker
+
+        self.mod._try_load = self._fake_loader()
+        result = self.mod.precheck(use_cache=False)
+
+        self.assertEqual(calls["n"], 0)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["cuda_available"])
+        self.assertEqual(result["missing"], [])
+        self.assertIn("CPU", result["reason"])
 
     def test_precheck_swallows_unexpected_errors(self):
         """预检自身异常必须收敛成「不可用」，不能冒泡成新的崩溃源。"""
@@ -157,7 +182,7 @@ class CudaRuntimeTest(unittest.TestCase):
             raise RuntimeError("ctypes 炸了")
 
         self.mod._try_load = boom
-        result = self.mod.precheck(use_cache=False)
+        result = self.mod.precheck(use_cache=False, include_ctranslate2=True)
         self.assertFalse(result["ok"])
         self.assertIn("CPU", result["reason"])
 
