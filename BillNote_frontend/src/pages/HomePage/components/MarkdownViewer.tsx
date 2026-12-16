@@ -17,7 +17,6 @@ import 'katex/dist/katex.min.css'
 import 'github-markdown-css/github-markdown-light.css'
 import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { useTaskStore } from '@/store/taskStore'
-import { noteStyles } from '@/constant/note.ts'
 import { MarkdownHeader } from '@/pages/HomePage/components/MarkdownHeader.tsx'
 import TranscriptViewer from '@/pages/HomePage/components/transcriptViewer.tsx'
 import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent.tsx'
@@ -29,6 +28,8 @@ interface VersionNote {
   ver_id: string
   content: string
   style: string
+  note_style_type?: string
+  note_depth?: string
   model_name: string
   created_at?: string
 }
@@ -285,7 +286,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
   const [currentVerId, setCurrentVerId] = useState<string>('')
   const [selectedContent, setSelectedContent] = useState<string>('')
   const [modelName, setModelName] = useState<string>('')
-  const [style, setStyle] = useState<string>('')
+  const [noteStyleType, setNoteStyleType] = useState<string>('')
+  const [noteDepth, setNoteDepth] = useState<string>('')
+  const [legacyStyle, setLegacyStyle] = useState<string>('')
   const [createTime, setCreateTime] = useState<string>('')
   // 确保baseURL没有尾部斜杠
   const baseURL = (String(import.meta.env.VITE_API_BASE_URL || '').replace('/api','') || '').replace(/\/$/, '')
@@ -308,7 +311,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
     if (!isMultiVersion) {
       setCurrentVerId('') // 清空旧版本 ID
       setModelName(currentTask.formData.model_name)
-      setStyle(currentTask.formData.style)
+      setNoteStyleType(currentTask.formData.note_style_type || '')
+      setNoteDepth(currentTask.formData.note_depth || '')
+      setLegacyStyle(currentTask.formData.style || '')
       setCreateTime(currentTask.createdAt)
       setSelectedContent(typeof currentTask.markdown === 'string' ? currentTask.markdown : '')
     } else {
@@ -327,7 +332,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
     const currentVer = currentTask.markdown.find(v => v.ver_id === currentVerId)
     if (currentVer) {
       setModelName(currentVer.model_name)
-      setStyle(currentVer.style)
+      setNoteStyleType(currentVer.note_style_type || '')
+      setNoteDepth(currentVer.note_depth || '')
+      setLegacyStyle(currentVer.style || '')
       setCreateTime(currentVer.created_at || '')
       setSelectedContent(currentVer.content)
     }
@@ -422,9 +429,12 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
         currentVerId={currentVerId}
         setCurrentVerId={setCurrentVerId}
         modelName={modelName}
-        style={style}
+        noteStyleType={noteStyleType}
+        noteDepth={noteDepth}
+        legacyStyle={legacyStyle}
         mediaType={currentTask?.mediaType}
-        noteStyles={noteStyles}
+        viewMode={viewMode}
+        setViewMode={mode => setViewMode(mode as 'map' | 'preview')}
         onCopy={handleCopy}
         onDownload={handleDownload}
         createAt={createTime}

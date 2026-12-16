@@ -28,15 +28,96 @@ from app.services.long_video.text_utils import (
 )
 from app.services.long_video.types import ChapterCard, ComposeResult, OutlinePlan, Thread
 
-SEVEN_SECTIONS = (
-    "一句话结论",
-    "本期看点",
-    "章节导航",
-    "正文",
-    "关键数据与名词表",
-    "可执行清单",
-    "存疑与未展开",
-)
+_BODY = "__body__"
+
+# 每种笔记类型的章节骨架：leading → body → trailing。
+# general 保留原有七段式标题，兼容旧产物与既有测试；其余类型按 P0 类型骨架映射。
+_TYPE_LAYOUTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "general": (
+        ("一句话结论", "conclusion"),
+        ("本期看点", "highlights"),
+        ("章节导航", "nav"),
+        (_BODY, "正文"),
+        ("关键数据与名词表", "glossary"),
+        ("可执行清单", "actions"),
+        ("存疑与未展开", "questions"),
+    ),
+    "article": (
+        ("观点标题", "conclusion"),
+        ("导语", "highlights"),
+        (_BODY, "道法术"),
+        ("金句", "quotes"),
+    ),
+    "decision": (
+        ("结论", "conclusion"),
+        ("事实", "highlights"),
+        (_BODY, "解释"),
+        ("行动", "actions"),
+        ("存疑", "questions"),
+    ),
+    "tutorial": (
+        ("目标", "conclusion"),
+        ("前置条件", "highlights"),
+        (_BODY, "步骤"),
+        ("坑", "questions"),
+        ("验证", "actions"),
+    ),
+    "academic": (
+        ("研究问题", "conclusion"),
+        ("方法", "highlights"),
+        ("结论", "threads"),
+        (_BODY, "证据"),
+        ("局限", "questions"),
+        ("引用", "glossary"),
+    ),
+    "minutes": (
+        ("议题", "nav"),
+        ("结论", "highlights"),
+        (_BODY, "原文"),
+        ("待办", "actions"),
+        ("分歧", "questions"),
+    ),
+    "journal": (
+        ("时间线", "nav"),
+        (_BODY, "片段"),
+        ("感受", "highlights"),
+        ("金句", "quotes"),
+        ("画面", "visual"),
+    ),
+}
+
+DEFAULT_NOTE_STYLE_TYPE = "general"
+DEFAULT_NOTE_DEPTH = "standard"
+
+# 深度对组装篇幅的硬性限制（brief / standard / deep）
+_DEPTH_LIMITS = {
+    "brief": {"highlights": 3, "actions": 5, "quotes": 3, "glossary": 5},
+    "standard": {"highlights": 6, "actions": 10, "quotes": 5, "glossary": 12},
+    "deep": {"highlights": 8, "actions": 14, "quotes": 6, "glossary": 30},
+}
+
+
+def _layout(note_style_type: Optional[str]) -> tuple[tuple[str, str], ...]:
+    return _TYPE_LAYOUTS.get(note_style_type or DEFAULT_NOTE_STYLE_TYPE, _TYPE_LAYOUTS[DEFAULT_NOTE_STYLE_TYPE])
+
+
+def _limits(note_depth: Optional[str]) -> dict[str, int]:
+    return _DEPTH_LIMITS.get(note_depth or DEFAULT_NOTE_DEPTH, _DEPTH_LIMITS[DEFAULT_NOTE_DEPTH])
+
+
+def section_titles(note_style_type: Optional[str] = None) -> list[str]:
+    return [kind if title == _BODY else title for title, kind in _layout(note_style_type)]
+
+
+def body_section_title(note_style_type: Optional[str] = None) -> str:
+    for title, kind in _layout(note_style_type):
+        if title == _BODY:
+            return kind
+    return "正文"
+
+
+# 兼容旧调用：general 的七段式标题
+SEVEN_SECTIONS = tuple(section_titles("general"))
 
 
 def seven_section_headings() -> list[str]:
@@ -74,23 +155,7 @@ def _strip_headings(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def build_leading_sections(
-    title: str,
-    plan: OutlinePlan,
-    cards: list[ChapterCard],
-    threads: list[Thread],
-    compose: ComposeResult,
-    quality_label: str = "标准",
-    include_content_markers: bool = False,
-) -> list[str]:
-    """生成第 1~3 段。返回的每个元素是一段完整的 Markdown 分块。"""
-    card_by_index = _card_map(cards)
-    heading = f"# {sanitize_model_timestamps(title) or '视频笔记'}\n\n"
-    meta = (
-        f"> 时长 {format_duration(plan.duration)} ｜ {len(plan.chapters)} 章 ｜ "
-        f"质量档位：{quality_label} ｜ 分层摘要生成\n\n"
-    )
-
+def _conclusion_text(cards: list[ChapterCard], threads: list[Thread], compose: ComposeResult) -> str:
     conclusion = sanitize_model_timestamps(compose.one_line_conclusion)
     if not conclusion:
         for thread in threads:
@@ -102,50 +167,101 @@ def build_leading_sections(
             if card.conclusion:
                 conclusion = card.conclusion
                 break
-    conclusion = conclusion or "本视频按章节拆解后生成结构化笔记，具体结论见正文。"
+    return conclusion or "本视频按章节拆解后生成结构化笔记，具体结论见正文。"
 
+
+def _highlight_items(cards: list[ChapterCard], compose: ComposeResult, limit: int) -> list[str]:
     highlights = [sanitize_model_timestamps(item) for item in compose.highlights if str(item).strip()]
     highlights = [item for item in highlights if item]
     if not highlights:
         for card in cards:
             for point in card.points[:2]:
                 highlights.append(sanitize_model_timestamps(point))
-            if len(highlights) >= 6:
+            if len(highlights) >= limit:
                 break
-    highlights = dedupe_preserve(highlights)[:6]
+    highlights = dedupe_preserve(highlights)[:limit]
     if not highlights:
         highlights = ["各章节要点已按时间顺序整理，可从章节导航快速定位。"]
+    return highlights
 
-    parts = [heading + meta]
-    parts.append("## 一句话结论\n\n" + conclusion + "\n\n")
 
-    highlight_lines = [f"- {item}" for item in highlights]
-    thread_lines: list[str] = []
+def _thread_lines(threads: list[Thread]) -> list[str]:
+    lines: list[str] = []
     for idx, thread in enumerate(threads, start=1):
         summary = sanitize_model_timestamps(thread.summary)
         line = f"{idx}. **{sanitize_model_timestamps(thread.title) or f'主线 {idx}'}**"
         if summary:
             line += f"：{summary}"
-        thread_lines.append(line)
-    section = "## 本期看点\n\n" + "\n".join(highlight_lines) + "\n\n"
-    if thread_lines:
-        section += "**贯穿主线**\n\n" + "\n".join(thread_lines) + "\n\n"
-    parts.append(section)
+        lines.append(line)
+    return lines
 
+
+def _nav_lines(
+    plan: OutlinePlan,
+    cards: list[ChapterCard],
+    include_content_markers: bool,
+) -> list[str]:
+    card_by_index = _card_map(cards)
     nav_lines: list[str] = []
     for chapter in plan.chapters:
         card = card_by_index.get(chapter.index)
         chapter_title = sanitize_model_timestamps(card.title if card else chapter.title) or chapter.title
         gist = sanitize_model_timestamps(chapter.gist)
         if gist.startswith(chapter_title):
-            gist = gist[len(chapter_title) :].lstrip("，,。.;；:： ")
+            gist = gist[len(chapter_title):].lstrip("，,。.;；:： ")
         line = f"{chapter.index}. [{format_range(chapter.start, chapter.end)}] {chapter_title}"
         if gist and gist != chapter_title:
             line += f" — {truncate(gist, 60)}"
         if include_content_markers:
             line += f" {_content_marker(chapter.start)}"
         nav_lines.append(line)
-    parts.append("## 章节导航\n\n" + "\n".join(nav_lines) + "\n\n")
+    return nav_lines
+
+
+def _section_block(title: str, body: str) -> str:
+    return f"## {title}\n\n{body.strip()}\n\n"
+
+
+def build_leading_sections(
+    title: str,
+    plan: OutlinePlan,
+    cards: list[ChapterCard],
+    threads: list[Thread],
+    compose: ComposeResult,
+    quality_label: str = "标准",
+    include_content_markers: bool = False,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
+) -> list[str]:
+    """生成 body 之前的段落。返回的每个元素是一段完整的 Markdown 分块。"""
+    limits = _limits(note_depth)
+    heading = f"# {sanitize_model_timestamps(title) or '视频笔记'}\n\n"
+    meta = (
+        f"> 时长 {format_duration(plan.duration)} ｜ {len(plan.chapters)} 章 ｜ "
+        f"质量档位：{quality_label} ｜ 分层摘要生成\n\n"
+    )
+    parts = [heading + meta]
+
+    for section_title, kind in _layout(note_style_type):
+        if section_title == _BODY:
+            break
+        if kind == "conclusion":
+            parts.append(_section_block(section_title, _conclusion_text(cards, threads, compose)))
+        elif kind == "highlights":
+            lines = [f"- {item}" for item in _highlight_items(cards, compose, limits["highlights"])]
+            thread_lines = _thread_lines(threads)
+            if thread_lines:
+                lines.append("")
+                lines.append("**贯穿主线**")
+                lines.append("")
+                lines.extend(thread_lines)
+            parts.append(_section_block(section_title, "\n".join(lines)))
+        elif kind == "threads":
+            lines = _thread_lines(threads) or ["- 暂无可归并的跨章节主线。"]
+            parts.append(_section_block(section_title, "\n".join(lines)))
+        elif kind == "nav":
+            lines = _nav_lines(plan, cards, include_content_markers) or ["- 暂无章节信息。"]
+            parts.append(_section_block(section_title, "\n".join(lines)))
     return parts
 
 
@@ -210,8 +326,9 @@ def build_body_blocks(
     cards: list[ChapterCard],
     bodies: Optional[dict[int, str]] = None,
     include_content_markers: bool = False,
+    note_style_type: Optional[str] = None,
 ) -> list[str]:
-    """生成第 4 段正文，每章一个分块，便于流式推送。"""
+    """生成正文段落，每章一个分块，便于流式推送。"""
     card_by_index = _card_map(cards)
     bodies = bodies or {}
     blocks: list[str] = []
@@ -226,7 +343,7 @@ def build_body_blocks(
             )
         )
 
-    return ["## 正文\n\n"] + blocks
+    return [f"## {body_section_title(note_style_type)}\n\n"] + blocks
 
 
 def _chapter_label_map(plan: OutlinePlan) -> dict[int, str]:
@@ -284,17 +401,16 @@ def _aggregate_numbers(plan: OutlinePlan, cards: list[ChapterCard]) -> list[tupl
     return rows
 
 
-def build_trailing_sections(
+def _glossary_block(
+    title: str,
     plan: OutlinePlan,
     cards: list[ChapterCard],
-    compose: ComposeResult,
-    include_content_markers: bool = False,
-) -> list[str]:
-    """生成第 5~7 段。"""
-    term_rows = _aggregate_terms(plan, cards)
-    number_rows = _aggregate_numbers(plan, cards)
+    limit: int,
+) -> str:
+    term_rows = _aggregate_terms(plan, cards)[:limit]
+    number_rows = _aggregate_numbers(plan, cards)[:limit]
 
-    data_lines = ["## 关键数据与名词表\n"]
+    data_lines = [f"## {title}\n"]
     if term_rows:
         data_lines.append("### 关键术语\n")
         data_lines.append("| 术语 | 释义 | 出现章节 |")
@@ -312,17 +428,23 @@ def build_trailing_sections(
     if not term_rows and not number_rows:
         data_lines.append("未从章节要点中提取到明确的术语或数字。")
         data_lines.append("")
+    return "\n".join(data_lines).rstrip() + "\n\n"
 
+
+def _actions_block(title: str, cards: list[ChapterCard], compose: ComposeResult, limit: int) -> str:
     actions = [sanitize_model_timestamps(item) for item in compose.actions if str(item).strip()]
     actions = [item for item in actions if item]
     if not actions:
-        actions = [card.conclusion for card in cards if card.conclusion][:8]
-    actions = dedupe_preserve(actions)[:10]
+        actions = [card.conclusion for card in cards if card.conclusion][:limit]
+    actions = dedupe_preserve(actions)[:limit]
     if not actions:
         actions = ["按章节导航回看原片，核对关键结论与数据。"]
-    action_lines = ["## 可执行清单\n"] + [f"- [ ] {item}" for item in actions] + [""]
+    action_lines = [f"## {title}\n"] + [f"- [ ] {item}" for item in actions] + [""]
+    return "\n".join(action_lines).rstrip() + "\n\n"
 
-    question_lines = ["## 存疑与未展开\n"]
+
+def _questions_block(title: str, plan: OutlinePlan, cards: list[ChapterCard]) -> str:
+    question_lines = [f"## {title}\n"]
     seen_questions: set[str] = set()
     for chapter in plan.chapters:
         card = next((item for item in cards if item.index == chapter.index), None)
@@ -344,12 +466,68 @@ def build_trailing_sections(
     if len(question_lines) == 1:
         question_lines.append("- 暂无；建议结合原片核对关键数据与结论。")
     question_lines.append("")
+    return "\n".join(question_lines).rstrip() + "\n\n"
 
-    return [
-        "\n".join(data_lines).rstrip() + "\n\n",
-        "\n".join(action_lines).rstrip() + "\n\n",
-        "\n".join(question_lines).rstrip() + "\n\n",
-    ]
+
+def _quotes_block(title: str, cards: list[ChapterCard], compose: ComposeResult, limit: int) -> str:
+    quotes = [sanitize_model_timestamps(card.conclusion) for card in cards if card.conclusion]
+    quotes = dedupe_preserve([quote for quote in quotes if quote])[:limit]
+    if not quotes:
+        quotes = _highlight_items(cards, compose, limit)
+    lines = [f"## {title}\n"] + [f"> {quote}" for quote in quotes] + [""]
+    return "\n".join(lines).rstrip() + "\n\n"
+
+
+def _visual_block(title: str, plan: OutlinePlan, cards: list[ChapterCard]) -> str:
+    card_by_index = _card_map(cards)
+    lines = [f"## {title}\n"]
+    for chapter in plan.chapters:
+        card = card_by_index.get(chapter.index)
+        chapter_title = sanitize_model_timestamps(card.title if card else chapter.title) or chapter.title
+        lines.append(
+            f"- [{format_range(chapter.start, chapter.end)}] {chapter_title}：可回看本节画面"
+        )
+    if len(lines) == 1:
+        lines.append("- 暂无可定位的画面信息。")
+    lines.append("")
+    return "\n".join(lines).rstrip() + "\n\n"
+
+
+def build_trailing_sections(
+    plan: OutlinePlan,
+    cards: list[ChapterCard],
+    compose: ComposeResult,
+    include_content_markers: bool = False,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
+) -> list[str]:
+    """生成 body 之后的段落。"""
+    limits = _limits(note_depth)
+    parts: list[str] = []
+    in_body = False
+    for section_title, kind in _layout(note_style_type):
+        if section_title == _BODY:
+            in_body = True
+            continue
+        if not in_body:
+            continue
+        if kind == "glossary":
+            parts.append(_glossary_block(section_title, plan, cards, limits["glossary"]))
+        elif kind == "actions":
+            parts.append(_actions_block(section_title, cards, compose, limits["actions"]))
+        elif kind == "questions":
+            parts.append(_questions_block(section_title, plan, cards))
+        elif kind == "highlights":
+            lines = [f"- {item}" for item in _highlight_items(cards, compose, limits["highlights"])]
+            parts.append(_section_block(section_title, "\n".join(lines)))
+        elif kind == "quotes":
+            parts.append(_quotes_block(section_title, cards, compose, limits["quotes"]))
+        elif kind == "visual":
+            parts.append(_visual_block(section_title, plan, cards))
+        elif kind == "threads":
+            # trailing 不使用主线；保留空段以避免结构缺口
+            parts.append(_section_block(section_title, "- 暂无。"))
+    return parts
 
 
 def assemble_note(
@@ -361,6 +539,8 @@ def assemble_note(
     bodies: Optional[dict[int, str]] = None,
     quality_label: str = "标准",
     include_content_markers: bool = False,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
 ) -> tuple[str, list[str]]:
     """组装完整笔记，同时返回分块列表供流式推送。"""
     blocks = build_leading_sections(
@@ -371,6 +551,8 @@ def assemble_note(
         compose=compose,
         quality_label=quality_label,
         include_content_markers=include_content_markers,
+        note_style_type=note_style_type,
+        note_depth=note_depth,
     )
     blocks.extend(
         build_body_blocks(
@@ -378,6 +560,7 @@ def assemble_note(
             cards=cards,
             bodies=bodies,
             include_content_markers=include_content_markers,
+            note_style_type=note_style_type,
         )
     )
     blocks.extend(
@@ -386,10 +569,12 @@ def assemble_note(
             cards=cards,
             compose=compose,
             include_content_markers=include_content_markers,
+            note_style_type=note_style_type,
+            note_depth=note_depth,
         )
     )
     return "".join(blocks).strip() + "\n", blocks
 
 
-def missing_sections(markdown: str) -> list[str]:
-    return [name for name in SEVEN_SECTIONS if f"## {name}" not in (markdown or "")]
+def missing_sections(markdown: str, note_style_type: Optional[str] = None) -> list[str]:
+    return [name for name in section_titles(note_style_type) if f"## {name}" not in (markdown or "")]

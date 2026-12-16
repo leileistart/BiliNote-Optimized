@@ -6,12 +6,19 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
-import { mediaTypeLabel } from '@/constant/note.ts'
+import {
+  mediaTypeLabel,
+  noteDepthLabel,
+  noteStyleTypeLabel,
+  resolveNoteStyleMeta,
+} from '@/constant/note.ts'
 
 interface VersionNote {
   ver_id: string
   model_name?: string
   style?: string
+  note_style_type?: string
+  note_depth?: string
   created_at?: string
 }
 
@@ -23,10 +30,14 @@ interface NoteHeaderProps {
   currentVerId: string
   setCurrentVerId: (id: string) => void
   modelName: string
-  style: string
+  /** 笔记类型 / 深度（P1）；旧任务用 legacyStyle 折算 */
+  noteStyleType?: string
+  noteDepth?: string
+  legacyStyle?: string
   /** 内容形态：video / images / audio，缺省不展示 */
   mediaType?: string
-  noteStyles: { value: string; label: string }[]
+  viewMode: string
+  setViewMode: (mode: string) => void
   onCopy: () => void
   onDownload: () => void
   createAt?: string | Date
@@ -41,9 +52,12 @@ export function MarkdownHeader({
   currentVerId,
   setCurrentVerId,
   modelName,
-  style,
+  noteStyleType,
+  noteDepth,
+  legacyStyle,
   mediaType,
-  noteStyles,
+  viewMode,
+  setViewMode,
   onCopy,
   onDownload,
   createAt,
@@ -51,8 +65,6 @@ export function MarkdownHeader({
   setShowTranscribe,
   showChat,
   setShowChat,
-  viewMode,
-  setViewMode,
 }: NoteHeaderProps) {
   const [copied, setCopied] = useState(false)
 
@@ -69,7 +81,11 @@ export function MarkdownHeader({
     setCopied(true)
   }
 
-  const styleName = noteStyles.find(v => v.value === style)?.label || style
+  const noteStyleMeta = resolveNoteStyleMeta({
+    note_style_type: noteStyleType,
+    note_depth: noteDepth,
+    style: legacyStyle,
+  })
 
   const reversedMarkdown: VersionNote[] = Array.isArray(currentTask?.markdown)
     ? [...currentTask!.markdown].reverse()
@@ -121,9 +137,22 @@ export function MarkdownHeader({
         <Badge variant="secondary" className="bg-pink-100 text-pink-700 hover:bg-pink-200">
           {modelName}
         </Badge>
-        <Badge variant="secondary" className="bg-cyan-100 text-cyan-700 hover:bg-cyan-200">
-          {styleName}
-        </Badge>
+        {noteStyleMeta.explicit && (
+          <>
+            <Badge
+              variant="secondary"
+              className="bg-cyan-100 text-cyan-700 hover:bg-cyan-200 dark:bg-cyan-400/10 dark:text-cyan-300 dark:hover:bg-cyan-400/20"
+            >
+              {noteStyleTypeLabel(noteStyleMeta.noteStyleType)}
+            </Badge>
+            <Badge
+              variant="secondary"
+              className="bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-400/10 dark:text-violet-300 dark:hover:bg-violet-400/20"
+            >
+              {noteDepthLabel(noteStyleMeta.noteDepth)}
+            </Badge>
+          </>
+        )}
         {mediaTypeLabel(mediaType) && (
           <Badge variant="secondary" className="bg-slate-100 text-slate-700 hover:bg-slate-200">
             {mediaTypeLabel(mediaType)}

@@ -55,6 +55,9 @@ export interface Markdown {
   ver_id: string
   content: string
   style: string
+  /** 笔记类型 / 深度（P1）；旧版本只有 style */
+  note_style_type?: string
+  note_depth?: string
   model_name: string
   created_at: string
 }
@@ -92,6 +95,10 @@ export interface Task {
     platform: string
     /** 内容形态（video / audio / images），小红书提交时为 null 由后端识别 */
     note_type?: string | null
+    /** 笔记类型 / 深度（P1）；旧任务只有 style */
+    note_style_type?: string
+    note_depth?: string
+    style?: string
     quality: string
     model_name: string
     provider_id: string
@@ -167,6 +174,8 @@ export const useTaskStore = create<TaskStore>()(
                   ver_id: `${task.id}-${uuidv4()}`,
                   content: data.markdown,
                   style: task.formData.style || '',
+                  note_style_type: task.formData.note_style_type,
+                  note_depth: task.formData.note_depth,
                   model_name: task.formData.model_name || '',
                   created_at: new Date().toISOString(),
                 }
@@ -182,6 +191,8 @@ export const useTaskStore = create<TaskStore>()(
                           ver_id: `${task.id}-${uuidv4()}`,
                           content: prev,
                           style: task.formData.style || '',
+                          note_style_type: task.formData.note_style_type,
+                          note_depth: task.formData.note_depth,
                           model_name: task.formData.model_name || '',
                           created_at: new Date().toISOString(),
                         }]

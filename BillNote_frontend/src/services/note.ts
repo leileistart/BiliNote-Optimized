@@ -9,7 +9,13 @@ export const generateNote = async (data: {
   provider_id: string
   task_id?: string
   format: Array<string>
-  style: string
+  /** 内容形态：video / audio / images；小红书可传 null 由后端识别 */
+  note_type?: string | null
+  /** 笔记类型 / 深度（P1） */
+  note_style_type?: string
+  note_depth?: string
+  /** 旧字段：仅历史兼容，新请求应使用 note_style_type / note_depth */
+  style?: string
   extras?: string
   video_understand?: boolean
   video_interval?: number

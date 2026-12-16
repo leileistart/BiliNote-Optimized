@@ -21,6 +21,11 @@ import {
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
+import {
+  noteDepthLabel,
+  noteStyleTypeLabel,
+  resolveNoteStyleMeta,
+} from '@/constant/note.ts'
 import type { WorkspaceTask } from '@/types/workspace'
 import {
   EmptyState,
@@ -167,6 +172,9 @@ const QueuePage: FC = () => {
   }, [refreshTasks])
 
   const detailTask = tasks.find(task => task.id === detailId) || null
+  const detailStyleMeta = detailTask
+    ? resolveNoteStyleMeta(detailTask.formData || {})
+    : null
 
   const { queued, running, finished } = useMemo(() => {
     const byCreatedDesc = (a: WorkspaceTask, b: WorkspaceTask) =>
@@ -278,6 +286,14 @@ const QueuePage: FC = () => {
                   <p className="tabular-nums">
                     {typeof detailTask.progress === 'number' ? `${detailTask.progress}%` : '—'}
                   </p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">笔记类型</p>
+                  <p>{detailStyleMeta?.explicit ? noteStyleTypeLabel(detailStyleMeta.noteStyleType) : '—'}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground">笔记深度</p>
+                  <p>{detailStyleMeta?.explicit ? noteDepthLabel(detailStyleMeta.noteDepth) : '—'}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">创建时间</p>

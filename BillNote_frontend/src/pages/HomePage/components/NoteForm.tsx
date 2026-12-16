@@ -6,7 +6,7 @@ import {
   FormItem,
   FormMessage,
 } from '@/components/ui/form.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -28,13 +28,27 @@ import {
 import { Input } from '@/components/ui/input.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import {
-  noteStyles,
   noteFormats,
   videoPlatforms,
   platformMediaType,
   platformNoteType,
+  primaryNoteStyleTypes,
+  moreNoteStyleTypes,
+  noteStyleTypes,
+  noteDepths,
+  noteStyleTypeLabel,
+  noteDepthLabel,
+  noteDepthRange,
+  defaultDepthFor,
+  recommendNoteStyle,
+  NOTE_STYLE_TYPE_VALUES,
+  NOTE_DEPTH_VALUES,
+  resolveNoteStyleMeta,
   type MediaType,
+  type NoteStyleType,
+  type NoteDepth,
 } from '@/constant/note.ts'
+import { trackNoteStyleSelection } from '@/lib/noteAnalytics'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -53,7 +67,10 @@ const formSchema = z
     link: z.boolean().optional(),
     model_name: z.string().optional(),
     format: z.array(z.string()).default([]),
-    style: z.string().nonempty('请选择笔记生成风格'),
+    /** 兼容历史任务：旧 style 仅用于回显折算，新提交使用类型 + 深度 */
+    style: z.string().optional(),
+    note_style_type: z.enum(NOTE_STYLE_TYPE_VALUES),
+    note_depth: z.enum(NOTE_DEPTH_VALUES),
     extras: z.string().optional(),
     video_understanding: z.boolean().optional(),
     video_interval: z.coerce.number().min(1).max(30).default(6).optional(),
@@ -93,7 +110,8 @@ const makeDefaultValues = (modelName = ''): NoteFormValues => ({
   note_type: 'video',
   quality: 'medium',
   model_name: modelName,
-  style: 'minimal',
+  note_style_type: 'general',
+  note_depth: 'standard',
   video_interval: 6,
   grid_size: [2, 2],
   format: [],
@@ -149,6 +167,45 @@ const Notice = ({
   </div>
 )
 
+const ChoiceCard = ({
+  selected,
+  label,
+  desc,
+  badge,
+  onClick,
+}: {
+  selected: boolean
+  label: string
+  desc?: string
+  badge?: string
+  onClick: () => void
+}) => (
+  <button
+    type="button"
+    aria-pressed={selected}
+    onClick={onClick}
+    className={cn(
+      'border-border min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors',
+      'hover:bg-accent/40 focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none',
+      selected && 'border-primary/60 bg-primary/5',
+    )}
+  >
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate text-sm font-medium">{label}</span>
+      {badge && (
+        <span className="bg-primary/10 text-primary shrink-0 rounded px-1 py-0.5 text-[10px] leading-none">
+          {badge}
+        </span>
+      )}
+    </span>
+    {desc && (
+      <span className="text-muted-foreground mt-0.5 line-clamp-2 block text-xs leading-snug">
+        {desc}
+      </span>
+    )}
+  </button>
+)
+
 /* -------------------- 主组件 -------------------- */
 const NoteForm = () => {
   const navigate = useNavigate()
@@ -176,6 +233,9 @@ const NoteForm = () => {
   /* ---- 本地 UI 状态 ---- */
   const [isUploading, setIsUploading] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showMoreTypes, setShowMoreTypes] = useState(false)
+  /** 原始输入（可能是带标题的整段分享文案），用于类型自动推荐 */
+  const [rawLinkText, setRawLinkText] = useState('')
   const [linkHint, setLinkHint] = useState('')
   /** 小红书未配置 Cookie 时的三段中文引导（提交失败后用） */
   const [cookieError, setCookieError] = useState<{
@@ -185,6 +245,9 @@ const NoteForm = () => {
   } | null>(null)
   // 用户手动改过平台后，不再被链接自动识别覆盖（保留手动更正能力）
   const platformPinnedRef = useRef(false)
+  // 用户手动选过类型 / 深度后，自动推荐不再覆盖
+  const typePinnedRef = useRef(false)
+  const depthPinnedRef = useRef(false)
 
   /* ---- 表单 ---- */
   const form = useForm<NoteFormValues>({
@@ -206,8 +269,17 @@ const NoteForm = () => {
     name: 'video_understanding',
   })
   const formatValue = (useWatch({ control: form.control, name: 'format' }) as string[]) || []
-  const styleValue = useWatch({ control: form.control, name: 'style' })
+  const noteStyleTypeValue =
+    (useWatch({ control: form.control, name: 'note_style_type' }) as NoteStyleType) || 'general'
+  const noteDepthValue =
+    (useWatch({ control: form.control, name: 'note_depth' }) as NoteDepth) || 'standard'
   const modelValue = useWatch({ control: form.control, name: 'model_name' })
+
+  // 自动推荐只基于标题/分享文案给类型，不给深度打分
+  const recommendation = useMemo(
+    () => recommendNoteStyle(rawLinkText || videoUrl),
+    [rawLinkText, videoUrl],
+  )
 
   // 模型列表是异步加载的，表单里的 model_name 初始为空：
   // 这里用「表单值 → 列表第一个」兜底，保证下拉框展示和提交 payload 都不会是空模型
@@ -240,14 +312,42 @@ const NoteForm = () => {
     if (form.getValues('note_type') !== noteType) form.setValue('note_type', noteType)
   }, [noteType, form])
 
-  // 选中历史任务时把参数回填到表单
+  // 类型自动推荐：只改类型不直接改深度；用户手动选过类型后不再覆盖
+  useEffect(() => {
+    if (!recommendation || typePinnedRef.current) return
+    const nextType = recommendation.type
+    if (form.getValues('note_style_type') === nextType) return
+    const nextDepth = depthPinnedRef.current
+      ? form.getValues('note_depth')
+      : defaultDepthFor(nextType)
+    form.setValue('note_style_type', nextType)
+    form.setValue('note_depth', nextDepth)
+    trackNoteStyleSelection({
+      note_style_type: nextType,
+      note_depth: nextDepth,
+      source: 'recommend',
+    })
+  }, [recommendation?.type, form])
+
+  // 选中历史任务时把参数回填到表单（旧 style 自动折算成类型 / 深度）
   useEffect(() => {
     if (!currentTaskId || !currentTaskFormData) return
     platformPinnedRef.current = true
+    typePinnedRef.current = true
+    depthPinnedRef.current = true
+    const raw = currentTaskFormData as Partial<NoteFormValues> & {
+      style?: string
+      note_style_type?: string
+      note_depth?: string
+    }
+    const meta = resolveNoteStyleMeta(raw)
     form.reset({
       ...makeDefaultValues(modelList[0]?.model_name || ''),
-      ...(currentTaskFormData as Partial<NoteFormValues>),
+      ...raw,
+      note_style_type: meta.noteStyleType,
+      note_depth: meta.noteDepth,
     } as NoteFormValues)
+    setRawLinkText(raw.video_url || '')
   }, [currentTaskId, currentTaskFormData])
 
   /* ---- 交互 ---- */
@@ -276,6 +376,7 @@ const NoteForm = () => {
   }
 
   const handleLinkChange = (raw: string, onChange: (v: string) => void) => {
+    setRawLinkText(raw)
     const extracted = extractFirstUrl(raw)
     if (extracted && extracted !== raw.trim()) {
       onChange(extracted)
@@ -284,6 +385,30 @@ const NoteForm = () => {
     }
     onChange(raw)
     if (linkHint) setLinkHint('')
+  }
+
+  const applyStyleType = (nextType: NoteStyleType, source: 'type' | 'recommend' = 'type') => {
+    typePinnedRef.current = true
+    const nextDepth = depthPinnedRef.current
+      ? form.getValues('note_depth')
+      : defaultDepthFor(nextType)
+    form.setValue('note_style_type', nextType)
+    form.setValue('note_depth', nextDepth)
+    trackNoteStyleSelection({
+      note_style_type: nextType,
+      note_depth: nextDepth,
+      source,
+    })
+  }
+
+  const applyDepth = (nextDepth: NoteDepth) => {
+    depthPinnedRef.current = true
+    form.setValue('note_depth', nextDepth)
+    trackNoteStyleSelection({
+      note_style_type: form.getValues('note_style_type'),
+      note_depth: nextDepth,
+      source: 'depth',
+    })
   }
 
   const handleVideoUnderstandingChange = (checked: boolean) => {
@@ -303,8 +428,12 @@ const NoteForm = () => {
     setCurrentTask(null)
     form.reset(makeDefaultValues(modelList[0]?.model_name || ''))
     platformPinnedRef.current = false
+    typePinnedRef.current = false
+    depthPinnedRef.current = false
+    setRawLinkText('')
     setLinkHint('')
     setShowAdvanced(false)
+    setShowMoreTypes(false)
     toast.success('已清空表单，可以开始新的笔记')
   }
 
@@ -330,8 +459,12 @@ const NoteForm = () => {
       return
     }
 
+    // 新契约：类型 / 深度；旧 style 仅用于历史回显，不再提交
+    const { style: _legacyStyle, ...formValues } = values
     const payload = {
-      ...values,
+      ...formValues,
+      note_style_type: values.note_style_type,
+      note_depth: values.note_depth,
       // 小红书留空交给后端识别；小宇宙 audio；其余 video
       note_type: platformNoteType(values.platform),
       video_url: values.video_url || '',
@@ -453,6 +586,11 @@ const NoteForm = () => {
 
   const ctaLabel = generating ? '正在生成…' : currentTaskId ? '重新生成' : '生成笔记'
   const canSubmit = blockers.length === 0
+  const recommendedType = recommendation?.type
+  const recommendedMeta = recommendedType
+    ? noteStyleTypes.find(item => item.value === recommendedType)
+    : undefined
+  const recommendedFolded = Boolean(recommendedMeta && !recommendedMeta.primary)
 
   /* ---- 输出选项的禁用原因（直接写在页面上的可见文案，不藏在 tooltip 里） ---- */
   const disabledReasons: Record<string, string> = {}
@@ -651,11 +789,14 @@ const NoteForm = () => {
                 </div>
               </section>
 
-              {/* 2. 模型与风格 */}
+              {/* 2. 模型与笔记类型 */}
               <section>
-                <SectionTitle title="模型与风格" desc="模型决定笔记质量，风格决定笔记结构" />
-                {hasModel ? (
-                  <div className="grid grid-cols-1 gap-2 @[340px]:grid-cols-2">
+                <SectionTitle
+                  title="模型与笔记类型"
+                  desc="模型决定质量；笔记类型决定结构，深度决定篇幅"
+                />
+                <div className="space-y-3">
+                  {hasModel ? (
                     <FormField
                       control={form.control}
                       name="model_name"
@@ -686,47 +827,119 @@ const NoteForm = () => {
                         </FormItem>
                       )}
                     />
-                    <FormField
-                      control={form.control}
-                      name="style"
-                      render={({ field }) => (
-                        <FormItem>
-                          <Select value={field.value} onValueChange={field.onChange}>
-                            <FormControl>
-                              <SelectTrigger
-                                className="w-full min-w-0 truncate"
-                                aria-label="选择笔记风格"
-                              >
-                                <SelectValue placeholder="选择风格" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {noteStyles.map(({ label, value }) => (
-                                <SelectItem key={value} value={value}>
-                                  {label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                ) : (
-                  <div className="border-input bg-muted/40 flex flex-col items-start gap-2 rounded-lg border border-dashed px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="text-primary h-4 w-4" />
-                      <p className="text-sm font-medium">还没有可用模型</p>
+                  ) : (
+                    <div className="border-input bg-muted/40 flex flex-col items-start gap-2 rounded-lg border border-dashed px-3 py-3">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="text-primary h-4 w-4" />
+                        <p className="text-sm font-medium">还没有可用模型</p>
+                      </div>
+                      <p className="text-muted-foreground text-xs leading-relaxed">
+                        生成笔记需要一个大模型。先在「模型供应商」里添加供应商和模型，并勾选启用。
+                      </p>
+                      <Button type="button" size="sm" variant="outline" onClick={goModelAdd}>
+                        去添加模型
+                      </Button>
                     </div>
-                    <p className="text-muted-foreground text-xs leading-relaxed">
-                      生成笔记需要一个大模型。先在「模型供应商」里添加供应商和模型，并勾选启用。
-                    </p>
-                    <Button type="button" size="sm" variant="outline" onClick={goModelAdd}>
-                      去添加模型
-                    </Button>
+                  )}
+
+                  {/* 笔记类型 */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <p className="text-sm font-medium">笔记类型</p>
+                      {recommendedMeta && (
+                        <span className="text-muted-foreground text-[11px]">
+                          已按标题推荐「{recommendedMeta.label}」
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 @[320px]:grid-cols-2">
+                      {primaryNoteStyleTypes.map(item => (
+                        <ChoiceCard
+                          key={item.value}
+                          selected={noteStyleTypeValue === item.value}
+                          label={item.label}
+                          desc={item.desc}
+                          badge={recommendedType === item.value ? '推荐' : undefined}
+                          onClick={() => applyStyleType(item.value)}
+                        />
+                      ))}
+                    </div>
+
+                    {recommendedFolded && recommendedMeta && (
+                      <div className="border-primary/30 bg-primary/5 rounded-md border px-2 py-1.5">
+                        <p className="text-muted-foreground mb-1 text-[11px]">推荐（更多类型）</p>
+                        <ChoiceCard
+                          selected={noteStyleTypeValue === recommendedMeta.value}
+                          label={recommendedMeta.label}
+                          desc={recommendedMeta.desc}
+                          badge="推荐"
+                          onClick={() => {
+                            applyStyleType(recommendedMeta.value, 'recommend')
+                            setShowMoreTypes(true)
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreTypes(value => !value)}
+                      aria-expanded={showMoreTypes}
+                      className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-xs focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none"
+                    >
+                      <span>{showMoreTypes ? '收起更多类型' : '更多类型'}</span>
+                      <span className="flex items-center gap-1">
+                        {showMoreTypes ? '学术 / 会议 / 生活' : '学术、会议纪要、生活记录'}
+                        <ChevronDown
+                          className={cn('h-3.5 w-3.5 transition-transform', showMoreTypes && 'rotate-180')}
+                        />
+                      </span>
+                    </button>
+                    {showMoreTypes && (
+                      <div className="grid grid-cols-1 gap-2 @[320px]:grid-cols-3">
+                        {moreNoteStyleTypes.map(item => (
+                          <ChoiceCard
+                            key={item.value}
+                            selected={noteStyleTypeValue === item.value}
+                            label={item.label}
+                            desc={item.desc}
+                            badge={recommendedType === item.value ? '推荐' : undefined}
+                            onClick={() => applyStyleType(item.value)}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  {/* 笔记深度 */}
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">笔记深度</p>
+                    <div className="grid grid-cols-1 gap-2 @[320px]:grid-cols-3">
+                      {noteDepths.map(item => {
+                        const selected = noteDepthValue === item.value
+                        return (
+                          <button
+                            key={item.value}
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={`笔记深度 ${item.label}（${item.range}）`}
+                            onClick={() => applyDepth(item.value)}
+                            className={cn(
+                              'border-border min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors',
+                              'hover:bg-accent/40 focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none',
+                              selected && 'border-primary/60 bg-primary/5',
+                            )}
+                          >
+                            <span className="block truncate text-sm font-medium">{item.label}</span>
+                            <span className="text-muted-foreground mt-0.5 block truncate text-xs">
+                              {item.range}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
               </section>
 
               {/* 3. 输出选项 */}
@@ -924,7 +1137,7 @@ const NoteForm = () => {
             {canSubmit && hasModel && (
               <p className="text-muted-foreground truncate text-xs">
                 {effectiveModelName ? `模型 ${effectiveModelName}` : '默认模型'}
-                {styleValue ? ` · ${noteStyles.find(s => s.value === styleValue)?.label || ''}` : ''}
+                {` · ${noteStyleTypeLabel(noteStyleTypeValue)} · ${noteDepthLabel(noteDepthValue)}（${noteDepthRange(noteDepthValue)}）`}
                 {formatValue.length > 0 ? ` · 含 ${formatValue.length} 个元素` : ''}
               </p>
             )}
