@@ -1,5 +1,34 @@
 import request from '@/utils/request'
 
+/** CUDA 运行库（cuDNN 9 / cuBLAS 12）预检结果（后端 app/utils/cuda_runtime.py） */
+export interface GpuPrecheck {
+  /** 是否做了 DLL 级检查（仅 Windows；其它平台按 ctranslate2 能否看到 GPU 判断） */
+  supported: boolean
+  /** ctranslate2 / torch 是否探测到 NVIDIA GPU */
+  cuda_available: boolean
+  /** 是否可安全使用 GPU（DLL 齐全 + 有 GPU） */
+  ok: boolean
+  /** 缺失的必需 DLL */
+  missing: string[]
+  /** 缺失的可选 DLL（只提示，不阻断 GPU） */
+  optional_missing: string[]
+  loaded: { name: string; path: string | null }[]
+  /** 检查过的 DLL 目录（含随包 _internal 与系统路径） */
+  search_dirs: { path: string; source: string; exists: boolean }[]
+  reason: string
+}
+
+/** 实际转写设备：WHISPER_DEVICE=auto|cpu|cuda，缺库时 auto 会自动回退 CPU */
+export interface WhisperDeviceStatus {
+  mode: 'auto' | 'cpu' | 'cuda'
+  device: 'cuda' | 'cpu'
+  /** 中文原因：为什么用 GPU / 为什么回退 CPU */
+  reason: string
+  /** 强制 cuda 但预检失败（此时不会转写，接口给出可读错误） */
+  forced_cuda_failed: boolean
+  precheck: GpuPrecheck
+}
+
 export interface TranscriberConfig {
   transcriber_type: string
   whisper_model_size: string
@@ -10,6 +39,8 @@ export interface TranscriberConfig {
   /** 用户自定义模型映射：名称 → HF repo_id 或本地路径 */
   whisper_custom_models?: Record<string, string>
   mlx_whisper_available: boolean
+  /** 当前实际设备 + 预检结果（老版本后端没有该字段） */
+  device?: WhisperDeviceStatus
 }
 
 export interface ModelStatus {
@@ -30,6 +61,20 @@ export interface ModelsStatusResponse {
 
 export const getTranscriberConfig = async (): Promise<TranscriberConfig> => {
   return await request.get('/transcriber_config')
+}
+
+export interface GpuRuntimeResponse {
+  /** 当前实际设备 + 预检结果 */
+  device: WhisperDeviceStatus
+  /** 后端要求的 DLL 名（用于提示用户要放哪些文件） */
+  required_dlls: string[]
+  /** 安装指引（复制到 _internal\cudnn\bin / 加入 PATH） */
+  hint: string
+}
+
+/** 检测 GPU 转写运行库（cuDNN 9 / cuBLAS 12）。refresh=true 绕过后端缓存重新探测 */
+export const getGpuRuntime = async (refresh = false): Promise<GpuRuntimeResponse> => {
+  return await request.get(`/gpu_runtime${refresh ? '?refresh=true' : ''}`)
 }
 
 export const updateTranscriberConfig = async (data: {

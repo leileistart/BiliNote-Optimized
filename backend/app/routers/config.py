@@ -64,6 +64,7 @@ WHISPER_MODEL_SIZES = ["tiny", "base", "small", "medium", "large-v3", "large-v3-
 def get_transcriber_config():
     from app.transcriber.transcriber_provider import MLX_WHISPER_AVAILABLE
     from app.transcriber.whisper_models import get_registry, BUILTIN_WHISPER_MODELS
+    from app.transcriber.whisper_device import device_status
 
     registry = get_registry()
     config = transcriber_config_manager.get_config()
@@ -75,6 +76,41 @@ def get_transcriber_config():
         "whisper_builtin_models": BUILTIN_WHISPER_MODELS,
         "whisper_custom_models": registry.get_custom_models(),
         "mlx_whisper_available": MLX_WHISPER_AVAILABLE,
+        # 实际设备（GPU/CPU）+ cuDNN/cuBLAS 预检结果：设置页据此显示「当前用 GPU 还是 CPU」
+        # 以及回退原因。WHISPER_DEVICE=auto|cpu|cuda，默认 auto。
+        "device": device_status(),
+    })
+
+
+@router.get("/gpu_runtime")
+def get_gpu_runtime(refresh: bool = False):
+    """GPU 转写运行库（cuDNN 9 / cuBLAS 12）检测 + 安装指引。
+
+    场景：Windows 用户缺 cudnn_ops64_9.dll，一用 GPU 就整个后端退出。安装包默认不随包
+    这两套运行库（约 1.2GB），所以设置页需要一个「检测 + 去哪儿装」的入口；装好后
+    （复制到 _internal\\cudnn\\bin 或加进 PATH）点重新检测即可，缺库时始终自动回退 CPU。
+    """
+    from app.transcriber.whisper_device import device_status
+    from app.utils.cuda_runtime import REQUIRED_DLLS, clear_cache
+
+    if refresh:
+        clear_cache()  # 用户刚放好 DLL：绕过 10 秒缓存，按最新状态检测
+        # 之前因缺库回退 CPU 的 WhisperTranscriber 还在单例缓存里，必须丢掉，
+        # 否则界面显示「GPU 加速」但实际仍用 CPU 到下次重启。
+        try:
+            from app.transcriber.transcriber_provider import reset_transcriber_cache
+            reset_transcriber_cache("fast-whisper")
+        except Exception as e:
+            logger.debug(f"清理转录器缓存失败（不影响检测结果）：{e}")
+    return R.success(data={
+        "device": device_status(),
+        "required_dlls": list(REQUIRED_DLLS),
+        "hint": (
+            "GPU 转写需要 cuDNN 9（cudnn_ops64_9.dll、cudnn_cnn64_9.dll）与 cuBLAS 12"
+            "（cublas64_12.dll、cublasLt64_12.dll）。把它们的 bin 目录复制到安装目录的 "
+            "_internal\\cudnn\\bin 与 _internal\\cublas\\bin，或加入系统 PATH 后点「重新检测」；"
+            "缺库时程序会自动回退 CPU 转写，不会崩溃。"
+        ),
     })
 
 
@@ -542,9 +578,37 @@ async def deploy_status():
         logger.warning(f"FFmpeg 探测失败，按未安装处理: {e}")
         ffmpeg_info = {"available": False, "path": None, "source": None, "checked_paths": []}
 
+    # 实际转写设备（GPU/CPU）+ cuDNN 9 / cuBLAS 12 预检：
+    # 用户实机遇到「日志显示用 GPU，第一次转写后端直接退出」，监控页必须能看出
+    # 这次到底会用什么设备、缺哪些 DLL、查了哪些目录，而不是只显示「CUDA 已启用」。
+    try:
+        from app.transcriber.whisper_device import device_status
+        device_info = device_status()
+    except Exception as e:
+        logger.warning(f"转写设备状态探测失败，按 CPU 处理: {e}")
+        device_info = {
+            "mode": "auto",
+            "device": "cpu",
+            "reason": f"设备状态探测失败，按 CPU 处理：{e}",
+            "forced_cuda_failed": False,
+            "precheck": {},
+        }
+    whisper_info["device"] = device_info.get("device")
+    whisper_info["device_mode"] = device_info.get("mode")
+    whisper_info["device_reason"] = device_info.get("reason")
+    whisper_info["forced_cuda_failed"] = device_info.get("forced_cuda_failed", False)
+    whisper_info["gpu_precheck"] = device_info.get("precheck", {})
+
     return R.success(data={
         "backend": {"status": "running", "port": int(os.getenv("BACKEND_PORT", 8483))},
-        "cuda": cuda_info,
+        "cuda": {
+            **cuda_info,
+            # 「GPU 可被探测到」不等于「能安全推理」，把预检结论一并透出
+            "device": device_info.get("device"),
+            "device_mode": device_info.get("mode"),
+            "device_reason": device_info.get("reason"),
+            "precheck_ok": (device_info.get("precheck") or {}).get("ok"),
+        },
         "whisper": whisper_info,
         "ffmpeg": {
             "available": bool(ffmpeg_info.get("available")),

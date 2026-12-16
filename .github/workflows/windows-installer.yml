@@ -17,6 +17,10 @@ on:
         description: '安装包内附带 FFmpeg（推荐；下载或落盘失败会直接让构建失败，不再静默跳过）'
         type: boolean
         default: true
+      bundle_gpu_runtime:
+        description: '随包 GPU 运行库 cuDNN 9 + cuBLAS 12（约 +1.2GB，仅离线机房等特殊分发需要；默认关闭，由设置页引导用户按需安装）'
+        type: boolean
+        default: false
       build_msi:
         description: '额外构建 MSI（机器级安装，需要管理员；默认只出 NSIS 每用户安装包）'
         type: boolean
@@ -102,6 +106,55 @@ jobs:
         id: backend_sidecar
         shell: cmd
         run: backend\build.bat
+
+      # GPU 运行库（cuDNN 9 + cuBLAS 12）随包：默认关闭，因为这两套 DLL 解压后约 1.2GB，
+      # 会把安装包从 ~200MB 推到 800MB+，对绝大多数用户不划算。
+      # 打开后落到 sidecar 的 _internal/cudnn/bin、_internal/cublas/bin（resources 会把
+      # 整个 _internal 映射到安装目录），后端 cuda_runtime 会自动把这些目录加入 DLL
+      # 搜索路径，做到「解压即用」；缺任何一个 DLL 直接让构建失败，不再静默降级。
+      - name: 09b 随包 GPU 运行库（可选：cuDNN 9 + cuBLAS 12）
+        id: gpu_runtime
+        if: github.event_name == 'workflow_dispatch' && inputs.bundle_gpu_runtime == true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $internal = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal'
+          $cudnnDest = Join-Path $internal 'cudnn/bin'
+          $cublasDest = Join-Path $internal 'cublas/bin'
+          New-Item -ItemType Directory -Force -Path $cudnnDest, $cublasDest | Out-Null
+
+          $tmp = Join-Path $env:RUNNER_TEMP 'gpu-runtime'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          python -m pip download --no-deps --dest $tmp 'nvidia-cudnn-cu12==9.*' 'nvidia-cublas-cu12==12.*'
+          if ($LASTEXITCODE -ne 0) { throw '下载 nvidia-cudnn-cu12 / nvidia-cublas-cu12 失败' }
+
+          foreach ($whl in Get-ChildItem $tmp -Filter '*.whl') {
+            # Expand-Archive 只认 .zip 扩展名，先改名再解压
+            $zip = [System.IO.Path]::ChangeExtension($whl.FullName, '.zip')
+            Copy-Item $whl.FullName $zip -Force
+            Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp $whl.BaseName) -Force
+          }
+
+          Get-ChildItem -Path $tmp -Recurse -Filter 'cudnn*64_9.dll' -File |
+            ForEach-Object { Copy-Item $_.FullName $cudnnDest -Force }
+          Get-ChildItem -Path $tmp -Recurse -Filter 'cublas*64_12.dll' -File |
+            ForEach-Object { Copy-Item $_.FullName $cublasDest -Force }
+
+          # 硬校验：后端预检要求的三个 DLL 必须全部就位，否则构建失败
+          $required = @(
+            (Join-Path $cudnnDest 'cudnn_ops64_9.dll'),
+            (Join-Path $cudnnDest 'cudnn_cnn64_9.dll'),
+            (Join-Path $cublasDest 'cublas64_12.dll'),
+            (Join-Path $cublasDest 'cublasLt64_12.dll')
+          )
+          $missing = @($required | Where-Object { -not (Test-Path $_) })
+          if ($missing.Count -gt 0) {
+            throw "GPU 运行库随包失败，缺少：$($missing -join ', ')"
+          }
+
+          $sizeMb = [math]::Round((($required | ForEach-Object { (Get-Item $_).Length }) | Measure-Object -Sum).Sum / 1MB, 1)
+          Write-Host "GPU 运行库已随包：$($required.Count) 个 DLL，共 $sizeMb MB"
+          "GPU 运行库随包：$sizeMb MB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       # 把 FFmpeg 塞进 sidecar 的 _internal/ffmpeg：该目录已被 tauri.conf.json 的
       # resources 映射到安装目录，安装后即 <安装目录>\_internal\ffmpeg\ffmpeg.exe，
@@ -339,6 +392,7 @@ jobs:
             '| 07 Node | ${{ steps.node.outcome }} |',
             '| 08 前端依赖 | ${{ steps.frontend_deps.outcome }} |',
             '| 09 后端 sidecar | ${{ steps.backend_sidecar.outcome }} |',
+            '| 09b 随包 GPU 运行库（可选） | ${{ steps.gpu_runtime.outcome }} |',
             '| 10 随包 FFmpeg（必需） | ${{ steps.ffmpeg.outcome }} |',
             '| 11 校验 FFmpeg | ${{ steps.ffmpeg_status.outcome }} |',
             '| 12 版本号同步 | ${{ steps.version_sync.outcome }} |',
@@ -361,6 +415,7 @@ jobs:
             '',
             '- 版本：${{ steps.version.outputs.version }}',
             '- FFmpeg 随包：${{ steps.ffmpeg_status.outputs.bundled }}',
+            '- GPU 运行库（cuDNN 9 / cuBLAS 12）随包：${{ steps.gpu_runtime.outcome }}（skipped = 未开启，由设置页引导按需安装）',
             '- Artifact：`BiliNote-${{ steps.version.outputs.version }}-windows-x64`',
             '- 安装包默认安装到 `%LOCALAPPDATA%\BiliNote`（当前用户，不需要管理员）'
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

@@ -72,6 +72,24 @@ async def lifespan(app: FastAPI):
         except Exception:
             logger.warning("[startup] 本地 whisper 模型目录扫描失败（不影响主服务）", exc_info=True)
 
+        # GPU 转写预检：缺 cuDNN 9 / cuBLAS 12 时这里就直接写清「本次用 CPU + 原因」，
+        # 而不是等到第一次转写让 ctranslate2 在原生层崩溃（0xC0000409，整个后端退出）。
+        try:
+            from app.transcriber.whisper_device import device_status
+            _device = device_status()
+            logger.info(
+                f"           Whisper 设备：{_device['device']}"
+                f"（mode={_device['mode']}）— {_device['reason']}"
+            )
+            _precheck = _device.get("precheck") or {}
+            if _precheck.get("missing"):
+                logger.warning(
+                    f"           缺少 CUDA 运行库 {_precheck['missing']}，已自动回退 CPU 转写；"
+                    f"检查路径：{[d.get('path') for d in (_precheck.get('search_dirs') or []) if d.get('exists')]}"
+                )
+        except Exception:
+            logger.warning("[startup] Whisper 设备预检失败（不影响主服务）", exc_info=True)
+
         logger.info("[startup 5/6] seed_default_providers() — 初始化默认 LLM 供应商")
         seed_default_providers()
 

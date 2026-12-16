@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
-import { AudioLines, AlertTriangle, CheckCircle2, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw } from 'lucide-react'
+import { AudioLines, AlertTriangle, CheckCircle2, Cpu, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import {
   getTranscriberConfig,
@@ -22,8 +22,10 @@ import {
   deleteWhisperModel,
   getWhisperLocalModels,
   setWhisperLocalModelDir,
+  getGpuRuntime,
   TranscriberConfig,
   ModelStatus,
+  WhisperDeviceStatus,
   WhisperLocalModelsResponse,
 } from '@/services/transcriber'
 
@@ -38,7 +40,7 @@ export default function Transcriber() {
   const [selectedModelSize, setSelectedModelSize] = useState('')
   const [modelStatuses, setModelStatuses] = useState<ModelStatus[]>([])
   const [mlxModelStatuses, setMlxModelStatuses] = useState<ModelStatus[]>([])
-  const [mlxAvailable, setMlxAvailable] = useState(false)
+  const [, setMlxAvailable] = useState(false)
   // 自定义模型表单
   const [newModelName, setNewModelName] = useState('')
   const [newModelTarget, setNewModelTarget] = useState('')
@@ -48,6 +50,10 @@ export default function Transcriber() {
   const [localDirInput, setLocalDirInput] = useState('')
   const [savingDir, setSavingDir] = useState(false)
   const localDirTouchedRef = useRef(false)
+  // 实际转写设备（GPU/CPU）+ cuDNN/cuBLAS 预检：缺库时后端会自动回退 CPU，
+  // 这里把「当前用哪个设备、为什么」显示出来，避免用户以为 GPU 生效却在首次转写崩溃。
+  const [gpuStatus, setGpuStatus] = useState<WhisperDeviceStatus | null>(null)
+  const [checkingGpu, setCheckingGpu] = useState(false)
   // 已提示过的下载失败 key（whisper 用 model_size，mlx 用 mlx-{size}）。
   // null 表示尚未首次加载——首次加载只建立基线、不对历史失败弹窗。
   const prevFailedRef = useRef<Set<string> | null>(null)
@@ -55,9 +61,29 @@ export default function Transcriber() {
   // 重新拉取配置（不重置用户当前的选择），用于增删自定义模型后刷新下拉与列表
   const reloadConfig = useCallback(async () => {
     try {
-      setConfig(await getTranscriberConfig())
+      const data = await getTranscriberConfig()
+      setConfig(data)
+      if (data.device) setGpuStatus(data.device)
     } catch {
       // 静默
+    }
+  }, [])
+
+  // 重新检测 GPU 运行库（cuDNN 9 / cuBLAS 12）：放好 DLL 后点一下即可，无需重启
+  const handleRecheckGpu = useCallback(async () => {
+    setCheckingGpu(true)
+    try {
+      const data = await getGpuRuntime(true)
+      setGpuStatus(data.device)
+      toast.success(
+        data.device.device === 'cuda'
+          ? 'CUDA 运行库齐全，将使用 GPU 转写'
+          : `将使用 CPU 转写：${data.device.reason.split('\n')[0]}`,
+      )
+    } catch {
+      toast.error('GPU 运行库检测失败')
+    } finally {
+      setCheckingGpu(false)
     }
   }, [])
 
@@ -107,6 +133,7 @@ export default function Transcriber() {
         setConfig(data)
         setSelectedType(data.transcriber_type)
         setSelectedModelSize(data.whisper_model_size)
+        if (data.device) setGpuStatus(data.device)
       } catch {
         toast.error('获取转写器配置失败')
       } finally {
@@ -250,6 +277,9 @@ export default function Transcriber() {
   }
 
   const currentModels = selectedType === 'mlx-whisper' ? mlxModelStatuses : modelStatuses
+  // 老版本后端 / 探测失败时字段可能缺省，统一兜底成空数组，避免渲染直接白屏
+  const missingDlls = gpuStatus?.precheck?.missing ?? []
+  const cudaSearchDirs = gpuStatus?.precheck?.search_dirs ?? []
 
   return (
     <div className="space-y-6 p-6">
@@ -335,6 +365,85 @@ export default function Transcriber() {
           </Button>
         </CardContent>
       </Card>
+
+      {/* 实际转写设备（GPU / CPU）：缺 cuDNN 9 / cuBLAS 12 时后端会自动回退 CPU。
+          必须把「真正用的设备 + 原因」显示出来 —— 2.5.0 实机就是日志说用 GPU、
+          第一次转写后端直接退出，用户完全无从判断。 */}
+      {isWhisperType(selectedType) && gpuStatus && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+              <Cpu className="h-5 w-5" />
+              运行设备
+              <Badge
+                variant={gpuStatus.device === 'cuda' ? 'default' : 'secondary'}
+                className={gpuStatus.device === 'cuda' ? 'bg-green-500 hover:bg-green-600' : ''}
+              >
+                {gpuStatus.device === 'cuda' ? 'GPU 加速' : 'CPU 转写'}
+              </Badge>
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={handleRecheckGpu} disabled={checkingGpu}>
+              {checkingGpu ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-1 h-4 w-4" />
+              )}
+              重新检测
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              设备策略：<span className="font-mono">WHISPER_DEVICE={gpuStatus.mode}</span>（auto = 预检通过才用
+              GPU；cpu = 始终 CPU；cuda = 强制 GPU，缺运行库时返回错误而不是让后端崩溃）
+            </p>
+            <p className="text-xs leading-relaxed">{gpuStatus.reason}</p>
+
+            {gpuStatus.forced_cuda_failed && (
+              <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
+                已强制 <code>WHISPER_DEVICE=cuda</code>，但运行库预检未通过，本次任务会直接报错中止。
+                删掉该环境变量（或改成 auto）即可自动回退 CPU。
+              </div>
+            )}
+
+            {missingDlls.length > 0 && (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+                <div className="flex items-center gap-1 font-medium">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  缺少 CUDA 运行库（已自动回退 CPU，不会崩溃）
+                </div>
+                <div className="mt-1 break-all font-mono">{missingDlls.join('、')}</div>
+                <p className="mt-1">
+                  把 cuDNN 9 的 <code>bin</code> 目录复制到安装目录{' '}
+                  <code>_internal\cudnn\bin</code>，cuBLAS 12 的复制到{' '}
+                  <code>_internal\cublas\bin</code>（或加入系统 PATH），然后点「重新检测」。
+                </p>
+              </div>
+            )}
+
+            {cudaSearchDirs.length > 0 && (
+              <details className="rounded-md border border-border px-3 py-2 text-xs">
+                <summary className="text-muted-foreground cursor-pointer select-none">
+                  已检查的 CUDA 库目录（{cudaSearchDirs.filter(d => d.exists).length}/
+                  {cudaSearchDirs.length} 存在）
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {cudaSearchDirs.slice(0, 30).map(dir => (
+                    <li key={`${dir.source}-${dir.path}`} className="flex items-start gap-1 break-all">
+                      {dir.exists ? (
+                        <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
+                      )}
+                      <span className="font-mono">{dir.path}</span>
+                      <span className="shrink-0 text-neutral-400">[{dir.source}]</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* 本地模型目录（fast-whisper）：已有模型直接复用，不重新下载 */}
       {selectedType === 'fast-whisper' && (

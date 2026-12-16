@@ -48,6 +48,14 @@ export interface DeployStatus {
     torch_installed?: boolean
     version: string | null
     gpu_name: string | null
+    /** 本次转写实际使用的设备（GPU 可被探测到 ≠ 能安全推理） */
+    device?: 'cuda' | 'cpu' | null
+    /** WHISPER_DEVICE=auto|cpu|cuda */
+    device_mode?: string | null
+    /** 中文原因：为什么用 GPU / 为什么回退 CPU */
+    device_reason?: string | null
+    /** cuDNN 9 / cuBLAS 12 预检是否通过 */
+    precheck_ok?: boolean | null
   }
   whisper: {
     model_size: string
@@ -62,6 +70,21 @@ export interface DeployStatus {
     local_models?: LocalModelInfo[]
     /** 新增：当前档位解析到的本地模型目录（命不中为 null） */
     resolved_path?: string | null
+    /** 新增：实际设备与预检明细（整体结构同 /transcriber_config 的 device） */
+    device?: 'cuda' | 'cpu' | null
+    device_mode?: string | null
+    device_reason?: string | null
+    forced_cuda_failed?: boolean
+    gpu_precheck?: {
+      supported?: boolean
+      cuda_available?: boolean
+      ok?: boolean
+      missing?: string[]
+      optional_missing?: string[]
+      loaded?: { name: string; path: string | null }[]
+      search_dirs?: { path: string; source: string; exists: boolean }[]
+      reason?: string
+    }
   }
   ffmpeg: {
     available: boolean
