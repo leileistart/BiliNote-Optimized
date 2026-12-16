@@ -27,8 +27,13 @@ def init_db():
 
     # 老库的 documents 表可能缺少知识库扩展列，启动时按需 ALTER TABLE 补齐。
     # 必须放在回填之前：回填会写 key_points / quotes / status。
-    from app.db.knowledge_migrations import ensure_documents_compat_columns
+    from app.db.knowledge_migrations import (
+        backfill_document_note_style,
+        ensure_documents_compat_columns,
+    )
     ensure_documents_compat_columns(engine)
+    # 老文档没有类型/深度时，从关联任务的参数快照回填；失败保留 NULL。
+    backfill_document_note_style(engine)
 
     # schema 版本登记 + 首次启动回填历史笔记（幂等）
     from app.db.migrations import run_migrations

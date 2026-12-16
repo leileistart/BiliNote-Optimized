@@ -489,7 +489,14 @@ def test_legacy_documents_table_is_migrated(tmp_path, config_manager):
     # create_all 只补缺表（tags/collections/knowledge_*），不会改 documents
     Base.metadata.create_all(engine)
     added = ensure_documents_compat_columns(engine)
-    assert set(added) == {"key_points", "quotes", "status", "updated_at"}
+    assert set(added) == {
+        "key_points",
+        "quotes",
+        "status",
+        "updated_at",
+        "note_style_type",
+        "note_depth",
+    }
 
     vault = tmp_path / "vault"
     vault.mkdir()

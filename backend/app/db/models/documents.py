@@ -35,6 +35,9 @@ class Document(Base):
     summary = Column(Text, nullable=True)
     content = Column(Text, nullable=True)        # Markdown 正文
     favorite = Column(Boolean, nullable=False, default=False, index=True)
+    # ---- 笔记类型 / 深度（P1 收尾，老库由迁移补列；回填失败保留 NULL）----
+    note_style_type = Column(String(32), nullable=True, default="general")
+    note_depth = Column(String(32), nullable=True, default="standard")
     # ---- 知识库导出扩展列（老库由迁移补列）----
     key_points = Column(Text, nullable=False, default="[]")
     quotes = Column(Text, nullable=False, default="[]")
