@@ -78,6 +78,8 @@ class UniversalGPT(GPT):
             style=kwargs.get('style'),
             extras=kwargs.get('extras'),
             note_type=kwargs.get('note_type'),
+            note_style_type=kwargs.get('note_style_type'),
+            note_depth=kwargs.get('note_depth'),
         )
 
         video_img_urls = kwargs.get('video_img_urls', [])
@@ -132,6 +134,8 @@ class UniversalGPT(GPT):
             "tags": source.tags,
             "format": source._format,
             "style": source.style,
+            "note_style_type": source.note_style_type,
+            "note_depth": source.note_depth,
             "extras": source.extras,
             "note_type": source.note_type,
             "images": source.images or [],
@@ -507,6 +511,8 @@ class UniversalGPT(GPT):
                 style=source.style,
                 extras=source.extras,
                 note_type=source.note_type,
+                note_style_type=source.note_style_type,
+                note_depth=source.note_depth,
             )
         except ValueError:
             chunks = chunker.chunk(
@@ -518,6 +524,8 @@ class UniversalGPT(GPT):
                 style=source.style,
                 extras=source.extras,
                 note_type=source.note_type,
+                note_style_type=source.note_style_type,
+                note_depth=source.note_depth,
             )
 
         partials = []
@@ -542,6 +550,8 @@ class UniversalGPT(GPT):
                 style=source.style,
                 extras=source.extras,
                 note_type=source.note_type,
+                note_style_type=source.note_style_type,
+                note_depth=source.note_depth,
             )
             try:
                 if on_chunk:

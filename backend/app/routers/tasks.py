@@ -195,4 +195,6 @@ def _schedule_retry(background_tasks: BackgroundTasks, task_id: str, params: dic
         params.get("grid_size") or [],
         params.get("quality_tier"),
         params.get("note_type"),
+        params.get("note_style_type"),
+        params.get("note_depth"),
     )

@@ -29,6 +29,7 @@ from app.exceptions.note import AudioEngineLimitError, NoteError
 from app.exceptions.provider import ProviderError
 from app.gpt.base import GPT
 from app.gpt.gpt_factory import GPTFactory
+from app.gpt.note_style import note_style_v2_enabled, resolve_note_style
 from app.models.audio_model import AudioDownloadResult
 from app.models.gpt_model import GPTSource
 from app.models.model_config import ModelConfig
@@ -252,13 +253,15 @@ class NoteGenerator:
         screenshot: bool = False,
         _format: Optional[List[str]] = None,
         style: Optional[str] = None,
+        note_type: Optional[str] = None,
+        note_style_type: Optional[str] = None,
+        note_depth: Optional[str] = None,
         extras: Optional[str] = None,
         output_path: Optional[str] = None,
         video_understanding: bool = False,
         video_interval: int = 0,
         grid_size: Optional[List[int]] = None,
         quality_tier: Optional[str] = None,
-        note_type: Optional[str] = None,
     ) -> NoteResult | None:
         """
         主流程：按步骤依次下载、转写、GPT 总结、截图/链接处理、存库、返回 NoteResult。
@@ -272,7 +275,9 @@ class NoteGenerator:
         :param link: 是否在笔记中插入视频片段链接
         :param screenshot: 是否在笔记中替换 Screenshot 标记为图片
         :param _format: 包含 'link' 或 'screenshot' 等字符串的列表，决定后续处理
-        :param style: GPT 生成笔记的风格
+        :param style: GPT 生成笔记的风格（旧参数，V2 开启时用于映射类型/深度）
+        :param note_style_type: 笔记类型（general/article/decision/tutorial/academic/minutes/journal）
+        :param note_depth: 笔记深度（brief/standard/deep）
         :param extras: 额外参数，传递给 GPT
         :param output_path: 下载输出目录（可选）
         :param video_understanding: 是否需要视频拼图理解（生成缩略图）
@@ -443,6 +448,8 @@ class NoteGenerator:
                 screenshot=screenshot,
                 formats=_format or [],
                 style=style,
+                note_style_type=note_style_type,
+                note_depth=note_depth,
                 extras=extras,
                 video_img_urls=self.video_img_urls,
                 quality_tier=quality_tier,
@@ -1285,10 +1292,12 @@ class NoteGenerator:
         screenshot: bool,
         formats: List[str],
         style: Optional[str],
+        note_type: Optional[str],
+        note_style_type: Optional[str],
+        note_depth: Optional[str],
         extras: Optional[str],
         video_img_urls: List[str],
         quality_tier: Optional[str] = None,
-        note_type: Optional[str] = None,
         images: Optional[List[str]] = None,
     ) -> str | None:
         """
@@ -1305,10 +1314,12 @@ class NoteGenerator:
         :param link: 是否在笔记中插入链接
         :param screenshot: 是否在笔记中生成截图占位
         :param formats: 包含 'link' 或 'screenshot' 的列表
-        :param style: GPT 输出风格
+        :param style: GPT 输出风格（旧参数）
+        :param note_type: 内容形态 video / audio / images（透传给 Prompt，避免措辞错位）
+        :param note_style_type: 笔记类型（V2）
+        :param note_depth: 笔记深度（V2）
         :param extras: GPT 额外参数
         :param quality_tier: 质量档位 economy / standard / fine（空则按视频长度自动判断）
-        :param note_type: 内容形态 video / audio / images（透传给 Prompt，避免措辞错位）
         :param images: 图文笔记的配图地址
         :return: 生成的 Markdown 字符串
         """
@@ -1349,6 +1360,19 @@ class NoteGenerator:
                     on_chunk=on_chunk,
                 )
             else:
+                # V2：解析类型 + 深度；关闭 feature flag 时保持旧 style 路径
+                resolved_note_style_type = None
+                resolved_note_depth = None
+                if note_style_v2_enabled():
+                    resolved_note_style_type, resolved_note_depth = resolve_note_style(
+                        note_type=note_style_type, note_depth=note_depth, style=style
+                    )
+                    logger.info(
+                        "笔记类型/深度解析：type=%s, depth=%s%s",
+                        resolved_note_style_type,
+                        resolved_note_depth,
+                        f"（旧 style={style}）" if style else "",
+                    )
                 source = GPTSource(
                     title=audio_meta.title,
                     segment=transcript.segments,
@@ -1358,9 +1382,11 @@ class NoteGenerator:
                     link=link,
                     _format=formats,
                     style=style,
+                    note_type=note_type,
+                    note_style_type=resolved_note_style_type,
+                    note_depth=resolved_note_depth,
                     extras=extras,
                     checkpoint_key=task_id,
-                    note_type=note_type,
                     images=images or [],
                 )
                 stream_enabled = _supports_stream(gpt)

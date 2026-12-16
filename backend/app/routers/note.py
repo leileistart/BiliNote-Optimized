@@ -17,6 +17,7 @@ from app.db.document_dao import upsert_document_from_note
 from app.enmus.exception import NoteErrorEnum
 from app.enmus.note_enums import DownloadQuality
 from app.exceptions.note import NoteError
+from app.gpt.note_style import resolve_note_style
 from app.services.note import NoteGenerator, logger
 from app.services.task_event_bus import TaskEventBus
 from app.services.task_serial_executor import task_serial_executor
@@ -50,6 +51,11 @@ class VideoRequest(BaseModel):
     task_id: Optional[str] = None
     format: Optional[list] = []
     style: str = None
+    # 笔记类型 / 深度（P0）：7 种类型 × 3 档深度，未传时按旧 style 映射。
+    # 与下面的内容形态 note_type 是两条不同的轴：这里是 general/article/decision/...，
+    # 那里是 video/images；合并两条线时把「笔记类型」收敛到 note_style_type。
+    note_style_type: Optional[str] = None
+    note_depth: Optional[str] = None
     extras: Optional[str]=None
     video_understanding: Optional[bool] = False
     video_interval: Optional[int] = 0
@@ -140,11 +146,13 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
         "provider_id": data.provider_id,
         "format": list(data.format or []),
         "style": data.style,
+        "note_type": data.note_type,
+        "note_style_type": data.note_style_type,
+        "note_depth": data.note_depth,
         "extras": data.extras,
         "video_understanding": bool(data.video_understanding),
         "video_interval": data.video_interval or 0,
         "grid_size": list(data.grid_size or []),
-        "note_type": data.note_type,
     }
 
 
@@ -191,7 +199,8 @@ def _persist_prefetched_transcript(task_id: str, transcript: dict) -> None:
 def run_note_task(task_id: str, video_url: str, platform: str, quality: DownloadQuality,
                   link: bool = False, screenshot: bool = False, model_name: str = None, provider_id: str = None,
                   _format: list = None, style: str = None, extras: str = None, video_understanding: bool = False,
-                  video_interval=0, grid_size=[], quality_tier: str = None, note_type: str = None
+                  video_interval=0, grid_size=[], quality_tier: str = None,
+                  note_type: str = None, note_style_type: str = None, note_depth: str = None
                   ):
 
     if not model_name or not provider_id:
@@ -216,13 +225,15 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
             link=link,
             _format=_format,
             style=style,
+            note_type=note_type,
+            note_style_type=note_style_type,
+            note_depth=note_depth,
             extras=extras,
             screenshot=screenshot,
             video_understanding=video_understanding,
             video_interval=video_interval,
             grid_size=grid_size,
             quality_tier=quality_tier,
-            note_type=note_type,
         )
 
     logger.info(f"任务进入执行队列 (task_id={task_id})")
@@ -332,6 +343,17 @@ async def upload(file: UploadFile = File(...)):
 
 @router.post("/generate_note")
 def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
+    # 显式传入未知 note_style_type / note_depth 时返回 400 + 中文提示，不能落成 500。
+    # 旧 style 未识别不报错，由 resolve_note_style 回退 general/standard 并记 warning。
+    try:
+        resolve_note_style(
+            note_type=data.note_style_type,
+            note_depth=data.note_depth,
+            style=data.style,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
     try:
         # 就绪门禁：本地转写引擎（fast-whisper / mlx-whisper）必须等模型下载完才能跑视频，
         # 否则任务会卡在首次下载（慢 / OOM / 截断），用户只看到一个静默失败的任务。
@@ -418,7 +440,7 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         background_tasks.add_task(run_note_task, task_id, data.video_url, platform, data.quality, data.link,
                                   data.screenshot, data.model_name, data.provider_id, data.format, data.style,
                                   data.extras, data.video_understanding, data.video_interval, data.grid_size,
-                                  data.quality_tier, data.note_type)
+                                  data.quality_tier, data.note_type, data.note_style_type, data.note_depth)
         return R.success({"task_id": task_id})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

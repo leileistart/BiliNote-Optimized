@@ -12,6 +12,11 @@ class GPTSource:
     screenshot: Optional[bool] = False
     link: Optional[bool] = False
     style: Optional[str] = None
+    # 笔记类型 / 深度（P0）：7 种类型 × 3 档深度；为空时走旧 style 映射路径。
+    # 注意与下面的 note_type（内容形态 video/audio/images）区分，两条线同名不同义，
+    # 合并时把「笔记类型」统一收敛到 note_style_type。
+    note_style_type: Optional[str] = None
+    note_depth: Optional[str] = None
     extras: Optional[str] = None
     _format: Optional[list] = None
     video_img_urls:  Optional[list] = None
