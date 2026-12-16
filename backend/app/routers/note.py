@@ -251,7 +251,18 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
 
     # 写入笔记库（SQLite），供 /api/documents 列表与详情使用
     try:
-        document = upsert_document_from_note(task_id=task_id, note=note, video_url=video_url)
+        resolved_style_type, resolved_depth = resolve_note_style(
+            note_type=note_style_type,
+            note_depth=note_depth,
+            style=style,
+        )
+        document = upsert_document_from_note(
+            task_id=task_id,
+            note=note,
+            video_url=video_url,
+            note_style_type=resolved_style_type,
+            note_depth=resolved_depth,
+        )
         logger.info(f"笔记已写入笔记库 (document_id={document.get('document_id') if document else None})")
     except Exception as e:
         logger.warning(f"写入笔记库失败（不影响笔记生成）: {e}")

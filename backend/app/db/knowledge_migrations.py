@@ -7,6 +7,7 @@ key_points / quotes / status / updated_at，这里在启动时按需 ALTER TABLE
 幂等：每次启动都检查实际列，存在则跳过。
 """
 
+import json
 from typing import List, Optional
 
 from sqlalchemy import inspect, text
@@ -23,6 +24,9 @@ _DOCUMENT_COLUMNS = {
     "quotes": ("TEXT", "'[]'"),
     "status": ("VARCHAR(32)", "'processed'"),
     "updated_at": ("DATETIME", None),
+    # 笔记类型 / 深度：老行先留 NULL，再由 backfill_document_note_style 从任务参数回填
+    "note_style_type": ("VARCHAR(32)", None),
+    "note_depth": ("VARCHAR(32)", None),
 }
 
 
@@ -58,3 +62,74 @@ def ensure_documents_compat_columns(engine: Optional[Engine] = None) -> List[str
     if added:
         logger.info(f"documents 表已补列：{', '.join(added)}")
     return added
+
+
+def backfill_document_note_style(engine: Optional[Engine] = None) -> int:
+    """用关联任务的参数快照回填老文档的笔记类型 / 深度。
+
+    - 只处理至少一列为 NULL 的文档；回填失败（无任务、参数损坏、无类型信息）保留 NULL
+    - 任务参数里可能只有旧 style，交给 resolve_note_style 统一折算
+    """
+    target_engine = engine or get_engine()
+    inspector = inspect(target_engine)
+    tables = set(inspector.get_table_names())
+    if "documents" not in tables or "tasks" not in tables:
+        return 0
+
+    existing = {column["name"] for column in inspector.get_columns("documents")}
+    if not {"note_style_type", "note_depth"} <= existing:
+        return 0
+
+    from app.gpt.note_style import resolve_note_style
+
+    updated = 0
+    with target_engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT d.id, d.task_id, d.note_style_type, d.note_depth, t.params_json "
+                "FROM documents d JOIN tasks t "
+                "ON t.task_id = COALESCE(d.task_id, d.document_id) "
+                "WHERE d.note_style_type IS NULL OR d.note_depth IS NULL"
+            )
+        ).mappings().all()
+
+        for row in rows:
+            try:
+                params = json.loads(row["params_json"] or "{}")
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(params, dict):
+                continue
+
+            raw_type = params.get("note_style_type")
+            raw_depth = params.get("note_depth")
+            legacy_style = params.get("style")
+            if not any((raw_type, raw_depth, legacy_style)):
+                continue
+
+            try:
+                note_style_type, note_depth = resolve_note_style(
+                    note_type=raw_type,
+                    note_depth=raw_depth,
+                    style=legacy_style,
+                )
+            except Exception as e:
+                logger.warning(f"回填文档 {row['id']} 的笔记类型失败：{e}")
+                continue
+
+            conn.execute(
+                text(
+                    "UPDATE documents SET note_style_type = :note_style_type, "
+                    "note_depth = :note_depth WHERE id = :id"
+                ),
+                {
+                    "note_style_type": note_style_type,
+                    "note_depth": note_depth,
+                    "id": row["id"],
+                },
+            )
+            updated += 1
+
+    if updated:
+        logger.info(f"documents 表已回填笔记类型/深度：{updated} 条")
+    return updated

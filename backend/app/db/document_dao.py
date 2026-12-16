@@ -122,6 +122,8 @@ def _doc_to_dict(row: Document, relations: dict, include_content: bool = False) 
         "language": row.language,
         "summary": row.summary,
         "favorite": bool(row.favorite),
+        "note_style_type": row.note_style_type,
+        "note_depth": row.note_depth,
         "tags": rel["tags"],
         "collections": rel["collections"],
         "created_at": _dt_iso(row.created_at),
@@ -144,6 +146,8 @@ def upsert_document(
     language: Optional[str] = None,
     summary: Optional[str] = None,
     content: Optional[str] = None,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
     created_at: Optional[datetime] = None,
 ) -> Optional[dict]:
     """按 document_id 幂等写入笔记。已存在时更新正文与元信息，保留收藏/标签/合集。"""
@@ -185,6 +189,10 @@ def upsert_document(
             row.summary = summary
         elif content is not None:
             row.summary = derive_summary(content)
+        if note_style_type:
+            row.note_style_type = note_style_type
+        if note_depth:
+            row.note_depth = note_depth
         row.updated_at = now
 
         # 任务表里的标题也顺手补上，任务列表不必等详情接口
@@ -202,7 +210,13 @@ def upsert_document(
         return data
 
 
-def upsert_document_from_note(task_id: str, note, video_url: Optional[str] = None) -> Optional[dict]:
+def upsert_document_from_note(
+    task_id: str,
+    note,
+    video_url: Optional[str] = None,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
+) -> Optional[dict]:
     """把 NoteGenerator 产出的 NoteResult 写入笔记库。"""
     meta = getattr(note, "audio_meta", None)
     transcript = getattr(note, "transcript", None)
@@ -221,6 +235,8 @@ def upsert_document_from_note(task_id: str, note, video_url: Optional[str] = Non
         source_url=source_url,
         language=getattr(transcript, "language", None),
         content=getattr(note, "markdown", None),
+        note_style_type=note_style_type,
+        note_depth=note_depth,
     )
 
 
