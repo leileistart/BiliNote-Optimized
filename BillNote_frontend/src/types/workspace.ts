@@ -108,6 +108,9 @@ export interface TaskListQuery {
   endDate?: string
 }
 
+/** 笔记库排序：与后端 /api/documents?sort= 取值一一对应 */
+export type DocumentSort = 'created_desc' | 'created_asc' | 'duration_desc' | 'duration_asc'
+
 export interface DocumentListQuery {
   page: number
   pageSize: number
@@ -115,6 +118,10 @@ export interface DocumentListQuery {
   platform?: string
   favorite?: boolean
   range: FilterRange
+  /** 笔记类型 / 深度，由服务端按老数据 style 兜底后过滤 */
+  noteStyleType?: string
+  noteDepth?: string
+  sort?: DocumentSort
 }
 
 /** 现有预览组件（MarkdownViewer / TranscriptViewer）能直接消费的最小任务结构。 */

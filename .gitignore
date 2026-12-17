@@ -333,6 +333,12 @@ ffmpg*/
 backend/convert_test.py
 backend/trigger.json
 
+# 根目录验证产物（浏览器实测截图、临时校验脚本）
+# 之前两次任务误把验证截图提交进仓库，历史提交里的基线截图保留不动，
+# 这里只拦新增：根目录 /verify/ 与 /screenshots/ 不再纳入版本控制
+/verify/
+/screenshots/
+
 # Windows 保留设备名文件（误生成的杂散文件，如 nul）
 nul
 

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.db import document_dao
+from app.gpt.note_style import validate_note_depth, validate_note_type
 from app.utils.logger import get_logger
 from app.utils.response import ResponseWrapper as R
 
@@ -46,7 +47,7 @@ class CollectionUpdateRequest(BaseModel):
 def list_documents(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    keyword: Optional[str] = Query(None, description="标题 / 摘要 / 视频 ID 关键词"),
+    keyword: Optional[str] = Query(None, description="标题 / 来源 / 标签关键词"),
     platform: Optional[str] = None,
     favorite: Optional[bool] = None,
     tag_id: Optional[int] = None,
@@ -54,7 +55,13 @@ def list_documents(
     collection_id: Optional[int] = None,
     start_time: Optional[str] = Query(None, description="创建时间下界"),
     end_time: Optional[str] = Query(None, description="创建时间上界，纯日期包含当天"),
-    order_by: str = Query("-created_at", description="排序字段，前缀 - 表示倒序"),
+    note_style_type: Optional[str] = Query(None, description="笔记类型，老数据按旧 style 映射兜底"),
+    note_depth: Optional[str] = Query(None, description="笔记深度，老数据按旧 style 映射兜底"),
+    sort: Optional[str] = Query(
+        None,
+        description="排序：created_desc / created_asc / duration_desc / duration_asc",
+    ),
+    order_by: str = Query("-created_at", description="兼容旧参数：排序字段，前缀 - 表示倒序"),
 ):
     try:
         data = document_dao.list_documents(
@@ -66,6 +73,9 @@ def list_documents(
             collection_id=collection_id,
             start_time=start_time,
             end_time=end_time,
+            note_style_type=validate_note_type(note_style_type),
+            note_depth=validate_note_depth(note_depth),
+            sort=sort,
             page=page,
             page_size=page_size,
             order_by=order_by,

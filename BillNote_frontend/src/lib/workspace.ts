@@ -10,7 +10,7 @@ import type {
   WorkspaceDocument,
   WorkspaceTask,
 } from '@/types/workspace'
-import { normalizeMediaType } from '@/constant/note'
+import { normalizeMediaType, resolveNoteStyleMeta } from '@/constant/note'
 import { statusText } from '@/lib/taskPhases'
 
 /* ------------------------------------------------------------------ */
@@ -533,13 +533,39 @@ export const filterDocumentsLocally = (
   const keyword = (query.keyword || '').toLowerCase()
   const { startDate } = rangeToDates(query.range)
   const start = startDate ? new Date(startDate).getTime() : null
-  return documents.filter(doc => {
+  const filtered = documents.filter(doc => {
     if (keyword && !`${doc.title} ${doc.summary || ''} ${doc.tags.join(' ')}`.toLowerCase().includes(keyword))
       return false
     if (query.platform && doc.platform !== query.platform) return false
     if (query.favorite === true && !doc.favorite) return false
+    if (query.noteStyleType || query.noteDepth) {
+      const meta = resolveNoteStyleMeta({
+        note_style_type: doc.noteStyleType,
+        note_depth: doc.noteDepth,
+        style: doc.style,
+      })
+      if (query.noteStyleType && meta.noteStyleType !== query.noteStyleType) return false
+      if (query.noteDepth && meta.noteDepth !== query.noteDepth) return false
+    }
     const created = new Date(doc.createdAt).getTime()
     if (start !== null && !Number.isNaN(created) && created < start) return false
     return true
+  })
+  if (!query.sort) return filtered
+
+  // 后端接口未就绪时的降级排序：口径与服务端 sort 保持一致（没有时长排最后）
+  const time = (doc: WorkspaceDocument) => {
+    const value = new Date(doc.createdAt).getTime()
+    return Number.isNaN(value) ? 0 : value
+  }
+  if (query.sort === 'created_asc') return filtered.sort((a, b) => time(a) - time(b))
+  if (query.sort === 'created_desc') return filtered.sort((a, b) => time(b) - time(a))
+  return filtered.sort((a, b) => {
+    const da = a.duration || 0
+    const db = b.duration || 0
+    if (!da && !db) return time(b) - time(a)
+    if (!da) return 1
+    if (!db) return -1
+    return query.sort === 'duration_desc' ? db - da : da - db
   })
 }
