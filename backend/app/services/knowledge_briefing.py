@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.db import knowledge_dao
 from app.services.knowledge_config_manager import (
+    KnowledgeConfigError,
     KnowledgeConfigManager,
     knowledge_config_manager,
 )
@@ -328,6 +329,9 @@ class BriefingService:
                     documents=json.dumps([_doc_brief(d) for d in documents], ensure_ascii=False, indent=2),
                 )
             )
+        except KnowledgeConfigError:
+            # 路径类前置条件交给路由返回 400 + 可照做的提示；不记「生成失败」导出记录
+            raise
         except Exception as e:
             return self._fail(key, "daily", target, period, f"每日简报生成失败：{e}", db=db)
 
@@ -366,6 +370,8 @@ class BriefingService:
                     documents=json.dumps([_doc_brief(d) for d in documents], ensure_ascii=False, indent=2),
                 )
             )
+        except KnowledgeConfigError:
+            raise
         except Exception as e:
             return self._fail(key, "weekly", target, period, f"每周回顾生成失败：{e}", db=db)
 

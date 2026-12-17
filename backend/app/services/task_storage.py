@@ -68,6 +68,67 @@ def write_note_result(task_id: str, note) -> Path:
     return atomic_write_json(target, asdict(note))
 
 
+def _read_json_object(path: Path) -> Optional[dict]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def artifact_summary(task_id: str, root=None) -> dict:
+    """失败卡「已经保留了什么」的数据源。
+
+    只做轻量的文件存在性 / 大小检查，不读取大文件内容：
+    - audio: 音频缓存 JSON 有效且引用的媒体文件还在（仅有元信息不算）
+    - transcript: 转写 / 字幕缓存存在且有内容
+    - chapters: 长视频分层摘要已落盘的章节卡数量
+    - draft: 已生成的 markdown 草稿
+    - result: 最终结果文件
+    """
+    base = Path(root) if root else note_output_dir()
+    audio = False
+    audio_path = base / f"{task_id}_audio.json"
+    if audio_path.exists():
+        payload = _read_json_object(audio_path) or {}
+        file_path = str(payload.get("file_path") or "").strip()
+        audio = bool(file_path) and os.path.exists(file_path)
+
+    transcript_segments = 0
+    transcript_path = base / f"{task_id}_transcript.json"
+    if transcript_path.exists():
+        payload = _read_json_object(transcript_path) or {}
+        segments = payload.get("segments")
+        if isinstance(segments, list):
+            transcript_segments = len(
+                [s for s in segments if isinstance(s, dict) and str(s.get("text") or "").strip()]
+            )
+        if not transcript_segments and str(payload.get("full_text") or "").strip():
+            transcript_segments = 1
+
+    chapters = 0
+    safe_task_id = re.sub(r"[^0-9A-Za-z._-]", "_", str(task_id or "task"))
+    cards_dir = base / "artifacts" / safe_task_id / "cards"
+    if cards_dir.is_dir():
+        chapters = len(list(cards_dir.glob("chapter_*.json")))
+
+    draft = False
+    markdown_path = base / f"{task_id}_markdown.md"
+    try:
+        draft = markdown_path.is_file() and markdown_path.stat().st_size > 0
+    except OSError:
+        draft = False
+
+    return {
+        "audio": audio,
+        "transcript": transcript_segments > 0,
+        "transcript_segments": transcript_segments,
+        "chapters": chapters,
+        "draft": draft,
+        "result": (base / f"{task_id}.json").is_file(),
+    }
+
+
 def _safe_unlink(path: Path, removed: list, errors: list) -> None:
     try:
         if path.is_file() or path.is_symlink():

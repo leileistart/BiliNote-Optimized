@@ -133,18 +133,24 @@ export const getKnowledgeExports = async (): Promise<ExportRecord[]> => {
   }))
 }
 
-/** 手动触发一次简报生成（失败重试） */
-export const runBriefing = async (): Promise<Briefing | null> => {
+/** 简报类型：与后端 /api/knowledge/briefing 的 type 参数一致 */
+export type BriefingType = 'daily' | 'weekly'
+
+/** 手动触发一次简报生成（失败重试）；type 必填，daily=日报 / weekly=周报 */
+export const runBriefing = async (type: BriefingType = 'daily'): Promise<Briefing | null> => {
   const data = await read<Briefing | null>(
-    request.post('/knowledge/briefing/run', undefined, { suppressToast: true }),
+    request.post('/knowledge/briefing/run', undefined, {
+      params: { type },
+      suppressToast: true,
+    }),
   )
   return data ?? null
 }
 
-/** 取今日简报；后端返回 data: null 表示今天还没生成 */
-export const getBriefing = async (): Promise<Briefing | null> => {
+/** 取简报；后端返回 data: null 表示还没生成。type 必填，否则后端会直接报参数错误 */
+export const getBriefing = async (type: BriefingType = 'daily'): Promise<Briefing | null> => {
   const data = await read<Briefing | null>(
-    request.get('/knowledge/briefing', { suppressToast: true }),
+    request.get('/knowledge/briefing', { params: { type }, suppressToast: true }),
   )
   return data ?? null
 }

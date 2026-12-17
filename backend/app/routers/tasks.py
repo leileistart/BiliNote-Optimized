@@ -38,6 +38,22 @@ def _has_result(task_id: str) -> bool:
     return os.path.exists(os.path.join(_NOTE_OUTPUT_DIR(), f"{task_id}.json"))
 
 
+_FAILED_STATUSES = {
+    TaskStatus.FAILED.value,
+    TaskStatus.INTERRUPTED.value,
+    TaskStatus.CANCELLED.value,
+}
+
+
+def _attach_failure_artifacts(task: dict) -> dict:
+    """失败 / 中断的任务补上「已经保留了什么」，与 task_status 的 artifacts 同源。"""
+    if task.get("status") in _FAILED_STATUSES:
+        from app.services.task_storage import artifact_summary
+
+        task["artifacts"] = artifact_summary(task.get("task_id") or "")
+    return task
+
+
 @router.get("")
 def list_tasks(
     page: int = Query(1, ge=1, description="页码，从 1 开始"),
@@ -63,6 +79,7 @@ def list_tasks(
             page=page,
             page_size=page_size,
         )
+        data["items"] = [_attach_failure_artifacts(item) for item in data.get("items", [])]
         return R.success(data)
     except ValueError as e:
         return R.error(msg=str(e), code=400)
@@ -85,7 +102,7 @@ def batch_status(
         found = {item["task_id"] for item in items}
         return R.success(
             {
-                "items": items,
+                "items": [_attach_failure_artifacts(item) for item in items],
                 "missing": [task_id for task_id in ids if task_id not in found],
             }
         )
@@ -101,7 +118,7 @@ def get_task_detail(task_id: str):
         if not task:
             return R.error(msg="任务不存在", code=404)
         task["has_result"] = _has_result(task_id)
-        return R.success(task)
+        return R.success(_attach_failure_artifacts(task))
     except Exception as e:
         logger.exception(f"查询任务详情失败 (task_id={task_id})")
         return R.error(msg=f"查询任务详情失败：{e}", code=500)

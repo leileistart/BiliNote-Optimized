@@ -117,64 +117,11 @@ def _safe_task_name(task_id: str) -> str:
     return re.sub(r"[^0-9A-Za-z._-]", "_", str(task_id or "task"))
 
 
-def _read_json_object(path: Path) -> Optional[dict]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
-
-
 def _artifact_summary(task_id: str) -> dict:
-    """失败卡「已经保留了什么」的数据源。
+    """失败卡「已经保留了什么」的数据源；实现放在 task_storage，任务接口共用。"""
+    from app.services.task_storage import artifact_summary
 
-    只做轻量的文件存在性 / 大小检查，不读取大文件内容：
-    - audio: 音频缓存 JSON 有效且引用的媒体文件还在（仅有元信息不算）
-    - transcript: 转写 / 字幕缓存存在且有内容
-    - chapters: 长视频分层摘要已落盘的章节卡数量
-    - draft: 已生成的 markdown 草稿
-    - result: 最终结果文件
-    """
-    root = Path(NOTE_OUTPUT_DIR)
-    audio = False
-    audio_path = root / f"{task_id}_audio.json"
-    if audio_path.exists():
-        payload = _read_json_object(audio_path) or {}
-        file_path = str(payload.get("file_path") or "").strip()
-        audio = bool(file_path) and os.path.exists(file_path)
-
-    transcript_segments = 0
-    transcript_path = root / f"{task_id}_transcript.json"
-    if transcript_path.exists():
-        payload = _read_json_object(transcript_path) or {}
-        segments = payload.get("segments")
-        if isinstance(segments, list):
-            transcript_segments = len(
-                [s for s in segments if isinstance(s, dict) and str(s.get("text") or "").strip()]
-            )
-        if not transcript_segments and str(payload.get("full_text") or "").strip():
-            transcript_segments = 1
-
-    chapters = 0
-    cards_dir = root / "artifacts" / _safe_task_name(task_id) / "cards"
-    if cards_dir.is_dir():
-        chapters = len(list(cards_dir.glob("chapter_*.json")))
-
-    draft = False
-    markdown_path = root / f"{task_id}_markdown.md"
-    try:
-        draft = markdown_path.is_file() and markdown_path.stat().st_size > 0
-    except OSError:
-        draft = False
-
-    return {
-        "audio": audio,
-        "transcript": transcript_segments > 0,
-        "transcript_segments": transcript_segments,
-        "chapters": chapters,
-        "draft": draft,
-        "result": (root / f"{task_id}.json").is_file(),
-    }
+    return artifact_summary(task_id, root=NOTE_OUTPUT_DIR)
 
 
 def _reset_task_caches(task_id: str) -> None:
@@ -670,9 +617,25 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         # 内容形态：video / audio / images，前端据此隐藏截图等不适用的产物入口
         "media_type": status_content.get("media_type") or "video",
     }
-    # 错误信息（仅失败时存在）：code 供前端做 i18n，title/detail/suggestion 是直接能显示的中文
-    if status_content.get("code"):
-        payload["code"] = status_content["code"]
+    # 错误信息（仅失败时存在）：code 供前端做 i18n，title/detail/suggestion 是直接能显示的中文。
+    # 同时给出 error_* 别名，让 /api/tasks、/api/tasks/{id} 与 task_status 三个接口字段一致。
+    from app.enmus.error_code import TaskErrorCode
+    from app.services.task_failure_copy import describe_task_error
+
+    code = status_content.get("code")
+    if status in (TaskStatus.FAILED.value, TaskStatus.INTERRUPTED.value):
+        copy = describe_task_error(code, payload.get("phase"), status_content.get("message"))
+        payload["code"] = code or TaskErrorCode.UNKNOWN.value
+        payload["title"] = status_content.get("title") or copy["error_title"]
+        payload["detail"] = status_content.get("detail") or copy["error_detail"]
+        payload["suggestion"] = status_content.get("suggestion") or copy["error_suggestion"]
+        payload["error_code"] = payload["code"]
+        payload["error_message"] = status_content.get("message") or ""
+        payload["error_title"] = payload["title"]
+        payload["error_detail"] = payload["detail"]
+        payload["error_suggestion"] = payload["suggestion"]
+    elif code:
+        payload["code"] = code
         payload["title"] = status_content.get("title") or "任务失败"
         payload["detail"] = status_content.get("detail") or ""
         payload["suggestion"] = status_content.get("suggestion") or ""
@@ -717,6 +680,12 @@ def _missing_result_payload(status_content: dict, task_id: str, reason: str) -> 
             "result_missing": True,
         }
     )
+    # 与 _task_payload 的 error_* 别名保持一致（这里覆盖了 title/detail/suggestion）
+    payload["error_code"] = payload["code"]
+    payload["error_message"] = reason
+    payload["error_title"] = payload["title"]
+    payload["error_detail"] = payload["detail"]
+    payload["error_suggestion"] = payload["suggestion"]
     return payload
 
 
@@ -775,22 +744,16 @@ def get_task_status(task_id: str):
             # 而 msg 是原始英文异常，用户根本看不懂；同时 Promise.reject 会让
             # 轮询拿不到 data，失败原因彻底丢失。
             # 改成 success + status=FAILED，把中文三段文案放进 data 让前端渲染。
-            payload = _task_payload(status_content, task_id, status)
-            if not payload.get("code"):
-                # 老版本状态文件（没有 code 字段）兜底，按 message 内容猜一个分类
+            if not status_content.get("code") and message:
+                # 老版本状态文件（没有 code 字段）兜底：先按 message 内容猜一个分类，
+                # 再让 _task_payload 统一生成 title/detail/suggestion 与 error_* 别名
                 from app.services.note import NoteGenerator
-                payload["code"] = NoteGenerator._classify_exception(Exception(message)).value
-                from app.enmus.error_code import TaskErrorCode
-                try:
-                    title, detail, suggestion = TaskErrorCode.description(
-                        TaskErrorCode(payload["code"])
-                    )
-                except ValueError:
-                    title, detail, suggestion = TaskErrorCode.description(TaskErrorCode.UNKNOWN)
-                payload["title"] = title
-                payload["detail"] = detail
-                payload["suggestion"] = suggestion
-            return R.success(payload)
+
+                status_content = dict(status_content)
+                status_content["code"] = NoteGenerator._classify_exception(
+                    Exception(message)
+                ).value
+            return R.success(_task_payload(status_content, task_id, status))
 
         # 处理中状态
         return R.success(_task_payload(status_content, task_id, status))

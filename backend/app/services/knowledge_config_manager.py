@@ -72,7 +72,9 @@ def validate_vault_path(raw_path: Any) -> Path:
     """校验 vault 路径存在、是目录且可写；失败抛中文 KnowledgeConfigError。"""
     text = str(raw_path or "").strip()
     if not text:
-        raise KnowledgeConfigError("请先填写 Obsidian vault 路径")
+        raise KnowledgeConfigError(
+            "还没有配置知识库目录，去「设置 → 知识库」填一下 Obsidian vault 路径"
+        )
     path = Path(text).expanduser()
     if not path.exists():
         raise KnowledgeConfigError(f"Obsidian vault 路径不存在：{text}")

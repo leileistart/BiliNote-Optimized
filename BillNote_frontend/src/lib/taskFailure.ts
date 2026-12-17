@@ -263,12 +263,16 @@ export const getFailureCopy = (task: Task): FailureCopy => {
   const stage =
     resolved === 'unknown' && code && CODE_STAGE[code] ? CODE_STAGE[code] : resolved
   const mapped = code ? CODE_COPY[code] : undefined
+  // 后端已经按错误码 + 阶段给出三段中文文案，优先用后端的；只有字段缺失时才回退本地映射，
+  // 避免出现「接口给了字段但页面还显示本地旧文案」或某一段为空。
   return {
     stage,
     stageLabel: FAILURE_STAGE_LABEL[stage],
-    what: mapped?.what || task.errorTitle || '任务没有生成成功',
-    why: mapped?.why || task.errorDetail || '后端没有返回更具体的原因',
-    hint: task.errorSuggestion || '可以先复用已产出的内容继续；仍然失败再从头重来',
+    what: task.errorTitle || mapped?.what || '任务没有生成成功',
+    why: task.errorDetail || mapped?.why || '后端没有返回更具体的原因',
+    hint:
+      task.errorSuggestion ||
+      '可以先复用已产出的内容继续；仍然失败再从头重来',
     code,
   }
 }

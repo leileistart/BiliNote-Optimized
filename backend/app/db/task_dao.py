@@ -106,6 +106,8 @@ def _load_params(row: Task) -> dict:
 
 
 def _to_dict(row: Task, include_params: bool = False, document_ids: Optional[set] = None) -> dict:
+    from app.services.task_failure_copy import describe_task_error, resolve_task_phase
+
     data = {
         "task_id": row.task_id,
         "video_id": row.video_id,
@@ -114,6 +116,8 @@ def _to_dict(row: Task, include_params: bool = False, document_ids: Optional[set
         "title": row.title,
         "status": row.status,
         "stage": row.stage,
+        # 失败卡「卡在哪一步」：把 sub 标记归一成 DOWNLOADING / TRANSCRIBING 等阶段
+        "phase": resolve_task_phase(row.stage),
         "progress": row.progress,
         "error_code": row.error_code,
         "error_message": row.error_message,
@@ -126,6 +130,9 @@ def _to_dict(row: Task, include_params: bool = False, document_ids: Optional[set
         "started_at": _dt_iso(row.started_at),
         "finished_at": _dt_iso(row.finished_at),
     }
+    # 有错误才写三段文案：没失败过的任务不出现空的 error_title，避免前端展示空白
+    if row.error_code or row.error_message:
+        data.update(describe_task_error(row.error_code, row.stage, row.error_message))
     if include_params:
         data["params"] = _load_params(row)
     if document_ids is not None:

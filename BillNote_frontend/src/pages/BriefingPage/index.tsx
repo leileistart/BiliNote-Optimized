@@ -17,9 +17,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useIsDark } from '@/hooks/useTheme'
+import { cn } from '@/lib/utils'
 import { createMarkdownComponents } from '@/pages/HomePage/components/note-reading/markdown'
 import {
   Briefing as BriefingData,
+  BriefingType,
   DEFAULT_KNOWLEDGE_CONFIG,
   ExportRecord,
   getBriefing,
@@ -28,6 +30,14 @@ import {
 } from '@/services/knowledge'
 
 type ViewStatus = 'loading' | 'ready' | 'empty' | 'failed' | 'generating'
+
+/** 日报 / 周报切换：请求参数 type 与页面标题一起切换 */
+const BRIEFING_TABS: Array<{ value: BriefingType; label: string }> = [
+  { value: 'daily', label: '日报' },
+  { value: 'weekly', label: '周报' },
+]
+
+const WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 /** 后端静态资源根地址：简报里的截图与阅读页走同一条图片地址规则 */
 const BASE_URL = (String(import.meta.env.VITE_API_BASE_URL || '').replace('/api', '') || '').replace(
@@ -72,9 +82,10 @@ export default function Briefing() {
   const backLabel = from?.startsWith('/settings') ? '返回知识库设置' : '返回工作台首页'
 
   const [briefing, setBriefing] = useState<BriefingData | null>(null)
+  const [briefingType, setBriefingType] = useState<BriefingType>('daily')
   const [status, setStatus] = useState<ViewStatus>('loading')
   const [errorText, setErrorText] = useState<string | null>(null)
-  const [briefingTime, setBriefingTime] = useState(DEFAULT_KNOWLEDGE_CONFIG.daily_brief_time)
+  const [config, setConfig] = useState(DEFAULT_KNOWLEDGE_CONFIG)
   const [retrying, setRetrying] = useState(false)
 
   const dark = useIsDark()
@@ -100,17 +111,17 @@ export default function Briefing() {
   const load = useCallback(async () => {
     setStatus('loading')
     setErrorText(null)
-    // 简报时间只用于空态文案，取不到就用默认 21:30
+    // 时间只用于空态文案，取不到就用默认值
     getKnowledgeConfig()
-      .then(config => setBriefingTime(config.daily_brief_time || '21:30'))
+      .then(next => setConfig(next))
       .catch(() => {})
     try {
-      applyBriefing(await getBriefing())
+      applyBriefing(await getBriefing(briefingType))
     } catch (error: any) {
       setStatus('failed')
-      setErrorText(error?.msg || '暂时读不到今日简报，请稍后重试')
+      setErrorText(error?.msg || '暂时读不到简报，请稍后重试')
     }
-  }, [applyBriefing])
+  }, [applyBriefing, briefingType])
 
   useEffect(() => {
     load()
@@ -120,12 +131,12 @@ export default function Briefing() {
     setRetrying(true)
     setErrorText(null)
     try {
-      const data = await runBriefing()
+      const data = await runBriefing(briefingType)
       if (data) {
         applyBriefing(data)
       } else {
         // 后端只是接单时，再取一次最新简报；还没有内容就展示「生成中」
-        const latest = await getBriefing()
+        const latest = await getBriefing(briefingType)
         if (latest?.exists || latestRecord(latest)?.status === 'failed') {
           applyBriefing(latest)
         } else {
@@ -141,12 +152,16 @@ export default function Briefing() {
     }
   }
 
+  const isDaily = briefingType === 'daily'
   const obsidianUri = buildObsidianUri(briefing)
   const today = new Date().toLocaleDateString('zh-CN', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   })
+  const scheduleText = isDaily
+    ? `今晚 ${config.daily_brief_time || '21:30'} 生成`
+    : `${WEEKDAY_LABELS[config.weekly_review_day] || '周日'} ${config.weekly_review_time || '20:00'} 生成`
 
   return (
     <div className="bg-background text-foreground flex h-full flex-col overflow-hidden">
@@ -158,8 +173,33 @@ export default function Briefing() {
             </Link>
           </Button>
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold">每日简报</h1>
-            <p className="text-muted-foreground truncate text-xs">{today}</p>
+            <h1 className="truncate text-lg font-semibold">{isDaily ? '每日简报' : '每周回顾'}</h1>
+            <p className="text-muted-foreground truncate text-xs">
+              {isDaily ? today : '本周知识回顾'}
+            </p>
+          </div>
+          <div
+            className="bg-muted flex shrink-0 items-center gap-0.5 rounded-md p-0.5"
+            role="tablist"
+            aria-label="简报类型"
+          >
+            {BRIEFING_TABS.map(tab => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={briefingType === tab.value}
+                onClick={() => setBriefingType(tab.value)}
+                className={cn(
+                  'rounded px-2.5 py-1 text-xs font-medium transition-colors',
+                  briefingType === tab.value
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -217,9 +257,11 @@ export default function Briefing() {
                 <div className="bg-muted text-muted-foreground flex h-12 w-12 items-center justify-center rounded-full">
                   <Moon className="h-6 w-6" />
                 </div>
-                <p className="text-base font-medium">今晚 {briefingTime} 生成</p>
+                <p className="text-base font-medium">{scheduleText}</p>
                 <p className="text-muted-foreground max-w-sm text-sm">
-                  今天还没有简报。到了时间，BiliNote 会把今天新增的笔记整理成一篇文章。
+                  {isDaily
+                    ? '今天还没有简报。到了时间，BiliNote 会把今天新增的笔记整理成一篇文章。'
+                    : '这周还没有回顾。到了时间，BiliNote 会把本周新增的笔记整理成一篇周报。'}
                 </p>
                 <Button variant="outline" size="sm" onClick={load} className="mt-2">
                   <RefreshCw className="mr-1 h-4 w-4" />
@@ -234,7 +276,7 @@ export default function Briefing() {
               <CardContent className="space-y-4 py-8">
                 <Alert variant="destructive">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>今天的简报没有生成成功</AlertTitle>
+                  <AlertTitle>{isDaily ? '今天的简报没有生成成功' : '这周的回顾没有生成成功'}</AlertTitle>
                   <AlertDescription>
                     {errorText || '请检查 Obsidian 路径是否可写，然后重新生成。'}
                   </AlertDescription>
@@ -265,7 +307,7 @@ export default function Briefing() {
                       <CalendarDays className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">今日简报</p>
+                      <p className="truncate text-sm font-medium">{isDaily ? '今日简报' : '每周回顾'}</p>
                       <p className="text-muted-foreground truncate text-xs">
                         {briefing.generated_at
                           ? `生成于 ${formatGeneratedAt(briefing.generated_at)}`
