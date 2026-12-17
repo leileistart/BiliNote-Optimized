@@ -637,7 +637,7 @@
     box-shadow:0 0 0 4px var(--paper);
   }
 
-  .timeline li:first-child::before{background:var(--green)}
+  .timeline li:last-child::before{background:var(--green)}
   .timeline time{
     display:block;
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -774,16 +774,16 @@
       <span class="snapshot">快照 2026-12-17</span>
     </div>
     <h1>现在走到哪一步了</h1>
-    <p class="lede">把仓库里的真实代码和测试，翻译成「能不能用、还差什么」。不用懂代码，也能在两分钟内看懂当前进度。</p>
+    <p class="lede">功能、体验和一致性修复都已落到集成分支。这份看板把它们翻译成「能不能用、还差什么」，不用懂代码也能看懂。</p>
 
     <div class="verdict">
       <span class="verdict-label">一句话总结</span>
-      <p>P0 功能代码已全部合入集成分支，核心链路能跑通；但还没做 Windows 真机验证、也还没重新产出安装包，所以现在还不能对外发布。</p>
+      <p>失败卡、工作台、阅读页、手机投递等本轮修复已全部合入集成分支，456 个后端测试通过；但 Windows 真机没验、2.5.2 安装包没出、PR 也还没合并，所以现在还不能对外发布。</p>
     </div>
 
     <div class="hero-meta">
       <span>核对基线 <code>origin/integration/note-style-device</code></span>
-      <span>HEAD <code>ca0f709</code></span>
+      <span>HEAD <code>8cfd150</code></span>
       <span>只读核对，未改仓库代码</span>
     </div>
   </header>
@@ -803,12 +803,12 @@
 
     <section id="overview" aria-label="进度速览">
       <div class="metrics">
-        <div class="metric done"><span class="num">9</span><span class="label">项已完成（代码层面）</span></div>
+        <div class="metric done"><span class="num">12</span><span class="label">项已完成（代码层面）</span></div>
         <div class="metric doing"><span class="num">1</span><span class="label">项进行中（验收收尾）</span></div>
         <div class="metric todo"><span class="num">5</span><span class="label">项待开始</span></div>
-        <div class="metric verify"><span class="num">6</span><span class="label">项待核对</span></div>
-        <div class="metric"><span class="num">399</span><span class="label">个后端测试用例<br>分布在 39 个文件</span></div>
-        <div class="metric"><span class="num">62</span><span class="label">个提交领先 master<br>master 仍停在 9 月</span></div>
+        <div class="metric verify"><span class="num">5</span><span class="label">项待核对</span></div>
+        <div class="metric"><span class="num">456</span><span class="label">个后端测试通过<br>1 条已知跳过</span></div>
+        <div class="metric"><span class="num">73</span><span class="label">个提交领先 master<br>master 仍停在 9 月</span></div>
       </div>
 
       <div class="howto" aria-label="阅读方法">
@@ -829,15 +829,15 @@
       <div class="branch-check" aria-label="分支核对结论">
         <div>
           <span class="k">确认在集成分支</span>
-          <div class="v"><b>你列的能力项全部找到</b>：本地启动、设备与安全模式、笔记类型 7×3、长视频、任务生命周期、失败卡重试、手机投递、知识库与简报、小红书 / 小宇宙。</div>
+          <div class="v"><b>你列的能力项全部找到</b>：失败卡、工作台、阅读页、笔记库/简报/问答、手机投递、服务端筛选都已合入，另外原有的设备、笔记类型、长视频、任务生命周期也都在。</div>
         </div>
         <div>
           <span class="k">只在其他分支</span>
-          <div class="v"><b>没有发现</b>。唯一例外是 <span class="mono">feature/mobile-capture</span> 分支本身没并进来，但同一套手机投递代码已经在集成分支里。</div>
+          <div class="v"><b>没有发现</b>。本轮核对的 19 个分支里 18 个已并入；唯一没并的是旧的 <span class="mono">feature/mobile-capture</span>，但它的代码已经在集成分支里。</div>
         </div>
         <div>
           <span class="k">仓库里没找到</span>
-          <div class="v"><b>三样东西</b>：Windows 真机验证记录、2.5.x 安装包产物、手机推送通道。所以标成「待核对」或「待开始」。</div>
+          <div class="v"><b>三样东西</b>：Windows 真机验证记录、2.5.2 安装包产物、手机完成通知。所以它们仍标成「待核对」或「待开始」。</div>
         </div>
       </div>
     </section>
@@ -847,9 +847,9 @@
       <div class="group-head">
         <span class="g-index">01</span>
         <h2>已经做完的</h2>
-        <span class="g-count">9 项</span>
+        <span class="g-count">12 项</span>
       </div>
-      <p class="g-desc">这些能力在集成分支里能找到代码和测试，属于「代码层面完成」。注意：代码完成不等于已经在真实 Windows 电脑上验收通过。</p>
+      <p class="g-desc">这些能力在集成分支里能找到代码、接线和测试，属于「代码层面完成」。注意：代码完成不等于已经在真实 Windows 电脑上验收通过。</p>
 
       <div class="cards">
 
@@ -862,7 +862,7 @@
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>新增通用启动器，启动前检查 Python、Node、FFmpeg 和端口占用，并把日志写进 <span class="mono">logs/</span>；Windows 保留双击用的 bat / ps1 脚本。FFmpeg 改成四级查找（环境变量、随包目录、系统 PATH、常见目录），并且真的执行一次版本检查。还修了 2.5.0 实机反馈的 6 个问题：暗色模式字看不清、底部白块、设置页滚不到底、本地模型目录没输入框、FFmpeg 误报未安装、Cookie 没教程。</dd>
+              <dd>新增通用启动器，启动前检查 Python、Node、FFmpeg 和端口占用，并把日志写进 <span class="mono">logs/</span>；Windows 保留双击用的 bat / ps1 脚本。FFmpeg 改成四级查找（环境变量、随包目录、系统 PATH、常见目录），并真的执行一次版本检查。还修了 2.5.0 实机反馈的 6 个问题：暗色模式字看不清、底部白块、设置页滚不到底、本地模型目录没输入框、FFmpeg 误报未安装、Cookie 没教程。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
@@ -993,83 +993,80 @@
         <article class="card done">
           <div class="item-head">
             <span class="num">06</span>
-            <h3>前端失败卡与重试</h3>
+            <h3>失败卡与重试 P0</h3>
             <span class="badge">已完成</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>统一了「卡在哪一步 / 发生了什么 / 为什么 / 已经保留什么」的文案，并给每一步设了卡住阈值（转写 60 秒、总结 90 秒、下载 120 秒）。失败后有两个按钮：继续（尽量复用转写或音频）和从头重来。历史列表复用同一套说法；进度改成实时推送，不再只靠反复轮询。</dd>
+              <dd>失败卡固定四段：卡在哪一步、发生了什么、为什么、已经保留了什么。主按钮「继续」会尽量复用已完成的转写或音频，次按钮「从头重来」清掉中间缓存重跑。轮询失败只显示「状态未知，正在重试连接」，不会把任务误标成失败；转写 60 秒、总结 90 秒、下载 120 秒没进展会触发卡住提示，并给出「继续等 / 用 CPU 继续 / 从头重来」。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>失败不再只有一句「生成失败」，而是明确告诉你是下载、转写还是总结出的问题、保留了哪些中间产物、点一下就能接着跑；不用整段重新生成。</dd>
+              <dd>失败时知道卡在哪、为什么、保留了什么；断网或后端重启不会把正在跑的任务判死刑；卡住时会主动提示，不用一直干等。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">lib/taskFailure.ts</span>
                 <span class="chip">TaskProgress.tsx</span>
-                <span class="chip">NoteHistory.tsx</span>
+                <span class="chip">taskFailure.ts</span>
                 <span class="chip">useTaskPolling.ts</span>
-                <span class="chip test">后端重试用例已补</span>
+                <span class="chip">taskPhases.ts</span>
+                <span class="chip test">生命周期测试 26 例</span>
               </dd>
             </div>
           </dl>
-          <p class="note"><b>缺口：</b>仓库里没有前端自动化测试文件，这部分目前只能靠构建和手工点击验证。</p>
         </article>
 
         <article class="card done">
           <div class="item-head">
             <span class="num">07</span>
-            <h3>手机投递（链接入队）</h3>
+            <h3>工作台 P1：任务坞与完成闭环</h3>
             <span class="badge">已完成</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>后端新增投递令牌（生成、查看、作废）和投递接口：手机发来一条链接，自动识别平台、同一个视频去重、限流、限制请求体大小，然后和网页端走同一条生成链路。另外提供一个纯 HTML 的极简投递页，不需要登录，也不依赖前端构建产物。</dd>
+              <dd>新增全局右下角任务坞：合并本地生成任务和服务端任务，显示阶段、进度、耗时、卡住提示和失败原因，可折叠；生成页不抢屏，手机端只留小角标。新增统一阶段文案（下载 → 转写 → 总结 → 出稿），进度条、历史、工作台队列、任务坞、失败卡共用一套说法。完成后有「查看笔记 / 结果目录 / 加入知识库 / 再来一条」，工作台按进行中、需要处理、最近生成、知识库、简报分层。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>手机浏览器打开 <span class="mono">/capture</span>，填令牌和链接就能排队生成，不用回到电脑前操作；同一视频重复投递会提示「已在队列中」。</dd>
+              <dd>在哪个页面都能看到任务跑到哪一步；生成完知道下一步能干什么；小屏不再三栏挤压，暗色下正文和徽标也能看清，底部按钮不会被悬浮坞挡住。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">routers/capture.py</span>
-                <span class="chip">services/capture_service.py</span>
-                <span class="chip">capture_token.py</span>
-                <span class="chip test">投递测试 14 例</span>
+                <span class="chip">TaskDock.tsx</span>
+                <span class="chip">NoteCompletionBar.tsx</span>
+                <span class="chip">lib/taskPhases.ts</span>
+                <span class="chip test">工作台验证截图 18 张</span>
               </dd>
             </div>
           </dl>
-          <p class="note"><b>缺口：</b>网页端和浏览器插件里没有「手机投递」入口，也没有生成令牌的界面，目前要手动调接口拿令牌。</p>
         </article>
 
         <article class="card done">
           <div class="item-head">
             <span class="num">08</span>
-            <h3>知识库工作台、导出、简报与推送</h3>
+            <h3>笔记阅读页 P1：目录、灯箱与顶部信息</h3>
             <span class="badge">已完成</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>工作台有收件箱、队列、笔记库、文档详情四个页面；设置里能配置知识库目录、简报开关和 webhook。支持导出 Obsidian Markdown（带 frontmatter，重导出只替换系统区块，保留你自己写的内容）。后端每天 21:30 生成简报、每周日 20:00 生成回顾，成功后可以推到飞书、企业微信、钉钉群机器人。</dd>
+              <dd>重做阅读排版（标题层级、段落、引用、代码块、表格）。宽屏常驻目录侧栏，窄屏收成抽屉，当前章节会自动跟随；截图支持灯箱放大、Esc 关闭、左右键翻页，并从「原片 @ mm:ss」反推时间戳，图片脚注和灯箱都能跳回原片对应位置。顶部信息条集中展示平台、时长、状态、类型与深度，并提供导出 .md、导出到 Obsidian。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>生成的笔记能进知识库、按年月归档到 Obsidian；到点自动收到每日 / 每周回顾；可以把简报推到群里，不用手动复制。</dd>
+              <dd>长笔记能按目录跳着看；截图可以放大，还能一键跳回视频对应位置；顶部一眼看到来源、时长和状态；读完可以直接导出，不用回首页找按钮。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">pages/Workbench/*</span>
-                <span class="chip">SettingPage/Knowledge.tsx</span>
-                <span class="chip">knowledge_export.py</span>
-                <span class="chip">knowledge_scheduler.py</span>
-                <span class="chip">knowledge_webhook.py</span>
+                <span class="chip">note-reading/（5 个组件）</span>
+                <span class="chip">MarkdownViewer.tsx</span>
+                <span class="chip">MarkdownHeader.tsx</span>
+                <span class="chip test">阅读页验证截图 24 张</span>
               </dd>
             </div>
           </dl>
@@ -1078,6 +1075,62 @@
         <article class="card done">
           <div class="item-head">
             <span class="num">09</span>
+            <h3>手机投递 P1：令牌、二维码与局域网</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>设置页新增「手机投递」卡片：开关、局域网地址、纯本地生成的二维码、一次性令牌的生成 / 轮换 / 作废、最近投递。手机页支持带令牌二维码免输入、笔记类型与深度下拉、成功失败中文提示、最近记录和阶段轮询。后端默认只允许局域网访问（<span class="mono">CAPTURE_LAN_ONLY=1</span>），令牌只存哈希，访问日志里的 <span class="mono">token=</span> 会脱敏。投递任务进同一条队列，桌面任务坞能看到进度。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>手机扫码就能投递，不用手动找令牌；不在同一个 Wi-Fi 会被明确拒绝并说明原因；投递后在电脑任务坞里能接着看进度，不用另开页面。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">MobileCapture.tsx</span>
+                <span class="chip">services/capture.ts</span>
+                <span class="chip">capture.py / lan_address.py</span>
+                <span class="chip test">投递测试 54 项通过</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">10</span>
+            <h3>笔记库 / 简报 / 问答一致性 P2</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>笔记库的搜索、类型 / 深度 / 平台 / 标签 / 时间筛选、排序和分页全部下沉到服务端，返回总数与页码；老数据的类型 / 深度为空时用旧 style 映射兜底，映射不到按「通用 + 标准」处理。简报和问答改用与阅读页同一套 Markdown 组件，标题、引用、代码块、表格、截图地址保持一致，代码高亮跟随明暗主题，并修掉暗色固定配色与滚动容器裁切的隐患。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>笔记多时筛选更快、总数准确、翻页不会乱；简报和问答的排版与笔记页一样；暗色下不会突然出现看不清的白色块或代码块。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">Workbench/Library.tsx</span>
+                <span class="chip">note-reading/markdown.tsx</span>
+                <span class="chip">BriefingPage</span>
+                <span class="chip">ChatPanel</span>
+                <span class="chip test">筛选用例 12 个</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note"><b>证据缺口：</b>提交说明提到笔记库筛选的实测截图，但仓库里只找到工作台、阅读页、历史三组截图，没有 <span class="mono">library-server-filter</span> 目录；这部分目前主要靠后端用例支撑。</p>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">11</span>
             <h3>小红书与小宇宙支持</h3>
             <span class="badge">已完成</span>
           </div>
@@ -1102,6 +1155,34 @@
           </dl>
         </article>
 
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">12</span>
+            <h3>仓库卫生与依赖锁</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>根目录 <span class="mono">/verify/</span> 与 <span class="mono">/screenshots/</span> 加入 <span class="mono">.gitignore</span>，并清理了 P2 误提交进根目录的 19 张验证截图。前端补回 <span class="mono">qrcode-generator</span> 的锁文件条目，锁文件与 package.json 对齐；本次用 <span class="mono">pnpm install --frozen-lockfile --lockfile-only</span> 校验通过。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>仓库不再被验证截图撑大；新环境按锁文件安装不会因为缺条目失败，二维码功能也能正常构建。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">.gitignore</span>
+                <span class="chip">提交 0d35c1d</span>
+                <span class="chip">qrcode-generator@2.0.4</span>
+                <span class="chip test">frozen-lockfile 校验通过</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note info"><b>小不一致：</b>锁文件已对齐，但 Windows 安装包流水线仍显式使用 <span class="mono">--no-frozen-lockfile</span>；不影响功能，后续可统一。</p>
+        </article>
+
       </div>
     </section>
 
@@ -1117,25 +1198,25 @@
       <div class="cards">
         <article class="card doing">
           <div class="item-head">
-            <span class="num">10</span>
+            <span class="num">13</span>
             <h3>集成分支验收与收尾</h3>
             <span class="badge">进行中</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>本轮工作全部汇总到 <span class="mono">integration/note-style-device</span>。相对 master 领先 62 个提交、落后 0 个，共改动 243 个文件。核对过的 14 个功能分支里，13 个已经并入；唯一没并的是 <span class="mono">feature/mobile-capture</span> 分支本身，但它的代码已经在集成分支里。</dd>
+              <dd>本轮功能与体验修复全部汇总到 <span class="mono">integration/note-style-device</span>。相对 master 领先 73 个提交、落后 0 个；合计改动 308 个文件（+46,228 / −2,729）。核对过的 19 个分支里 18 个已并入，工作台、阅读页、P2 一致性、手机投递、服务端筛选的新分支都已进来。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>功能「都在一个分支上」，但还没合并到主干，也没发正式版。现在拿到的是开发版，不是给普通用户下载的稳定版。</dd>
+              <dd>功能都在一个开发分支上，但 PR 还没合并、也没发正式版。现在拿到的是开发版，不是给普通用户下载的稳定版。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">master..HEAD = 62</span>
-                <span class="chip">+39,607 / −1,943</span>
-                <span class="chip">merge-base 核对 14 个分支</span>
+                <span class="chip">master..HEAD = 73</span>
+                <span class="chip">308 files / +46,228 −2,729</span>
+                <span class="chip">merge-base 核对 19 个分支</span>
               </dd>
             </div>
           </dl>
@@ -1155,14 +1236,14 @@
       <div class="cards">
         <article class="card todo">
           <div class="item-head">
-            <span class="num">11</span>
+            <span class="num">14</span>
             <h3>Windows 真机验证</h3>
             <span class="badge">待开始</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>还没有开始。仓库里搜不到「真机」验证记录、截图或日志。代码层面的修复（暗色、滚动、FFmpeg、GPU 回退）都写好了，但没有在真实 Windows 电脑上走一遍。</dd>
+              <dd>还没有开始。仓库里搜不到真机验证记录、截图或日志。代码层面的修复（暗色、滚动、FFmpeg、GPU 回退、任务坞、阅读页）都写好了，但没有在真实 Windows 电脑上完整走一遍，也没有复验 2.5.0 / 2.5.1 的问题是否真的消失。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
@@ -1172,7 +1253,7 @@
               <dt>证据</dt>
               <dd>
                 <span class="chip">仓库内无真机记录</span>
-                <span class="chip">仅提交说明提到「实机反馈」</span>
+                <span class="chip">仅有开发态浏览器截图</span>
               </dd>
             </div>
           </dl>
@@ -1180,14 +1261,14 @@
 
         <article class="card todo">
           <div class="item-head">
-            <span class="num">12</span>
-            <h3>重新产出 2.5.x 测试安装包</h3>
+            <span class="num">15</span>
+            <h3>重新产出 2.5.2 测试安装包</h3>
             <span class="badge">待开始</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>仓库里已经有 <span class="mono">installer-v2.5.0</span> 和 <span class="mono">installer-v2.5.1</span> 两个构建标签，但仓库内看不到安装包文件和校验和。安装说明文档仍然写着 2.4.4 的安装包名。</dd>
+              <dd>还没有 2.5.2 的构建标签，也没有安装包文件或校验和。现有标签只到 <span class="mono">installer-v2.5.1</span>；安装说明文档仍写着 2.4.4 的安装包名。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
@@ -1196,7 +1277,7 @@
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">tags: installer-v2.5.0 / v2.5.1</span>
+                <span class="chip">无 installer-v2.5.2</span>
                 <span class="chip">windows-install.md 仍写 2.4.4</span>
               </dd>
             </div>
@@ -1205,7 +1286,7 @@
 
         <article class="card todo">
           <div class="item-head">
-            <span class="num">13</span>
+            <span class="num">16</span>
             <h3>GPU 加速包实际构建</h3>
             <span class="badge">待开始</span>
           </div>
@@ -1231,24 +1312,24 @@
 
         <article class="card todo">
           <div class="item-head">
-            <span class="num">14</span>
-            <h3>合并 master 并发布 2.5.x</h3>
+            <span class="num">17</span>
+            <h3>合并 master 并推进 PR</h3>
             <span class="badge">待开始</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>还没有合并。master 最后一次提交是 2026-09-11，之后 62 个提交都只在集成分支上。</dd>
+              <dd>还没有合并。master 最后一次提交仍是 2026-09-11 的 <span class="mono">726cbb6</span>，之后 73 个提交都只在集成分支上，PR 仍未合并。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>正式版、主流程和默认下载都还拿不到这些新能力；只有拿到开发分支的人才能体验。</dd>
+              <dd>正式版、默认分支和只看主干的人都拿不到这些新能力；只有拿到开发分支的人才能体验。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
                 <span class="chip">master = 726cbb6（2026-09-11）</span>
-                <span class="chip">integration 领先 62 提交</span>
+                <span class="chip">integration 领先 73 提交</span>
               </dd>
             </div>
           </dl>
@@ -1256,18 +1337,18 @@
 
         <article class="card todo">
           <div class="item-head">
-            <span class="num">15</span>
+            <span class="num">18</span>
             <h3>更新 CHANGELOG 与安装说明</h3>
             <span class="badge">待开始</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>还没有写。CHANGELOG 顶部仍是「未发布」，最后一条正式记录是 2.4.4；Windows 安装说明里的安装包名也还是 2.4.4。</dd>
+              <dd>还没有写。CHANGELOG 顶部仍是「未发布」，最后一条正式记录是 2.4.4；Windows 安装说明里的安装包名也还是 2.4.4，没有本轮 P0–P2 的变更记录。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>新用户按文档操作会装到旧版；团队里的人也说不清 2.5.x 到底改了什么。</dd>
+              <dd>新用户按文档操作会装到旧版；团队里的人也说不清这一轮到底改了什么。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
@@ -1286,21 +1367,21 @@
       <div class="group-head">
         <span class="g-index">04</span>
         <h2>需要再确认的</h2>
-        <span class="g-count">6 项</span>
+        <span class="g-count">5 项</span>
       </div>
       <p class="g-desc">「待核对」不是「没做」，而是仓库里缺少能下结论的证据。这里每一项都写清楚了为什么确认不了。</p>
 
       <div class="cards">
         <article class="card verify">
           <div class="item-head">
-            <span class="num">16</span>
+            <span class="num">19</span>
             <h3>安装包的 CI 构建结果</h3>
             <span class="badge">待核对</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>只能确认构建标签存在，确认不了 2.5.0 / 2.5.1 的构建是否成功、产物是否上传。查询 GitHub Actions 时接口返回 403（限流），仓库里也没有保存产物。</dd>
+              <dd>只能确认构建标签存在，确认不了 2.5.0 / 2.5.1 的构建是否成功、产物是否上传；2.5.2 连标签都还没有。查询 GitHub Actions 时接口返回 403（限流），仓库里也没有保存产物。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
@@ -1318,99 +1399,24 @@
 
         <article class="card verify">
           <div class="item-head">
-            <span class="num">17</span>
-            <h3>手机「推送」通道</h3>
-            <span class="badge">待核对</span>
-          </div>
-          <dl class="facts">
-            <div class="fact">
-              <dt>做了什么</dt>
-              <dd>只找到了「简报生成后推送到 webhook」这一种推送（飞书 / 企微 / 钉钉）。没有找到手机通知、App 推送或短信通道。</dd>
-            </div>
-            <div class="fact impact">
-              <dt>你能感觉到</dt>
-              <dd>手机上能投递链接，但任务完成不会主动通知你；群机器人能收到简报，但那是另一条链路。</dd>
-            </div>
-            <div class="fact evidence">
-              <dt>证据</dt>
-              <dd>
-                <span class="chip">knowledge_webhook.py</span>
-                <span class="chip">无 App / 通知相关代码</span>
-              </dd>
-            </div>
-          </dl>
-        </article>
-
-        <article class="card verify">
-          <div class="item-head">
-            <span class="num">18</span>
-            <h3>手机投递的产品入口</h3>
-            <span class="badge">待核对</span>
-          </div>
-          <dl class="facts">
-            <div class="fact">
-              <dt>做了什么</dt>
-              <dd>后端页面和接口是完整的，但网页端、浏览器插件、桌面端都搜不到「手机投递」入口，也没有生成令牌的界面。</dd>
-            </div>
-            <div class="fact impact">
-              <dt>你能感觉到</dt>
-              <dd>普通用户不知道有这个功能，也没法自己拿到令牌；需要开发人员手动调接口。</dd>
-            </div>
-            <div class="fact evidence">
-              <dt>证据</dt>
-              <dd>
-                <span class="chip">前端无 capture 引用</span>
-                <span class="chip">令牌仅有 API</span>
-              </dd>
-            </div>
-          </dl>
-        </article>
-
-        <article class="card verify">
-          <div class="item-head">
-            <span class="num">19</span>
-            <h3>前端构建与回归测试</h3>
-            <span class="badge">待核对</span>
-          </div>
-          <dl class="facts">
-            <div class="fact">
-              <dt>做了什么</dt>
-              <dd>仓库里没有前端单元测试文件。「pnpm build 通过」只出现在提交说明里，本次核对没有复跑构建。</dd>
-            </div>
-            <div class="fact impact">
-              <dt>你能感觉到</dt>
-              <dd>失败卡、类型选择器这些界面改动，目前靠人工点击确认；以后改代码容易悄悄弄坏。</dd>
-            </div>
-            <div class="fact evidence">
-              <dt>证据</dt>
-              <dd>
-                <span class="chip">无 *.test.tsx / *.spec.tsx</span>
-                <span class="chip">构建结论仅见提交说明</span>
-              </dd>
-            </div>
-          </dl>
-        </article>
-
-        <article class="card verify">
-          <div class="item-head">
             <span class="num">20</span>
-            <h3>真实平台端到端生成</h3>
+            <h3>手机端完成通知</h3>
             <span class="badge">待核对</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>后端 399 个测试基本都是离线用例，覆盖逻辑与边界；真实生成需要外网、平台 Cookie 和模型 Key，本次没有也无法复跑。</dd>
+              <dd>没有找到手机通知、App 推送或短信相关代码。现有的推送只有「简报生成后推到 webhook」（飞书 / 企微 / 钉钉），和手机任务完成提醒不是一回事。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>「代码逻辑正确」和「今天真的能把一条 B 站视频生成出来」是两件事；后者还要在联网环境验一次。</dd>
+              <dd>手机上能投递链接，但任务完成不会主动通知你；要自己回到任务坞或投递页看状态。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">399 个后端用例</span>
-                <span class="chip">无联网端到端记录</span>
+                <span class="chip">knowledge_webhook.py 仅简报</span>
+                <span class="chip">无通知相关代码</span>
               </dd>
             </div>
           </dl>
@@ -1419,23 +1425,73 @@
         <article class="card verify">
           <div class="item-head">
             <span class="num">21</span>
-            <h3>2.5.0 六项修复的真机复验</h3>
+            <h3>前端构建与自动化回归</h3>
             <span class="badge">待核对</span>
           </div>
           <dl class="facts">
             <div class="fact">
               <dt>做了什么</dt>
-              <dd>六项修复的代码都能找到，但仓库里没有复验截图、日志或验收记录，无法确认在目标 Windows 机器上真的解决了。</dd>
+              <dd>仓库里仍然没有前端单元测试文件。「pnpm build 通过」只出现在提交说明里，本次核对只验证了锁文件与 package.json 一致（<span class="mono">--frozen-lockfile --lockfile-only</span> 通过），没有实际跑完整构建。</dd>
             </div>
             <div class="fact impact">
               <dt>你能感觉到</dt>
-              <dd>问题可能还在，只是换了一种表现；需要真机再走一遍暗色、滚动、输入、FFmpeg、Cookie 教程。</dd>
+              <dd>任务坞、阅读页、筛选这些界面改动目前靠人工截图确认；以后改代码容易悄悄弄坏。</dd>
             </div>
             <div class="fact evidence">
               <dt>证据</dt>
               <dd>
-                <span class="chip">提交 e33ca5e 有修复说明</span>
-                <span class="chip">无复验材料</span>
+                <span class="chip">无 *.test.tsx / *.spec.tsx</span>
+                <span class="chip">仅锁文件校验通过</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">22</span>
+            <h3>真实平台端到端生成</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>后端 456 个通过用例基本都是离线测试，覆盖逻辑与边界；真实生成需要外网、平台 Cookie 和模型 Key，本次没有也无法复跑。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>「代码逻辑正确」和「今天真的能把一条 B 站视频生成出来」是两件事；后者还要在联网环境验一次。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">456 通过 / 1 跳过</span>
+                <span class="chip">无联网端到端记录</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">23</span>
+            <h3>笔记库筛选的视觉验收材料</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>提交说明提到筛选截图放在 <span class="mono">verification/library-server-filter</span>，但集成分支里只有工作台、阅读页、历史三组验证截图，没有这个目录。筛选逻辑有 12 个后端用例，界面效果缺少可查的截图证据。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>功能大概率能用，但「1440 和 390 宽度下长什么样」没有材料可查，需要重新截一次或人工点一遍。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">仅 3 组 verification 目录</span>
+                <span class="chip">筛选用例 12 个</span>
               </dd>
             </div>
           </dl>
@@ -1460,32 +1516,32 @@
             <h4>Windows 真机完全没验过</h4>
             <p>GPU 闪退、中文路径、权限、FFmpeg 这些问题都只在真实 Windows 上才会暴露；代码改了，但没有验收证据。</p>
           </div>
-          <div class="next"><span>下一步</span>找一台目标机器，走完启动、生成、GPU 失败回退、卸载四条路径。</div>
+          <div class="next"><span>下一步</span>找一台目标机器，走完启动、生成、手机投递、GPU 失败回退、卸载五条路径。</div>
         </div>
 
         <div class="risk">
           <span class="sev">高</span>
           <div>
-            <h4>新安装包还没确认产出</h4>
-            <p>标签打到了 2.5.1，但仓库里没有安装包；安装说明仍写 2.4.4。用户很可能下载到旧版。</p>
+            <h4>2.5.2 安装包还没产出</h4>
+            <p>最新标签只到 2.5.1，安装说明仍写 2.4.4。用户很可能下载到旧版，以为新功能没做。</p>
           </div>
-          <div class="next"><span>下一步</span>重跑 Windows Installer，核对 exe、msi 与 SHA256，再更新下载说明。</div>
+          <div class="next"><span>下一步</span>重跑 Windows Installer 产出 2.5.2，核对 exe、msi 与 SHA256，再更新下载说明。</div>
         </div>
 
         <div class="risk">
           <span class="sev">高</span>
           <div>
-            <h4>62 个提交只在集成分支</h4>
+            <h4>PR 未合并，73 个提交只在集成分支</h4>
             <p>master 还停在 2026-09-11。正式发布、默认分支和只看主干的人，都拿不到这些能力。</p>
           </div>
-          <div class="next"><span>下一步</span>验收通过后合并 master，打发布标签，再对外。</div>
+          <div class="next"><span>下一步</span>验收通过后合并 master、推进 PR，再打发布标签。</div>
         </div>
 
         <div class="risk mid">
           <span class="sev">中</span>
           <div>
-            <h4>GPU 加速包只有占位</h4>
-            <p>清单里明确是 placeholder，下载地址为空。用户想开 GPU 只能手动放 DLL，容易放弃。</p>
+            <h4>GPU 加速包仍是占位</h4>
+            <p>清单明确是 placeholder，下载地址为空。用户想开 GPU 只能手动放 DLL，容易放弃。</p>
           </div>
           <div class="next"><span>下一步</span>决定本期是否构建；不构建就把设置页说明写得更直白。</div>
         </div>
@@ -1493,10 +1549,10 @@
         <div class="risk mid">
           <span class="sev">中</span>
           <div>
-            <h4>手机投递没有入口和推送</h4>
-            <p>功能在，但用户找不到；令牌只能调接口拿；任务完成也不会通知手机。</p>
+            <h4>手机端没有完成通知</h4>
+            <p>手机投递链路已经闭环，但任务完成不会提醒；用户得自己回来刷新任务坞。</p>
           </div>
-          <div class="next"><span>下一步</span>补一个设置入口和令牌二维码，再明确要不要做通知。</div>
+          <div class="next"><span>下一步</span>明确是否做通知；不做就在投递页写清「完成后回任务坞查看」。</div>
         </div>
 
         <div class="risk mid">
@@ -1511,19 +1567,19 @@
         <div class="risk low">
           <span class="sev">低</span>
           <div>
-            <h4>文档和版本号落后于代码</h4>
-            <p>CHANGELOG 停在 2.4.4，安装说明也还是旧包名，新功能和文档对不上。</p>
+            <h4>前端没有自动化测试</h4>
+            <p>任务坞、阅读页、筛选都靠手工回归，改动多了容易复发。</p>
           </div>
-          <div class="next"><span>下一步</span>发版前补 CHANGELOG 与安装截图。</div>
+          <div class="next"><span>下一步</span>至少给失败卡、任务坞和筛选补关键交互测试。</div>
         </div>
 
         <div class="risk low">
           <span class="sev">低</span>
           <div>
-            <h4>前端没有自动化测试</h4>
-            <p>失败卡、类型选择器、暗色布局都靠手工回归，改动多了容易复发。</p>
+            <h4>安装包流水线仍用 --no-frozen-lockfile</h4>
+            <p>锁文件已经对齐，本机 frozen 校验通过，但 Windows 安装包 workflow 和前端 Dockerfile 仍显式关闭 frozen，CI 与本地依赖解析方式不完全一致。</p>
           </div>
-          <div class="next"><span>下一步</span>至少给失败卡和表单联动补关键交互测试。</div>
+          <div class="next"><span>下一步</span>确认构建稳定后统一切到 --frozen-lockfile。</div>
         </div>
 
       </div>
@@ -1534,7 +1590,7 @@
       <div class="group-head">
         <span class="g-index">06</span>
         <h2>最近变更时间线</h2>
-        <span class="g-count">4 个节点</span>
+        <span class="g-count">6 个节点</span>
       </div>
       <p class="g-desc">从旧基线到当前 head，按日期看这三个月发生了什么。</p>
 
@@ -1556,8 +1612,18 @@
         </li>
         <li>
           <time>2026-12-17</time>
-          <h4>失败卡与重试 P0（当前 head）</h4>
-          <p>前端失败卡、继续 / 重来两条重试路径；后端补齐 fresh / force_cpu 与产物摘要用例，生命周期测试达到 26 条。当前 head 为 ca0f709。</p>
+          <h4>失败卡与重试 P0（ca0f709）</h4>
+          <p>失败卡四段式、复用转写继续 / 从头重来、断线不误判、卡住检测；后端补齐 fresh / force_cpu 与产物摘要用例，生命周期测试达到 26 条。</p>
+        </li>
+        <li>
+          <time>2026-12-17</time>
+          <h4>工作台 P1 + 笔记阅读页 P1</h4>
+          <p>全局任务坞、统一阶段文案、完成闭环、移动端与暗色修复；阅读页排版、目录、截图灯箱与时间戳跳转、顶部信息与导出。</p>
+        </li>
+        <li>
+          <time>2026-12-17</time>
+          <h4>P2 一致性 + 手机投递 P1 + 服务端筛选（8cfd150）</h4>
+          <p>笔记库 / 简报 / 问答统一 Markdown 与暗色表现；笔记库筛选下沉服务端并兜底老数据；手机投递补齐令牌、二维码、局域网限制与设置页入口；根目录验证产物加入 .gitignore。</p>
         </li>
       </ol>
     </section>
@@ -1565,7 +1631,7 @@
     <!-- ================= 方法 ================= -->
     <section class="method" id="method">
       <h2>这份看板是怎么核对的</h2>
-      <p>全部结论来自对 <span class="mono">origin/integration/note-style-device</span>（ca0f709）的只读检查，没有凭描述或提交标题下结论。</p>
+      <p>全部结论来自对 <span class="mono">origin/integration/note-style-device</span>（8cfd150）的只读检查，没有凭描述或提交标题下结论。</p>
       <div class="method-grid">
         <div class="method-item">
           <b>文件是否存在</b>
@@ -1577,30 +1643,32 @@
         </div>
         <div class="method-item">
           <b>分支是否合入</b>
-          用 <span class="chip">git merge-base --is-ancestor</span> 核对 14 个功能分支；手机投递分支本身未并入，但代码已在集成分支。
+          用 <span class="chip">git merge-base --is-ancestor</span> 核对 19 个分支；旧的 feature/mobile-capture 本身未并入，但代码已在集成分支。
         </div>
         <div class="method-item">
           <b>测试数量</b>
-          统计 <span class="chip">def test_</span>，后端共 39 个测试文件、399 个用例；前端没有测试文件。
+          后端 41 个测试文件、431 个测试函数，参数化展开后为 456 例通过 / 1 例已知跳过（模块加载顺序）；前端没有测试文件。
+        </div>
+        <div class="method-item">
+          <b>依赖锁</b>
+          在临时副本里执行 <span class="chip">pnpm install --frozen-lockfile --lockfile-only</span>，退出码 0，说明 package.json 与锁文件一致。
         </div>
         <div class="method-item">
           <b>确认不了的</b>
           GitHub Actions 构建结果（接口 403 限流）、Windows 真机表现、真实平台联网生成，均未在本次核对中验证。
         </div>
-        <div class="method-item">
-          <b>一句提醒</b>
-          「待核对」表示仓库里缺少证据，不等于功能没做；「待开始」才表示连代码或产物都没找到。
-        </div>
       </div>
+      <p style="margin:14px 0 0"><b>一句提醒：</b>「待核对」表示仓库里缺少证据，不等于功能没做；「待开始」才表示连代码或产物都没找到。</p>
     </section>
 
   </main>
 
   <footer>
     <span>BiliNote-Optimized 进度看板 · 只读核对，未修改仓库代码</span>
-    <span>基线 ca0f709 · 2026-12-17 · 单文件离线可用</span>
+    <span>基线 8cfd150 · 2026-12-17 · 单文件离线可用</span>
   </footer>
 
 </div>
 </body>
+
 </html>
