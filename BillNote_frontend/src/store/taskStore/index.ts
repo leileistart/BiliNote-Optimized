@@ -18,6 +18,9 @@ export type TaskStatus =
   | 'SAVING'
   | 'SUCCESS'
   | 'FAILED'
+  // 服务重启 / 结果文件缺失导致的中断态（可重试）
+  | 'INTERRUPTED'
+  | 'CANCELLED'
 
 /** 后端推送的实时日志事件（对应 backen app/services/note.py 的 events 数组） */
 export interface TaskEvent {
@@ -51,6 +54,32 @@ export interface Transcript {
   raw: any
   segments: Segment[]
 }
+
+/** 失败卡「已经保留了什么」：后端 /task_status 的 artifacts 字段。 */
+export interface TaskArtifacts {
+  audio: boolean
+  transcript: boolean
+  transcript_segments: number
+  chapters: number
+  draft: boolean
+  result: boolean
+}
+
+/** 失败卡重试参数：主按钮用 CPU 复用中间产物，次按钮从头重来。 */
+export interface RetryOptions {
+  forceCpu?: boolean
+  fresh?: boolean
+  /** 表单页提交新参数时直接覆盖任务快照 */
+  payload?: any
+}
+
+export interface RetryOutcome {
+  ok: boolean
+  /** 后端 409 / 本地防重：任务正在执行中 */
+  busy?: boolean
+  code?: number | string
+  message?: string
+}
 export interface Markdown {
   ver_id: string
   content: string
@@ -76,6 +105,15 @@ export interface Task {
   sub?: string | null
   /** 当前阶段进度 0-100（如 Whisper 转录百分比） */
   progress?: number | null
+  /** 最近一次有进展的时间（后端心跳），用于分阶段卡住检测 */
+  lastProgressAt?: string | null
+  /** 失败时实际卡住的阶段（后端 phase），如 DOWNLOADING / TRANSCRIBING */
+  failedPhase?: string | null
+  /** 已经产出的中间产物，失败卡展示「已经保留了什么」，重试时优先复用 */
+  artifacts?: TaskArtifacts
+  /** 轮询连续失败：状态未知、正在重连（不要直接标成 FAILED） */
+  connectionLost?: boolean
+  pollFailures?: number
   /** 失败原因：错误码 + 中文三段文案（对应后端 TaskErrorCode） */
   code?: string | null
   errorTitle?: string | null
@@ -118,8 +156,11 @@ interface TaskStore {
   clearTasks: () => void
   setCurrentTask: (taskId: string | null) => void
   getCurrentTask: () => Task | null
-  retryTask: (id: string, payload?: any) => void
+  retryTask: (id: string, options?: RetryOptions) => Promise<RetryOutcome>
 }
+
+/** 同一任务的重试请求互斥：按钮连点 / 历史列表与失败卡同时点，只发一次。 */
+const retryingTasks = new Set<string>()
 
 export const useTaskStore = create<TaskStore>()(
   persist(
@@ -230,22 +271,45 @@ export const useTaskStore = create<TaskStore>()(
         const currentTaskId = get().currentTaskId
         return get().tasks.find(task => task.id === currentTaskId) || null
       },
-      retryTask: async (id: string, payload?: any) => {
-
-        if (!id){
+      retryTask: async (id: string, options: RetryOptions = {}) => {
+        if (!id) {
           toast.error('任务不存在')
-          return
+          return { ok: false, message: '任务不存在' }
         }
         const task = get().tasks.find(task => task.id === id)
-        if (!task) return
+        if (!task) return { ok: false, message: '任务不存在' }
 
-        const newFormData = payload || task.formData
+        // 本地防重：同一任务的上一次重试还在路上，直接忽略这次点击
+        if (retryingTasks.has(id)) {
+          return { ok: false, busy: true, message: '任务正在执行中，请稍候' }
+        }
+        retryingTasks.add(id)
+
+        const newFormData = options.payload || task.formData
         try {
           await generateNote({
             ...newFormData,
             task_id: id,
+            force_cpu: Boolean(options.forceCpu),
+            fresh: Boolean(options.fresh),
           })
         } catch (e: any) {
+          const code = e?.code ?? e?.status ?? e?.response?.status
+          // 后端 409：任务已在执行，属于正常并发保护，不该弹红色报错
+          if (Number(code) === 409) {
+            toast('任务正在执行中，请稍候', { icon: '⏳' })
+            const backendStatus = e?.data?.status
+            if (backendStatus) {
+              set(state => ({
+                tasks: state.tasks.map(t =>
+                  t.id === id && t.status !== backendStatus
+                    ? { ...t, status: backendStatus, connectionLost: false }
+                    : t
+                ),
+              }))
+            }
+            return { ok: false, busy: true, code: 409, message: e?.msg || '任务正在执行中，请稍候' }
+          }
           // 就绪门禁：转写模型未下载好。不要把任务标成 PENDING（会一直转），
           // 给提示让用户先去下载。
           if (e?.data?.reason === 'transcriber_model_not_ready') {
@@ -254,23 +318,38 @@ export const useTaskStore = create<TaskStore>()(
                 ? '转写模型正在下载中，请稍候再重试'
                 : '转写模型尚未下载，请先去「设置 → 音频转写配置」页下载',
             )
-            return
+            return { ok: false, code, message: e?.msg || '转写模型尚未就绪' }
           }
           console.error('重试任务失败：', e)
-          return
+          toast.error(e?.msg || '重试失败，请稍后再试')
+          return { ok: false, code, message: e?.msg || '重试失败' }
+        } finally {
+          retryingTasks.delete(id)
         }
 
         set(state => ({
           tasks: state.tasks.map(t =>
-              t.id === id
-                  ? {
-                    ...t,
-                    formData: newFormData, // ✅ 显式更新 formData
-                    status: 'PENDING',
-                  }
-                  : t
+            t.id === id
+              ? {
+                  ...t,
+                  formData: newFormData, // ✅ 显式更新 formData
+                  status: 'PENDING',
+                  progress: null,
+                  sub: null,
+                  // 重新开始后旧错误 / 重连 / 卡住提示都失效；产物保留（本次会复用）
+                  code: null,
+                  errorTitle: null,
+                  errorDetail: null,
+                  errorSuggestion: null,
+                  failedPhase: null,
+                  connectionLost: false,
+                  pollFailures: 0,
+                  streamText: '',
+                }
+              : t
           ),
         }))
+        return { ok: true }
       },
 
 

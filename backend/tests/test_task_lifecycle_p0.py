@@ -484,3 +484,103 @@ def test_delete_finished_task_cleans_files(isolated_env):
     assert not (isolated_env / "t-done.json").exists()
     assert not (isolated_env / "t-done.status.json").exists()
     assert task_dao.get_task("t-done") is None
+
+
+# ---------------- 8. 失败卡：产物摘要 / 失败阶段 / 重试参数 ----------------
+
+
+def test_task_payload_reports_retained_artifacts(isolated_env, monkeypatch):
+    monkeypatch.setattr(note_router, "NOTE_OUTPUT_DIR", str(isolated_env))
+    audio_file = isolated_env / "t-art.m4a"
+    audio_file.write_bytes(b"audio")
+    (isolated_env / "t-art_audio.json").write_text(
+        json.dumps({"file_path": str(audio_file)}), encoding="utf-8"
+    )
+    (isolated_env / "t-art_transcript.json").write_text(
+        json.dumps(
+            {
+                "language": "zh",
+                "full_text": "内容",
+                "segments": [{"start": 0, "end": 1, "text": "内容"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (isolated_env / "t-art_markdown.md").write_text("# 草稿", encoding="utf-8")
+    cards_dir = isolated_env / "artifacts" / "t-art" / "cards"
+    cards_dir.mkdir(parents=True)
+    (cards_dir / "chapter_01.json").write_text("{}", encoding="utf-8")
+    (cards_dir / "chapter_02.json").write_text("{}", encoding="utf-8")
+
+    payload = note_router._task_payload({"status": "FAILED", "events": []}, "t-art", "FAILED")
+    artifacts = payload["artifacts"]
+    assert artifacts["audio"] is True
+    assert artifacts["transcript"] is True
+    assert artifacts["transcript_segments"] == 1
+    assert artifacts["chapters"] == 2
+    assert artifacts["draft"] is True
+    assert artifacts["result"] is False
+
+
+def test_task_payload_failure_phase_falls_back_to_last_business_phase():
+    content = {
+        "status": "FAILED",
+        "events": [
+            {"phase": "TRANSCRIBING", "level": "progress", "message": "转录中"},
+            {"phase": "FAILED", "level": "error", "message": "转写失败"},
+        ],
+    }
+    payload = note_router._task_payload(content, "t-phase", "FAILED")
+    assert payload["phase"] == "TRANSCRIBING"
+
+    running = note_router._task_payload({"status": "SUMMARIZING", "events": []}, "t-run", "SUMMARIZING")
+    assert running["phase"] == "SUMMARIZING"
+
+
+def test_reset_task_caches_removes_intermediates_but_keeps_result(isolated_env, monkeypatch):
+    monkeypatch.setattr(note_router, "NOTE_OUTPUT_DIR", str(isolated_env))
+    for suffix in ("_audio.json", "_transcript.json", "_markdown.md", ".stream.md"):
+        (isolated_env / f"t-fresh{suffix}").write_text("{}", encoding="utf-8")
+    (isolated_env / "t-fresh.status.json").write_text("{}", encoding="utf-8")
+    artifacts = isolated_env / "artifacts" / "t-fresh"
+    artifacts.mkdir(parents=True)
+    (artifacts / "note.md").write_text("x", encoding="utf-8")
+    (isolated_env / "t-fresh.json").write_text("{}", encoding="utf-8")
+
+    note_router._reset_task_caches("t-fresh")
+
+    assert not (isolated_env / "t-fresh_audio.json").exists()
+    assert not (isolated_env / "t-fresh_transcript.json").exists()
+    assert not (isolated_env / "t-fresh_markdown.md").exists()
+    assert not (isolated_env / "t-fresh.stream.md").exists()
+    assert not (isolated_env / "t-fresh.status.json").exists()
+    assert not artifacts.exists()
+    # 最终结果与上传源文件不属于中间产物，不能被清掉
+    assert (isolated_env / "t-fresh.json").exists()
+
+
+def test_run_note_task_passes_force_cpu_to_generator(isolated_env, monkeypatch):
+    task_dao.create_task("t-forcecpu", "bv1", "bilibili", params=_params())
+    created = []
+
+    class FakeGenerator:
+        def __init__(self, force_cpu: bool = False):
+            self.force_cpu = force_cpu
+            created.append(self)
+
+        def generate(self, **kwargs):
+            return NoteResult(markdown="# ok", transcript=_transcript(), audio_meta=_audio())
+
+    monkeypatch.setattr(note_router, "NoteGenerator", FakeGenerator)
+
+    note_router.run_note_task(
+        "t-forcecpu",
+        "https://www.bilibili.com/video/BV1xx411c7mD",
+        "bilibili",
+        "medium",
+        model_name="m",
+        provider_id="p",
+        force_cpu=True,
+    )
+
+    assert created and created[0].force_cpu is True

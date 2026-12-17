@@ -285,8 +285,14 @@ const NoteForm = () => {
   // 这里用「表单值 → 列表第一个」兜底，保证下拉框展示和提交 payload 都不会是空模型
   const effectiveModelName = modelValue || modelList[0]?.model_name || ''
 
-  const generating = !!currentTaskStatus && !['SUCCESS', 'FAILED'].includes(currentTaskStatus)
-  const taskFinished = currentTaskStatus === 'SUCCESS' || currentTaskStatus === 'FAILED'
+  const generating =
+    !!currentTaskStatus &&
+    !['SUCCESS', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(currentTaskStatus)
+  const taskFinished =
+    currentTaskStatus === 'SUCCESS' ||
+    currentTaskStatus === 'FAILED' ||
+    currentTaskStatus === 'INTERRUPTED' ||
+    currentTaskStatus === 'CANCELLED'
   // 历史态：正在看一个已经跑完的任务（成功/失败），改参数重新生成会产生新版本
   const historyMode = !!currentTaskId && taskFinished
   const hasModel = modelList.length > 0
@@ -475,7 +481,7 @@ const NoteForm = () => {
     }
 
     if (currentTaskId) {
-      retryTask(currentTaskId, payload)
+      retryTask(currentTaskId, { payload })
       return
     }
 
@@ -533,6 +539,8 @@ const NoteForm = () => {
 
   /* ---- 顶部状态条文案 ---- */
   const statusText = (() => {
+    // 显式放宽成 string：后面同时比较 FAILED / INTERRUPTED，避免字面量类型收窄误报
+    const taskStatusText: string = currentTaskStatus || ''
     if (generating) {
       const phaseMap: Record<string, string> = {
         PENDING: '任务排队中',
@@ -554,10 +562,10 @@ const NoteForm = () => {
         desc: `进度${currentTaskProgress != null ? ` ${currentTaskProgress}%` : '进行中'}，可在右侧查看实时日志`,
       }
     }
-    if (historyMode && currentTaskStatus === 'FAILED') {
+    if (historyMode && (taskStatusText === 'FAILED' || taskStatusText === 'INTERRUPTED')) {
       return {
         tone: 'failed' as const,
-        title: '上次生成失败',
+        title: taskStatusText === 'INTERRUPTED' ? '上次任务被中断' : '上次生成失败',
         desc: currentTaskErrorTitle
           ? `${currentTaskErrorTitle}，可调整参数后重新生成`
           : '可调整参数后重新生成',

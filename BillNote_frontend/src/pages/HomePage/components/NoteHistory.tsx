@@ -5,6 +5,15 @@ import { Inbox, Loader2, MoreHorizontal, Pencil, RotateCcw, Search, Trash2, X } 
 import { useTaskStore, type Task, type TaskStatus } from '@/store/taskStore'
 import { videoPlatforms } from '@/constant/note.ts'
 import { cn } from '@/lib/utils.ts'
+import {
+  formatElapsed,
+  getFailureSummary,
+  getStallState,
+  getTaskStatusMeta,
+  isFailedStatus,
+  isRunningStatus,
+  type TaskTone,
+} from '@/lib/taskFailure'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
 import {
@@ -22,19 +31,7 @@ interface NoteHistoryProps {
 }
 
 type StatusFilter = 'all' | 'running' | 'success' | 'failed'
-type Tone = 'running' | 'success' | 'failed'
 type DateGroupKey = 'today' | 'yesterday' | 'earlier'
-
-/** 后端真实阶段 → 列表里显示的中文阶段名（不再统一叫“等待中”） */
-const RUNNING_STAGE_LABEL: Partial<Record<TaskStatus, string>> = {
-  PENDING: '排队中',
-  RUNNING: '排队中',
-  PARSING: '解析中',
-  DOWNLOADING: '下载中',
-  TRANSCRIBING: '转写中',
-  SUMMARIZING: '总结中',
-  SAVING: '保存中',
-}
 
 const FILTERS: Array<{ key: StatusFilter; label: string }> = [
   { key: 'all', label: '全部' },
@@ -49,22 +46,22 @@ const DATE_GROUPS: Array<{ key: DateGroupKey; label: string }> = [
   { key: 'earlier', label: '更早' },
 ]
 
-const TONE_PILL: Record<Tone, string> = {
+const TONE_PILL: Record<TaskTone, string> = {
   running:
     'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:bg-blue-400/10 dark:text-blue-300',
   success:
     'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300',
   failed:
     'border-red-500/30 bg-red-500/10 text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-300',
+  stalled:
+    'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300',
 }
 
-const isRunning = (status: TaskStatus) => status !== 'SUCCESS' && status !== 'FAILED'
+const isRunning = (status: TaskStatus) => isRunningStatus(status)
+const isFailed = (status: TaskStatus) => isFailedStatus(status)
 
-const getStatusMeta = (status: TaskStatus): { label: string; tone: Tone } => {
-  if (status === 'SUCCESS') return { label: '已完成', tone: 'success' }
-  if (status === 'FAILED') return { label: '失败', tone: 'failed' }
-  return { label: RUNNING_STAGE_LABEL[status] ?? '处理中', tone: 'running' }
-}
+const getStatusMeta = (task: Task): { label: string; tone: TaskTone } =>
+  getTaskStatusMeta(task)
 
 const getPlatformLabel = (task: Task) => {
   const platform = task.platform || task.audioMeta?.platform || ''
@@ -121,11 +118,6 @@ const getVersionCount = (markdown: Task['markdown']) => {
   return markdown ? 1 : 0
 }
 
-const getErrorSummary = (task: Task) => {
-  if (task.errorTitle && task.errorDetail) return `${task.errorTitle}：${task.errorDetail}`
-  return task.errorTitle || task.errorDetail || '生成失败，可在更多操作中重试'
-}
-
 const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
   const tasks = useTaskStore(state => state.tasks)
   const removeTask = useTaskStore(state => state.removeTask)
@@ -168,7 +160,7 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
         if (filter === 'all') return true
         if (filter === 'running') return isRunning(task.status)
         if (filter === 'success') return task.status === 'SUCCESS'
-        return task.status === 'FAILED'
+        return isFailed(task.status)
       }),
     [searchedTasks, filter]
   )
@@ -249,8 +241,12 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
   const renderCard = (task: Task) => {
     const selected = selectedId === task.id
     const running = isRunning(task.status)
-    const failed = task.status === 'FAILED'
-    const meta = getStatusMeta(task.status)
+    const failed = isFailed(task.status)
+    const meta = getStatusMeta(task)
+    // 与失败卡同一套卡住判定（转写 60s / 总结 90s / 下载 120s）
+    const stall = running ? getStallState(task) : null
+    const badgeLabel = stall ? `${meta.label} · 卡住` : meta.label
+    const badgeTone: TaskTone = stall ? 'stalled' : meta.tone
     const title = task.audioMeta?.title || '未命名笔记'
     const duration = formatDuration(task.audioMeta?.duration)
     const relativeTime = formatRelativeTime(task.createdAt)
@@ -331,14 +327,19 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
             <span
               className={cn(
                 'inline-flex items-center gap-1 rounded border px-1.5 text-[10px] leading-4 font-medium',
-                TONE_PILL[meta.tone]
+                TONE_PILL[badgeTone]
               )}
             >
               {running && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
-              {meta.label}
+              {badgeLabel}
             </span>
             {running && progress !== null && (
               <span className="text-muted-foreground text-[10px] tabular-nums">{progress}%</span>
+            )}
+            {failed && progress !== null && (
+              <span className="text-muted-foreground text-[10px] tabular-nums">
+                上次 {progress}%
+              </span>
             )}
           </div>
 
@@ -355,12 +356,18 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
             </div>
           )}
 
+          {running && stall && (
+            <p className="line-clamp-1 text-[10px] text-amber-600 dark:text-amber-400">
+              卡在「{stall.stageLabel}」，已 {formatElapsed(stall.seconds)} 无进展
+            </p>
+          )}
+
           {failed && (
             <p
               className="line-clamp-1 text-[10px] text-red-600 dark:text-red-400"
-              title={getErrorSummary(task)}
+              title={getFailureSummary(task)}
             >
-              {getErrorSummary(task)}
+              {getFailureSummary(task)}
             </p>
           )}
         </div>
@@ -485,7 +492,7 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
             className="border-border bg-popover text-popover-foreground fixed z-50 w-32 rounded-md border p-1 shadow-lg"
             style={{ top: menu.top, right: menu.right }}
           >
-            {menuTask.status === 'FAILED' && (
+            {isFailed(menuTask.status) && (
               <button
                 type="button"
                 role="menuitem"

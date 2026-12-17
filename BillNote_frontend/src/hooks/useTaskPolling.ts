@@ -2,9 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useTaskStore } from '@/store/taskStore'
 import { get_task_status } from '@/services/note.ts'
 import { normalizeMediaType } from '@/constant/note.ts'
+import { isFailedStatus, isRunningStatus } from '@/lib/taskFailure'
 import toast from 'react-hot-toast'
 
-// 连续轮询失败达到该次数才判定任务真正失败，避免瞬时网络抖动误杀任务
+// 连续轮询失败达到该次数后在控制台升级为警告；界面从第一次失败起就显示
+// 「状态未知，正在重试连接」，并且**绝不**把任务标成 FAILED ——
+// 网络抖动 / 后端重启不代表任务真的失败。
 const MAX_CONSECUTIVE_FAILURES = 3
 
 // 流式文字写入 store 的节流间隔（毫秒）。
@@ -16,7 +19,6 @@ export const useTaskPolling = (interval = 1500) => {
   const tasks = useTaskStore(state => state.tasks)
   const updateTaskContent = useTaskStore(state => state.updateTaskContent)
   const appendStreamText = useTaskStore(state => state.appendStreamText)
-  const removeTask = useTaskStore(state => state.removeTask)
 
   const tasksRef = useRef(tasks)
   // 记录每个任务连续轮询失败的次数，用于容错重试
@@ -50,9 +52,7 @@ export const useTaskPolling = (interval = 1500) => {
   // SSE 只额外负责"笔记正文的实时文字流"。所以万一 SSE 连不上或断掉，
   // 退化结果仅仅是"看不到文字往外冒"，进度展示一切照旧 —— 这就是降级路径。
   useEffect(() => {
-    const activeIds = new Set(
-      tasks.filter(t => t.status !== 'SUCCESS' && t.status !== 'FAILED').map(t => t.id)
-    )
+    const activeIds = new Set(tasks.filter(t => isRunningStatus(t.status)).map(t => t.id))
 
     // 任务已结束 → 关掉对应连接并清掉残留缓冲
     for (const id of Object.keys(sseRef.current)) {
@@ -109,9 +109,7 @@ export const useTaskPolling = (interval = 1500) => {
 
   useEffect(() => {
     const timer = setInterval(async () => {
-      const pendingTasks = tasksRef.current.filter(
-        task => task.status != 'SUCCESS' && task.status != 'FAILED'
-      )
+      const pendingTasks = tasksRef.current.filter(task => isRunningStatus(task.status))
 
       // 无活跃任务时跳过轮询
       if (pendingTasks.length === 0) return
@@ -119,7 +117,8 @@ export const useTaskPolling = (interval = 1500) => {
       for (const task of pendingTasks) {
         try {
           const res = await get_task_status(task.id)
-          // 成功拿到状态，重置连续失败计数
+          // 成功拿到状态，重置连续失败计数并清除「状态未知」提示
+          const hadConnectionLoss = (failCountRef.current[task.id] ?? 0) > 0
           failCountRef.current[task.id] = 0
           const {
             status,
@@ -132,6 +131,9 @@ export const useTaskPolling = (interval = 1500) => {
             events,
             result,
             media_type,
+            phase,
+            last_progress_at,
+            artifacts,
           } = res
 
           if (!status) continue
@@ -155,24 +157,52 @@ export const useTaskPolling = (interval = 1500) => {
                 transcript,
                 audioMeta: audio_meta,
                 mediaType: incomingMediaType ?? task.mediaType,
+                lastProgressAt: last_progress_at,
+                artifacts,
+                failedPhase: null,
+                connectionLost: false,
+                pollFailures: 0,
               })
-            }
-            continue
-          }
-
-          if (status === 'FAILED') {
-            if (statusChanged) {
+            } else if (hadConnectionLoss) {
+              // 断线期间任务其实已经完成：补一次收尾，把「状态未知」撤掉
+              const { markdown, transcript, audio_meta } = result || {}
               updateTaskContent(task.id, {
                 status,
                 sub,
                 progress,
                 events,
-                code,
-                errorTitle: title,
-                errorDetail: detail,
-                errorSuggestion: suggestion,
+                markdown,
+                transcript,
+                audioMeta: audio_meta,
                 mediaType: incomingMediaType ?? task.mediaType,
+                lastProgressAt: last_progress_at,
+                artifacts,
+                connectionLost: false,
+                pollFailures: 0,
               })
+            }
+            continue
+          }
+
+          if (isFailedStatus(status)) {
+            // 失败 / 中断：即使状态没变也要持续刷新，后端可能刚补齐产物摘要
+            updateTaskContent(task.id, {
+              status,
+              sub,
+              progress,
+              events,
+              code,
+              errorTitle: title,
+              errorDetail: detail,
+              errorSuggestion: suggestion,
+              mediaType: incomingMediaType ?? task.mediaType,
+              lastProgressAt: last_progress_at,
+              failedPhase: phase,
+              artifacts,
+              connectionLost: false,
+              pollFailures: 0,
+            })
+            if (statusChanged) {
               console.warn(`⚠️ 任务 ${task.id} 失败：${code || '未知'} ${title || ''}`)
             }
             continue
@@ -186,13 +216,27 @@ export const useTaskPolling = (interval = 1500) => {
             progress,
             events,
             mediaType: incomingMediaType ?? task.mediaType,
+            lastProgressAt: last_progress_at,
+            failedPhase: null,
+            artifacts,
+            connectionLost: false,
+            pollFailures: 0,
           })
         } catch (e) {
           const count = (failCountRef.current[task.id] ?? 0) + 1
           failCountRef.current[task.id] = count
-          if (count >= MAX_CONSECUTIVE_FAILURES) {
-            updateTaskContent(task.id, { status: 'FAILED' })
-            console.error(`❌ 任务 ${task.id} 连续 ${count} 次轮询失败，标记为失败：`, e)
+          // 轮询失败 ≠ 任务失败：保留最后已知状态，界面显示「状态未知，正在重试连接」，
+          // 一旦恢复，上面的成功分支会把提示自动撤掉。
+          const unknown = count >= MAX_CONSECUTIVE_FAILURES
+          updateTaskContent(task.id, {
+            connectionLost: true,
+            pollFailures: count,
+          })
+          if (unknown) {
+            console.warn(
+              `⚠️ 任务 ${task.id} 已连续 ${count} 次轮询失败，状态未知，继续重试连接：`,
+              e
+            )
           } else {
             console.warn(
               `⚠️ 任务 ${task.id} 轮询失败（第 ${count}/${MAX_CONSECUTIVE_FAILURES} 次），下次自动重试：`,

@@ -75,6 +75,8 @@ const STATUS_GROUP: Record<string, TaskStatusGroup> = {
   DONE: 'success',
   FAILED: 'failed',
   ERROR: 'failed',
+  // 服务重启 / 结果文件缺失：可重试，按失败展示
+  INTERRUPTED: 'failed',
   CANCELED: 'canceled',
   CANCELLED: 'canceled',
 }
@@ -107,6 +109,7 @@ const STAGE_LABEL: Record<string, string> = {
   PROCESSING: '处理中',
   SUCCESS: '已完成',
   FAILED: '已失败',
+  INTERRUPTED: '已中断（可重试）',
   CANCELED: '已取消',
   CANCELLED: '已取消',
 }

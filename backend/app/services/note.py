@@ -288,11 +288,12 @@ class NoteGenerator:
     以及将任务信息写入状态文件与数据库等功能。
     """
 
-    def __init__(self):
+    def __init__(self, force_cpu: bool = False):
         from app.services.transcriber_config_manager import TranscriberConfigManager
         config_manager = TranscriberConfigManager()
         self.model_size: str = config_manager.get_whisper_model_size()
         self.device: Optional[str] = None
+        self.force_cpu: bool = bool(force_cpu)
         self.transcriber_type: str = config_manager.get_transcriber_type()
         self.transcriber: Transcriber = self._init_transcriber()
         self.video_path: Optional[Path] = None
@@ -602,6 +603,13 @@ class NoteGenerator:
             raise Exception(f"不支持的转写器：{self.transcriber_type}")
 
         logger.info(f"使用转写器：{self.transcriber_type}（模型 {self.model_size}）")
+        # 「用 CPU 继续」：跳过单例缓存，单独建一个 CPU 实例。
+        # 单例缓存里的实例可能已经按 GPU 初始化（或反过来），复用它会让按钮失效。
+        if self.force_cpu and self.transcriber_type == "fast-whisper":
+            from app.transcriber.whisper import WhisperTranscriber
+
+            logger.info("失败重试指定 CPU：创建独立 WhisperTranscriber(device=cpu)")
+            return WhisperTranscriber(model_size=self.model_size, device="cpu")
         # 必须把设置页保存的模型大小传下去：此前只传类型，环境变量 / 默认 'base'
         # 会盖掉用户选择，导致「设置页选了 tiny / base，实际加载的是另一个」。
         return get_transcriber(transcriber_type=self.transcriber_type, model_size=self.model_size)

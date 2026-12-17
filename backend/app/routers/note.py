@@ -1,6 +1,8 @@
 # app/routers/note.py
 import json
 import os
+import re
+import shutil
 import time
 import uuid
 from pathlib import Path
@@ -71,6 +73,10 @@ class VideoRequest(BaseModel):
     # 跳过 download_subtitles 和音频转写。形如：
     #   {"language": "zh", "full_text": "...", "segments": [{"start","end","text"}, ...]}
     prefetched_transcript: Optional[dict] = None
+    # 失败卡重试：用 CPU 继续（仅在本地 Whisper 引擎生效，在线引擎忽略）
+    force_cpu: Optional[bool] = False
+    # 失败卡重试：从头重来（清掉音频 / 转写 / 草稿缓存后重新跑一遍）
+    fresh: Optional[bool] = False
 
     @field_validator("note_type")
     def validate_note_type(cls, v):
@@ -96,6 +102,120 @@ class VideoRequest(BaseModel):
 
 NOTE_OUTPUT_DIR = os.getenv("NOTE_OUTPUT_DIR", "note_results")
 UPLOAD_DIR = "uploads"
+
+# 失败重试时「从头重来」需要清掉的中间产物（不动最终结果与上传源文件）。
+_TASK_CACHE_SUFFIXES = (
+    "_audio.json",
+    "_transcript.json",
+    "_markdown.md",
+    ".stream.md",
+    ".gpt.checkpoint.json",
+)
+
+
+def _safe_task_name(task_id: str) -> str:
+    return re.sub(r"[^0-9A-Za-z._-]", "_", str(task_id or "task"))
+
+
+def _read_json_object(path: Path) -> Optional[dict]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _artifact_summary(task_id: str) -> dict:
+    """失败卡「已经保留了什么」的数据源。
+
+    只做轻量的文件存在性 / 大小检查，不读取大文件内容：
+    - audio: 音频缓存 JSON 有效且引用的媒体文件还在（仅有元信息不算）
+    - transcript: 转写 / 字幕缓存存在且有内容
+    - chapters: 长视频分层摘要已落盘的章节卡数量
+    - draft: 已生成的 markdown 草稿
+    - result: 最终结果文件
+    """
+    root = Path(NOTE_OUTPUT_DIR)
+    audio = False
+    audio_path = root / f"{task_id}_audio.json"
+    if audio_path.exists():
+        payload = _read_json_object(audio_path) or {}
+        file_path = str(payload.get("file_path") or "").strip()
+        audio = bool(file_path) and os.path.exists(file_path)
+
+    transcript_segments = 0
+    transcript_path = root / f"{task_id}_transcript.json"
+    if transcript_path.exists():
+        payload = _read_json_object(transcript_path) or {}
+        segments = payload.get("segments")
+        if isinstance(segments, list):
+            transcript_segments = len(
+                [s for s in segments if isinstance(s, dict) and str(s.get("text") or "").strip()]
+            )
+        if not transcript_segments and str(payload.get("full_text") or "").strip():
+            transcript_segments = 1
+
+    chapters = 0
+    cards_dir = root / "artifacts" / _safe_task_name(task_id) / "cards"
+    if cards_dir.is_dir():
+        chapters = len(list(cards_dir.glob("chapter_*.json")))
+
+    draft = False
+    markdown_path = root / f"{task_id}_markdown.md"
+    try:
+        draft = markdown_path.is_file() and markdown_path.stat().st_size > 0
+    except OSError:
+        draft = False
+
+    return {
+        "audio": audio,
+        "transcript": transcript_segments > 0,
+        "transcript_segments": transcript_segments,
+        "chapters": chapters,
+        "draft": draft,
+        "result": (root / f"{task_id}.json").is_file(),
+    }
+
+
+def _reset_task_caches(task_id: str) -> None:
+    """「从头重来」：删掉中间产物与旧日志，让本次重试重新下载 / 转写 / 总结。"""
+    root = Path(NOTE_OUTPUT_DIR)
+    for suffix in _TASK_CACHE_SUFFIXES:
+        try:
+            (root / f"{task_id}{suffix}").unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning(f"清理任务缓存失败 {task_id}{suffix}: {exc}")
+    # 旧状态文件里的 events 也要清掉，否则「从头重来」后的执行日志仍混着上次的报错
+    try:
+        (root / f"{task_id}.status.json").unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning(f"清理旧状态文件失败 {task_id}: {exc}")
+    shutil.rmtree(root / "artifacts" / _safe_task_name(task_id), ignore_errors=True)
+
+
+# 终态阶段：失败时用它之前的 phase 判断「卡在哪一步」
+_FINISHED_PHASES = {
+    TaskStatus.SUCCESS.value,
+    TaskStatus.FAILED.value,
+    TaskStatus.INTERRUPTED.value,
+    TaskStatus.CANCELLED.value,
+}
+
+
+def _resolved_phase(status_content: dict, status: str) -> str:
+    """失败 / 中断时回退到最后一个业务阶段，供前端渲染失败卡第一步。"""
+    if status not in (TaskStatus.FAILED.value, TaskStatus.INTERRUPTED.value):
+        return status
+    events = status_content.get("events")
+    if isinstance(events, list):
+        for event in reversed(events):
+            if not isinstance(event, dict):
+                continue
+            phase = str(event.get("phase") or "")
+            if phase and phase not in _FINISHED_PHASES:
+                return phase
+    explicit = str(status_content.get("phase") or "")
+    return explicit or status
 
 # 图片代理白名单：域名 -> 拉图时需要带的 Referer。
 # 只放行这些图片 CDN，避免 /api/image_proxy 变成可访问任意地址的开放代理。
@@ -195,7 +315,8 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                   link: bool = False, screenshot: bool = False, model_name: str = None, provider_id: str = None,
                   _format: list = None, style: str = None, extras: str = None, video_understanding: bool = False,
                   video_interval=0, grid_size=[], quality_tier: str = None,
-                  note_type: str = None, note_style_type: str = None, note_depth: str = None
+                  note_type: str = None, note_style_type: str = None, note_depth: str = None,
+                  force_cpu: bool = False
                   ):
 
     if not model_name or not provider_id:
@@ -220,7 +341,10 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
         task_dao.claim_run(task_id, run_token)
 
         def _execute_note_task():
-            return NoteGenerator().generate(
+            # force_cpu 只走「用 CPU 继续」这条重试路径；普通任务保持原有构造方式，
+            # 避免影响既有调用方与单测里的 NoteGenerator 替身。
+            generator = NoteGenerator(force_cpu=True) if force_cpu else NoteGenerator()
+            return generator.generate(
                 video_url=video_url,
                 platform=platform,
                 quality=quality,
@@ -497,6 +621,11 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
                 msg="该视频已有进行中的任务，已复用",
             )
 
+        # 「从头重来」：在确认任务确实要重新执行之后才清缓存，避免误删正在跑的任务产物。
+        if data.task_id and data.fresh:
+            _reset_task_caches(task_id)
+            logger.info(f"已清理任务中间产物，从头重跑 (task_id={task_id})")
+
         # 统一先写入 PENDING，表示已进入队列等待串行执行
         NoteGenerator()._update_status(task_id, TaskStatus.PENDING)
 
@@ -510,7 +639,8 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         background_tasks.add_task(run_note_task, task_id, data.video_url, platform, data.quality, data.link,
                                   data.screenshot, data.model_name, data.provider_id, data.format, data.style,
                                   data.extras, data.video_understanding, data.video_interval, data.grid_size,
-                                  data.quality_tier, data.note_type, data.note_style_type, data.note_depth)
+                                  data.quality_tier, data.note_type, data.note_style_type, data.note_depth,
+                                  bool(data.force_cpu))
         return R.success({"task_id": task_id})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -533,6 +663,10 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         # 心跳：最近一次有进展的时间。前端可用它区分「还在跑」和「长时间无进展」
         "last_progress_at": status_content.get("last_progress_at") or status_content.get("updated_at"),
         "is_stalled": _is_stalled(status_content, status),
+        # 失败 / 中断时回退到最后一个业务阶段，失败卡据此展示「卡在哪一步」
+        "phase": _resolved_phase(status_content, status),
+        # 已经产出的中间产物（下载的音频 / 转写文本 / 章节卡 / 草稿），供失败卡展示
+        "artifacts": _artifact_summary(task_id),
         # 内容形态：video / audio / images，前端据此隐藏截图等不适用的产物入口
         "media_type": status_content.get("media_type") or "video",
     }

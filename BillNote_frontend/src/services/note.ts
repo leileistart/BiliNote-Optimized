@@ -20,6 +20,10 @@ export const generateNote = async (data: {
   video_understand?: boolean
   video_interval?: number
   grid_size: Array<number>
+  /** 失败卡重试：用 CPU 继续（后端仅在本地 Whisper 引擎生效） */
+  force_cpu?: boolean
+  /** 失败卡重试：从头重来（后端会清掉音频 / 转写 / 草稿缓存） */
+  fresh?: boolean
 }) => {
   try {
     const response = await request.post('/generate_note', data, { suppressToast: true })
@@ -47,7 +51,7 @@ export const delete_task = async ({ video_id, platform }) => {
   }
 }
 
-export const get_task_status = async (task_id: string) => {
+export const get_task_status = async (task_id: string): Promise<any> => {
   // 用 suppressToast：任务失败/进行中属于"预期内"的状态，不该由拦截器弹 toast
   // （尤其不能弹后端的原始英文异常）。错误展示统一交给进度面板的一行中文提示。
   return await request.get('/task_status/' + task_id, { suppressToast: true })
