@@ -1,0 +1,67 @@
+{
+  "classicVisibleLinks": [
+    {
+      "t": "",
+      "h": "/settings"
+    }
+  ],
+  "classicDockPresent": 1,
+  "classicDockHasProgress": 1,
+  "classicDockClickUrl": "http://127.0.0.1:3015/queue",
+  "sidebarBackUrl": "http://127.0.0.1:3015/",
+  "topButtonUrl": "http://127.0.0.1:3015/",
+  "mobileClassicAnchors": [
+    {
+      "t": "",
+      "h": "/settings"
+    }
+  ],
+  "mobileAfterGearUrl": "http://127.0.0.1:3015/settings/model",
+  "mobileSettingsHasHomeLink": 1,
+  "mobileWorkbenchAnchors": [
+    {
+      "t": "工作台",
+      "h": "/inbox"
+    },
+    {
+      "t": "处理队列2",
+      "h": "/queue"
+    },
+    {
+      "t": "笔记库5",
+      "h": "/library"
+    },
+    {
+      "t": "设置",
+      "h": "/settings"
+    },
+    {
+      "t": "经典生成页",
+      "h": "/"
+    },
+    {
+      "t": "工作台",
+      "h": "/inbox"
+    },
+    {
+      "t": "处理队列",
+      "h": "/queue"
+    },
+    {
+      "t": "笔记库",
+      "h": "/library"
+    },
+    {
+      "t": "设置",
+      "h": "/settings"
+    }
+  ],
+  "mobileWorkbenchGearUrl": "http://127.0.0.1:3015/settings/model",
+  "mobileBackHomeUrl": "http://127.0.0.1:3015/",
+  "tauriFirstRunUrl": "http://127.0.0.1:3015/#/onboarding",
+  "tauriFirstRunTitle": "欢迎使用 BiliNote",
+  "tauriOnboardedUrl": "http://127.0.0.1:3015/",
+  "notFoundH1": [
+    "你好像走丢了哦！～～"
+  ]
+}

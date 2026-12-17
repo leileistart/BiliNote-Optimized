@@ -1,0 +1,1742 @@
+{
+  "desktopHome": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/01-desktop-classic-home.png",
+    "path": "/",
+    "h1": [],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "收起工作区"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "为什么",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": "选择视频平台"
+      },
+      {
+        "text": "deepseek-chat",
+        "title": null,
+        "aria": "选择模型"
+      },
+      {
+        "text": "通用笔记导语 + 30 秒看懂 + 章节详解",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "干货文章观点标题 + 道法术 + 金句",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "决策简报结论 + 事实 + 行动建议",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "教程指南目标 + 步骤 + 坑 + 验证",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更多类型学术、会议纪要、生活记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "精简300~600 字",
+        "title": null,
+        "aria": "笔记深度 精简（300~600 字）"
+      },
+      {
+        "text": "标准800~1800 字",
+        "title": null,
+        "aria": "笔记深度 标准（800~1800 字）"
+      },
+      {
+        "text": "详细2000~4000 字",
+        "title": null,
+        "aria": "笔记深度 详细（2000~4000 字）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "目录"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片跳转"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片截图（需先开启视频理解）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "AI总结"
+      },
+      {
+        "text": "高级选项视频理解、备注",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "生成笔记",
+        "title": "生成笔记",
+        "aria": "生成笔记"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "进行中",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "已完成",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "失败",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "desktopInbox": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/02-desktop-workbench-inbox.png",
+    "path": "/inbox",
+    "h1": [
+      "工作台"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列2",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库5",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      },
+      {
+        "text": "经典生成页",
+        "href": "/"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "生成页",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "粘贴链接",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "上传视频",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更换默认模型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "开始生成笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部队列",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "查看失败卡与日志",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "打开笔记库",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "Obsidian 双链笔记入门：从零建立知识网络用双链把零散笔记连成网络：先写原子笔记，再用 [[ ]] 建立关联，最后用图谱发现空白。2026/12/17 08:55",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "用 LLM 做长文分块的 4 种策略按标题、按语义、按滑窗、按摘要回填：四种分块策略的取舍与实现要点。2026/12/16 09:30",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "RAG 检索质量排查清单召回不准先看切分，再看 embedding，最后看 rerank。2026/12/15 15:10",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "本地部署 Whisper 的显存与速度实测tiny/base/small/medium 四档模型在 8G 显存下的速度与准确率对比。2026/12/14 10:50",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "知识库导出到 Obsidian，查看每次导出记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "每日简报把最近生成的笔记汇总成一页回顾",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 223,
+      "scrollWidth": 223
+    }
+  },
+  "desktopQueue": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/03-desktop-workbench-queue.png",
+    "path": "/queue",
+    "h1": [
+      "处理队列"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列2",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库5",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      },
+      {
+        "text": "经典生成页",
+        "href": "/"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "生成页",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "取消",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "取消",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 223,
+      "scrollWidth": 223
+    }
+  },
+  "desktopLibrary": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/04-desktop-workbench-library.png",
+    "path": "/library",
+    "h1": [
+      "笔记库"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列2",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库5",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      },
+      {
+        "text": "经典生成页",
+        "href": "/"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "生成页",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "卡片视图",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "列表视图",
+        "aria": null
+      },
+      {
+        "text": "全部平台",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部类型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部深度",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部时间",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "最新生成",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "仅收藏",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "取消收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "取消收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 223,
+      "scrollWidth": 223
+    }
+  },
+  "desktopBriefing": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/05-desktop-briefing.png",
+    "path": "/briefing",
+    "h1": [
+      "每日简报",
+      "2026-12-17 每日简报"
+    ],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/settings/knowledge"
+      },
+      {
+        "text": "在 Obsidian 打开",
+        "href": "obsidian://open?path=%2FUsers%2Fdemo%2FVault%2FBiliNote%2FBriefings%2F2026-12-17.md"
+      },
+      {
+        "text": "在 Obsidian 打开",
+        "href": "obsidian://open?path=%2FUsers%2Fdemo%2FVault%2FBiliNote%2FBriefings%2F2026-12-17.md"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "刷新简报",
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "desktopKnowledge": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/06-desktop-settings-knowledge.png",
+    "path": "/settings/knowledge",
+    "h1": [
+      "知识库"
+    ],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/"
+      },
+      {
+        "text": "AI 模型设置",
+        "href": "/settings/model"
+      },
+      {
+        "text": "音频转写配置",
+        "href": "/settings/transcriber"
+      },
+      {
+        "text": "下载配置",
+        "href": "/settings/download"
+      },
+      {
+        "text": "手机投递",
+        "href": "/settings/mobile-capture"
+      },
+      {
+        "text": "知识库",
+        "href": "/settings/knowledge"
+      },
+      {
+        "text": "桌面端",
+        "href": "/settings/desktop"
+      },
+      {
+        "text": "部署监控",
+        "href": "/settings/monitor"
+      },
+      {
+        "text": "关于",
+        "href": "/settings/about"
+      },
+      {
+        "text": "查看今日简报",
+        "href": "/briefing"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "测试路径",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "周日",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "保存设置",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "刷新导出记录",
+        "aria": null
+      },
+      {
+        "text": "预览一次导出",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "desktopDock": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/07-desktop-taskdock-expanded.png",
+    "path": "/inbox",
+    "h1": [
+      "工作台"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列2",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库5",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      },
+      {
+        "text": "经典生成页",
+        "href": "/"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "生成页",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "粘贴链接",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "上传视频",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更换默认模型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "开始生成笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部队列",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "查看失败卡与日志",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "打开笔记库",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "Obsidian 双链笔记入门：从零建立知识网络用双链把零散笔记连成网络：先写原子笔记，再用 [[ ]] 建立关联，最后用图谱发现空白。2026/12/17 08:55",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "用 LLM 做长文分块的 4 种策略按标题、按语义、按滑窗、按摘要回填：四种分块策略的取舍与实现要点。2026/12/16 09:30",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "RAG 检索质量排查清单召回不准先看切分，再看 embedding，最后看 rerank。2026/12/15 15:10",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "本地部署 Whisper 的显存与速度实测tiny/base/small/medium 四档模型在 8G 显存下的速度与准确率对比。2026/12/14 10:50",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "知识库导出到 Obsidian，查看每次导出记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "每日简报把最近生成的笔记汇总成一页回顾",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "收起任务坞"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "从任务坞移除"
+      },
+      {
+        "text": "查看进度",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "从任务坞移除"
+      },
+      {
+        "text": "查看进度",
+        "title": null,
+        "aria": null
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 223,
+      "scrollWidth": 223
+    }
+  },
+  "desktopHomeCollapsed": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/08-desktop-classic-left-collapsed.png",
+    "path": "/",
+    "h1": [],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "收起工作区"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "为什么",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": "选择视频平台"
+      },
+      {
+        "text": "deepseek-chat",
+        "title": null,
+        "aria": "选择模型"
+      },
+      {
+        "text": "通用笔记导语 + 30 秒看懂 + 章节详解",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "干货文章观点标题 + 道法术 + 金句",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "决策简报结论 + 事实 + 行动建议",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "教程指南目标 + 步骤 + 坑 + 验证",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更多类型学术、会议纪要、生活记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "精简300~600 字",
+        "title": null,
+        "aria": "笔记深度 精简（300~600 字）"
+      },
+      {
+        "text": "标准800~1800 字",
+        "title": null,
+        "aria": "笔记深度 标准（800~1800 字）"
+      },
+      {
+        "text": "详细2000~4000 字",
+        "title": null,
+        "aria": "笔记深度 详细（2000~4000 字）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "目录"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片跳转"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片截图（需先开启视频理解）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "AI总结"
+      },
+      {
+        "text": "高级选项视频理解、备注",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "生成笔记",
+        "title": "生成笔记",
+        "aria": "生成笔记"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "进行中",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "已完成",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "失败",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "tabletInbox": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/09-tablet-760-workbench-inbox.png",
+    "path": "/inbox",
+    "h1": [
+      "工作台"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "生成页",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "粘贴链接",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "上传视频",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更换默认模型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "开始生成笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部队列",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "查看失败卡与日志",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "打开笔记库",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "Obsidian 双链笔记入门：从零建立知识网络用双链把零散笔记连成网络：先写原子笔记，再用 [[ ]] 建立关联，最后用图谱发现空白。2026/12/17 08:55",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "用 LLM 做长文分块的 4 种策略按标题、按语义、按滑窗、按摘要回填：四种分块策略的取舍与实现要点。2026/12/16 09:30",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "RAG 检索质量排查清单召回不准先看切分，再看 embedding，最后看 rerank。2026/12/15 15:10",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "本地部署 Whisper 的显存与速度实测tiny/base/small/medium 四档模型在 8G 显存下的速度与准确率对比。2026/12/14 10:50",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "知识库导出到 Obsidian，查看每次导出记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "每日简报把最近生成的笔记汇总成一页回顾",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 0,
+      "scrollWidth": 0
+    }
+  },
+  "mobileHome": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/10-mobile-390-classic-home.png",
+    "path": "/",
+    "h1": [],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "生成",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "历史",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "为什么",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": "选择视频平台"
+      },
+      {
+        "text": "deepseek-chat",
+        "title": null,
+        "aria": "选择模型"
+      },
+      {
+        "text": "通用笔记导语 + 30 秒看懂 + 章节详解",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "干货文章观点标题 + 道法术 + 金句",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "决策简报结论 + 事实 + 行动建议",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "教程指南目标 + 步骤 + 坑 + 验证",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更多类型学术、会议纪要、生活记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "精简300~600 字",
+        "title": null,
+        "aria": "笔记深度 精简（300~600 字）"
+      },
+      {
+        "text": "标准800~1800 字",
+        "title": null,
+        "aria": "笔记深度 标准（800~1800 字）"
+      },
+      {
+        "text": "详细2000~4000 字",
+        "title": null,
+        "aria": "笔记深度 详细（2000~4000 字）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "目录"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片跳转"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "原片截图（需先开启视频理解）"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": "AI总结"
+      },
+      {
+        "text": "高级选项视频理解、备注",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "生成笔记",
+        "title": "生成笔记",
+        "aria": "生成笔记"
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "mobileInbox": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/11-mobile-390-workbench-inbox.png",
+    "path": "/inbox",
+    "h1": [
+      "工作台"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "粘贴链接",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "上传视频",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "哔哩哔哩",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "更换默认模型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "开始生成笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部队列",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "查看失败卡与日志",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "打开笔记库",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "Obsidian 双链笔记入门：从零建立知识网络用双链把零散笔记连成网络：先写原子笔记，再用 [[ ]] 建立关联，最后用图谱发现空白。2026/12/17 08:55",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "用 LLM 做长文分块的 4 种策略按标题、按语义、按滑窗、按摘要回填：四种分块策略的取舍与实现要点。2026/12/16 09:30",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "RAG 检索质量排查清单召回不准先看切分，再看 embedding，最后看 rerank。2026/12/15 15:10",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "本地部署 Whisper 的显存与速度实测tiny/base/small/medium 四档模型在 8G 显存下的速度与准确率对比。2026/12/14 10:50",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "知识库导出到 Obsidian，查看每次导出记录",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "每日简报把最近生成的笔记汇总成一页回顾",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 0,
+      "scrollWidth": 0
+    }
+  },
+  "mobileQueue": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/12-mobile-390-workbench-queue.png",
+    "path": "/queue",
+    "h1": [
+      "处理队列"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "取消",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "取消",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "重试",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "详情",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "笔记",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 0,
+      "scrollWidth": 0
+    }
+  },
+  "mobileLibrary": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/13-mobile-390-workbench-library.png",
+    "path": "/library",
+    "h1": [
+      "笔记库"
+    ],
+    "anchors": [
+      {
+        "text": "工作台",
+        "href": "/inbox"
+      },
+      {
+        "text": "处理队列",
+        "href": "/queue"
+      },
+      {
+        "text": "笔记库",
+        "href": "/library"
+      },
+      {
+        "text": "设置",
+        "href": "/settings"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "设置",
+        "aria": null
+      },
+      {
+        "text": "刷新",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "卡片视图",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "列表视图",
+        "aria": null
+      },
+      {
+        "text": "全部平台",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部类型",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部深度",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "全部时间",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "最新生成",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "仅收藏",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "取消收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "取消收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "收藏",
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": "删除",
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": {
+      "clientWidth": 0,
+      "scrollWidth": 0
+    }
+  },
+  "mobileBriefing": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/14-mobile-390-briefing.png",
+    "path": "/briefing",
+    "h1": [
+      "每日简报",
+      "2026-12-17 每日简报"
+    ],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/settings/knowledge"
+      },
+      {
+        "text": "在 Obsidian 打开",
+        "href": "obsidian://open?path=%2FUsers%2Fdemo%2FVault%2FBiliNote%2FBriefings%2F2026-12-17.md"
+      },
+      {
+        "text": "在 Obsidian 打开",
+        "href": "obsidian://open?path=%2FUsers%2Fdemo%2FVault%2FBiliNote%2FBriefings%2F2026-12-17.md"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": "刷新简报",
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "mobileHomeSettings": {
+    "file": "/workspace/BiliNote-Optimized-83xe5qpn/review-artifacts/note-style-ui/15-mobile-390-classic-settings.png",
+    "path": "/settings/model",
+    "h1": [],
+    "anchors": [
+      {
+        "text": "",
+        "href": "/"
+      },
+      {
+        "text": "AI 模型设置",
+        "href": "/settings/model"
+      },
+      {
+        "text": "音频转写配置",
+        "href": "/settings/transcriber"
+      },
+      {
+        "text": "下载配置",
+        "href": "/settings/download"
+      },
+      {
+        "text": "手机投递",
+        "href": "/settings/mobile-capture"
+      },
+      {
+        "text": "知识库",
+        "href": "/settings/knowledge"
+      },
+      {
+        "text": "桌面端",
+        "href": "/settings/desktop"
+      },
+      {
+        "text": "部署监控",
+        "href": "/settings/monitor"
+      },
+      {
+        "text": "关于",
+        "href": "/settings/about"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "title": "切换到深色模式",
+        "aria": "切换深浅色主题"
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "添加模型供应商",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "",
+        "title": null,
+        "aria": null
+      },
+      {
+        "text": "22 个任务进行中",
+        "title": null,
+        "aria": "展开任务坞"
+      }
+    ],
+    "navOverflow": null
+  },
+  "mobileGenBtn": [
+    {
+      "text": "生成页",
+      "display": "none",
+      "rect": {
+        "w": 0,
+        "h": 0
+      }
+    }
+  ],
+  "mobileNav": {
+    "clientWidth": 0,
+    "scrollWidth": 0,
+    "items": [
+      {
+        "text": "工作台",
+        "href": "/inbox",
+        "w": 0
+      },
+      {
+        "text": "处理队列2",
+        "href": "/queue",
+        "w": 0
+      },
+      {
+        "text": "笔记库5",
+        "href": "/library",
+        "w": 0
+      },
+      {
+        "text": "设置",
+        "href": "/settings",
+        "w": 0
+      }
+    ]
+  }
+}
