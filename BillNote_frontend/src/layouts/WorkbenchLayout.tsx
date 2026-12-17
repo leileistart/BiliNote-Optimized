@@ -1,19 +1,19 @@
 import { FC, useMemo, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
-  Inbox,
+  LayoutDashboard,
   LibraryBig,
   ListChecks,
   Settings,
   Search,
-  Sparkles,
+  Newspaper,
   Tags,
   FolderOpen,
   MessagesSquare,
-  ArrowUpRight,
   RefreshCw,
 } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import ViewSwitch from '@/components/ViewSwitch'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -40,7 +40,7 @@ const WorkbenchLayout: FC = () => {
   const activeCount = useMemo(() => tasks.filter(task => isActiveGroup(task.group)).length, [tasks])
 
   const navItems: NavItem[] = [
-    { label: '工作台', path: '/inbox', icon: <Inbox className="h-4 w-4" /> },
+    { label: '工作台首页', path: '/inbox', icon: <LayoutDashboard className="h-4 w-4" /> },
     {
       label: '处理队列',
       path: '/queue',
@@ -53,6 +53,7 @@ const WorkbenchLayout: FC = () => {
       icon: <LibraryBig className="h-4 w-4" />,
       badge: documentsTotal || undefined,
     },
+    { label: '每日简报', path: '/briefing', icon: <Newspaper className="h-4 w-4" /> },
     { label: '设置', path: '/settings', icon: <Settings className="h-4 w-4" /> },
   ]
 
@@ -79,6 +80,11 @@ const WorkbenchLayout: FC = () => {
               <img src={logo} alt="logo" className="h-full w-full object-contain" />
             </div>
             <div className="text-xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
+          </div>
+
+          {/* 生成 / 工作台双入口：与生成页左侧栏同一套切换 */}
+          <div className="border-b border-border px-3 pb-3">
+            <ViewSwitch className="w-full" />
           </div>
 
           <nav className="flex-1 space-y-1 px-3 py-2">
@@ -112,17 +118,6 @@ const WorkbenchLayout: FC = () => {
               </div>
             ))}
           </nav>
-
-          <div className="border-t border-border p-3">
-            <NavLink
-              to="/"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              经典生成页
-              <ArrowUpRight className="ml-auto h-3.5 w-3.5" />
-            </NavLink>
-          </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -150,15 +145,6 @@ const WorkbenchLayout: FC = () => {
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="hidden h-8 px-2 text-xs sm:flex"
-                onClick={() => navigate('/')}
-              >
-                <Sparkles className="h-4 w-4" />
-                生成页
-              </Button>
               <ThemeToggle />
               <Button
                 variant="ghost"
@@ -172,8 +158,10 @@ const WorkbenchLayout: FC = () => {
             </div>
           </header>
 
-          {/* 移动端导航：横向单行 */}
+          {/* 移动端导航：切换 + 横向单行 */}
           <nav className="bg-background flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1.5 md:hidden">
+            <ViewSwitch />
+            <span className="bg-border mx-1 h-4 w-px shrink-0" aria-hidden="true" />
             {navItems.map(item => (
               <NavLink
                 key={item.path}

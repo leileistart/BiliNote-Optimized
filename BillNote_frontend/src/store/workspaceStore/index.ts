@@ -385,7 +385,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   cancelTask: async taskId => {
     const task = get().tasks.find(item => item.id === taskId)
     if (task?.source === 'local') {
-      toast.error('旧版本地历史任务无法取消，请到生成页重新生成')
+      toast.error('旧版本地历史任务无法取消，请回到「生成」重新提交')
       return
     }
     try {

@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom'
 import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@/components/ui/resizable'
 import type { ImperativePanelHandle } from 'react-resizable-panels'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import ViewSwitch from '@/components/ViewSwitch'
 import DeviceStatusStrip from '@/components/DeviceStatusStrip'
 import { cn } from '@/lib/utils'
 import logo from '@/assets/icon.svg'
@@ -96,7 +97,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   // 小屏（<1024px）：三栏会互相挤压，改成单栏 + 分段切换，内容不再被裁掉
   if (!isDesktop) {
     const tabs = [
-      { key: 'form' as const, label: '生成', icon: <Sparkles className="h-3.5 w-3.5" /> },
+      { key: 'form' as const, label: '输入', icon: <Sparkles className="h-3.5 w-3.5" /> },
       { key: 'note' as const, label: '笔记', icon: null },
       { key: 'history' as const, label: '历史', icon: <HistoryIcon className="h-3.5 w-3.5" /> },
     ]
@@ -110,6 +111,8 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
             <span className="truncate text-base font-bold text-gray-800 dark:text-gray-100">BiliNote</span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {/* 移动端也要能直达工作台，不再依赖宽屏侧栏 */}
+            <ViewSwitch />
             <ThemeToggle />
             <Link
               to="/settings"
@@ -123,7 +126,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
 
         <div
           role="tablist"
-          aria-label="生成页视图"
+          aria-label="生成页分区"
           className="bg-background flex shrink-0 gap-1 border-b border-border px-2 py-1.5"
         >
           {tabs.map(tab => (
@@ -220,6 +223,10 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                 </TooltipProvider>
               </div>
             </header>
+            {/* 生成 / 工作台双入口：桌面端从这里一键切到工作台 */}
+            <div className="border-b border-border px-3 pb-2.5">
+              <ViewSwitch className="w-full" />
+            </div>
             {/* 本次使用 GPU / CPU / 在线转写 + 为什么：放在表单上方，一眼可见且可展开看缺失项 */}
             <DeviceStatusStrip />
             {/* 表单自己管滚动：顶部状态条 + 可滚动字段 + 底部固定操作条 */}
@@ -261,7 +268,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
         >
           <aside className="bg-background flex h-full flex-col overflow-hidden border-r border-border">
             <header className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
-              <span className="text-sm font-medium text-gray-600 dark:text-gray-300">生成历史</span>
+              <span className="text-sm font-medium text-gray-600 dark:text-gray-300">本地历史</span>
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>

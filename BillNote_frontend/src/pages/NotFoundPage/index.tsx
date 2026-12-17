@@ -10,9 +10,9 @@ const NotFoundPage = () => {
     <div className="flex h-full w-full flex-col items-center justify-center overflow-y-auto text-gray-500">
       <div className="text-center">
         <h1 className="mb-4 text-4xl font-bold">你好像走丢了哦！～～</h1>
-        <p className="mb-4 text-lg">请检查你的网址是否正确，或者点击下面的按钮返回首页。</p>
-        <Button onClick={() => navigate('/')} className="hover:underline">
-          返回首页
+        <p className="mb-4 text-lg">请检查你的网址是否正确，或者点击下面的按钮返回工作台。</p>
+        <Button onClick={() => navigate('/inbox')} className="hover:underline">
+          返回工作台
         </Button>
       </div>
       <div>

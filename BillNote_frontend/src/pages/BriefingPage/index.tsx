@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -16,7 +16,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { ThemeToggle } from '@/components/ThemeToggle'
 import { useIsDark } from '@/hooks/useTheme'
 import { createMarkdownComponents } from '@/pages/HomePage/components/note-reading/markdown'
 import {
@@ -66,6 +65,12 @@ function formatGeneratedAt(value?: string | null): string {
 }
 
 export default function Briefing() {
+  const location = useLocation()
+  // 返回按来源走：从知识库设置进来就回设置，其他入口（工作台首页 / 侧栏）都回工作台首页
+  const from = (location.state as { from?: string } | null)?.from
+  const backTo = from || '/inbox'
+  const backLabel = from?.startsWith('/settings') ? '返回知识库设置' : '返回工作台首页'
+
   const [briefing, setBriefing] = useState<BriefingData | null>(null)
   const [status, setStatus] = useState<ViewStatus>('loading')
   const [errorText, setErrorText] = useState<string | null>(null)
@@ -147,8 +152,8 @@ export default function Briefing() {
     <div className="bg-background text-foreground flex h-full flex-col overflow-hidden">
       <header className="border-border bg-background flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <Button variant="ghost" size="icon" asChild title="返回知识库设置">
-            <Link to="/settings/knowledge">
+          <Button variant="ghost" size="icon" asChild title={backLabel}>
+            <Link to={backTo}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -176,7 +181,6 @@ export default function Briefing() {
               </a>
             </Button>
           )}
-          <ThemeToggle />
         </div>
       </header>
 

@@ -264,7 +264,7 @@ export default function Knowledge() {
             </div>
           </div>
           <Button variant="outline" size="sm" asChild className="shrink-0">
-            <Link to="/briefing">
+            <Link to="/briefing" state={{ from: '/settings/knowledge' }}>
               查看今日简报
               <ArrowRight className="ml-1 h-4 w-4" />
             </Link>

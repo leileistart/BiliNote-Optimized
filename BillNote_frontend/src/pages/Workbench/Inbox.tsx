@@ -150,7 +150,7 @@ const InboxPage: FC = () => {
 
   return (
     <PageShell
-      title="工作台"
+      title="工作台首页"
       description="贴一条链接，剩下的交给流水线：下载 → 转写 → 总结 → 出稿。完成后笔记自动进笔记库。"
       actions={
         <Button variant="outline" size="sm" onClick={() => refreshTasks({ page: 1 })} disabled={tasksLoading}>
@@ -464,7 +464,7 @@ const InboxPage: FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/briefing')}
+            onClick={() => navigate('/briefing', { state: { from: '/inbox' } })}
             className="bg-card hover:border-primary/40 flex items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors"
           >
             <div className="bg-primary-light text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">

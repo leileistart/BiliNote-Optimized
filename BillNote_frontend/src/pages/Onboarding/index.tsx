@@ -197,7 +197,7 @@ const Onboarding = () => {
 
   function finish() {
     markOnboarded()
-    // 引导结束后直接落到收件箱（桌面端用 HashRouter，/inbox 就是 #/inbox）
+    // 引导结束后落到工作台首页（桌面端用 HashRouter，/inbox 就是 #/inbox）
     navigate('/inbox', { replace: true })
   }
 
@@ -377,10 +377,10 @@ const Onboarding = () => {
               <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
               <div className="flex items-center gap-3">
                 <button className="text-sm text-muted-foreground hover:text-foreground" onClick={finish}>
-                  跳过，进入收件箱
+                  跳过，进入工作台
                 </button>
                 <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700" onClick={finish}>
-                  完成，进入收件箱
+                  完成，进入工作台
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import './App.css'
 import { lazy, Suspense, useEffect } from 'react'
-import { BrowserRouter, HashRouter, Navigate, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom'
 import { useTaskPolling } from '@/hooks/useTaskPolling.ts'
 import { useCheckBackend } from '@/hooks/useCheckBackend.ts'
 import { useWorkspaceBootstrap } from '@/hooks/useWorkspace.ts'
@@ -27,6 +27,24 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
   // 仅在 Tauri 桌面端拦截；纯 web 端不打扰用户
   if (!isTauri) return <>{children}</>
   if (localStorage.getItem('bilinote-onboarded') !== '1') return <Navigate to="/onboarding" replace />
+  return <>{children}</>
+}
+
+/**
+ * 启动落点：本次打开应用时如果停在 `/`（生成页），先落到工作台首页。
+ *
+ * 只在每个页面生命周期里生效一次：之后用户从切换里点「生成」回到 `/`、
+ * 或用浏览器前进/后退回到 `/` 时都不会再被弹走，生成页仍然保留在 `/`。
+ * Web 与桌面壳（HashRouter）共用这一套，保证两边默认落点一致。
+ */
+let landedThisLaunch = false
+
+function InitialLanding({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    landedThisLaunch = true
+  }, [])
+  if (!landedThisLaunch && pathname === '/') return <Navigate to="/inbox" replace />
   return <>{children}</>
 }
 const Model = lazy(() => import('@/pages/SettingPage/Model.tsx'))
@@ -80,43 +98,46 @@ function App() {
       <StartupBanner />
       <BackendHealthIndicator />
       <Router>
-        <Suspense fallback={<div className="flex h-full items-center justify-center">加载中…</div>}>
-          <Routes>
-            <Route path="/onboarding" element={<Onboarding />} />
-            <Route path="/briefing" element={<BriefingPage />} />
-            <Route path="/" element={<OnboardingGuard><Index /></OnboardingGuard>}>
-              <Route index element={<HomePage />} />
-              <Route element={<WorkbenchLayout />}>
-                <Route path="inbox" element={<InboxPage />} />
-                <Route path="queue" element={<QueuePage />} />
-                <Route path="library" element={<LibraryPage />} />
-                <Route path="library/:id" element={<DocumentDetailPage />} />
-              </Route>
-              <Route path="settings" element={<SettingPage />}>
-                <Route index element={<Navigate to="model" replace />} />
-                <Route path="model" element={<Model />}>
-                  <Route path="new" element={<ProviderForm isCreate />} />
-                  <Route path=":id" element={<ProviderForm />} />
+        <InitialLanding>
+          <Suspense fallback={<div className="flex h-full items-center justify-center">加载中…</div>}>
+            <Routes>
+              <Route path="/onboarding" element={<Onboarding />} />
+              <Route path="/" element={<OnboardingGuard><Index /></OnboardingGuard>}>
+                <Route index element={<HomePage />} />
+                <Route element={<WorkbenchLayout />}>
+                  <Route path="inbox" element={<InboxPage />} />
+                  <Route path="queue" element={<QueuePage />} />
+                  <Route path="library" element={<LibraryPage />} />
+                  <Route path="library/:id" element={<DocumentDetailPage />} />
+                  {/* 简报属于工作台：共用侧栏与「生成 / 工作台」切换 */}
+                  <Route path="briefing" element={<BriefingPage />} />
                 </Route>
-                <Route path="download" element={<Downloader />}>
-                  {/* 只进「下载配置」时右栏默认展示哔哩哔哩，避免整块空白 */}
-                  <Route index element={<Navigate to="bilibili" replace />} />
-                  <Route path=":id" element={<DownloaderForm />} />
+                <Route path="settings" element={<SettingPage />}>
+                  <Route index element={<Navigate to="model" replace />} />
+                  <Route path="model" element={<Model />}>
+                    <Route path="new" element={<ProviderForm isCreate />} />
+                    <Route path=":id" element={<ProviderForm />} />
+                  </Route>
+                  <Route path="download" element={<Downloader />}>
+                    {/* 只进「下载配置」时右栏默认展示哔哩哔哩，避免整块空白 */}
+                    <Route index element={<Navigate to="bilibili" replace />} />
+                    <Route path=":id" element={<DownloaderForm />} />
+                  </Route>
+                  <Route path="transcriber" element={<TranscriberPage />} />
+                  <Route path="knowledge" element={<KnowledgePage />} />
+                  <Route path="mobile-capture" element={<MobileCapturePage />} />
+                  <Route path="desktop" element={<DesktopPage />} />
+                  <Route path="monitor" element={<Monitor />}></Route>
+                  <Route path="about" element={<AboutPage />}></Route>
+                  <Route path="*" element={<NotFoundPage />} />
                 </Route>
-                <Route path="transcriber" element={<TranscriberPage />} />
-                <Route path="knowledge" element={<KnowledgePage />} />
-                <Route path="mobile-capture" element={<MobileCapturePage />} />
-                <Route path="desktop" element={<DesktopPage />} />
-                <Route path="monitor" element={<Monitor />}></Route>
-                <Route path="about" element={<AboutPage />}></Route>
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </Suspense>
-        {/* 全局任务坞：任何页面右下角都能看到进行中 / 刚完成的任务 */}
-        <TaskDock />
+            </Routes>
+          </Suspense>
+          {/* 全局任务坞：任何页面右下角都能看到进行中 / 刚完成的任务 */}
+          <TaskDock />
+        </InitialLanding>
       </Router>
     </>
   )
