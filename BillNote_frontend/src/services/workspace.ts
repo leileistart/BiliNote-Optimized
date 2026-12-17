@@ -112,8 +112,8 @@ export const workspaceApi = {
         keyword: query.keyword,
         platform: query.platform,
         favorite: query.favorite === undefined ? undefined : String(query.favorite),
-        start_date: startDate,
-        end_date: endDate,
+        start_time: startDate,
+        end_time: endDate,
       })}`,
     ),
 

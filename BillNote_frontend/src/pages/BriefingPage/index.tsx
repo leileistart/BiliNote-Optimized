@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -16,8 +16,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { useIsDark } from '@/hooks/useTheme'
+import { createMarkdownComponents } from '@/pages/HomePage/components/note-reading/markdown'
 import {
   Briefing as BriefingData,
   DEFAULT_KNOWLEDGE_CONFIG,
@@ -29,36 +30,11 @@ import {
 
 type ViewStatus = 'loading' | 'ready' | 'empty' | 'failed' | 'generating'
 
-// 简报正文是后端生成的 Markdown，这里只覆盖常用的呈现样式，其余交给浏览器默认
-const markdownComponents: any = {
-  h1: ({ children }: any) => <h1 className="mb-4 text-xl font-semibold">{children}</h1>,
-  h2: ({ children }: any) => (
-    <h2 className="mt-6 mb-3 border-b pb-1 text-lg font-semibold">{children}</h2>
-  ),
-  h3: ({ children }: any) => <h3 className="mt-5 mb-2 text-base font-semibold">{children}</h3>,
-  p: ({ children }: any) => <p className="my-3 leading-7">{children}</p>,
-  ul: ({ children }: any) => <ul className="my-3 ml-5 list-disc space-y-1">{children}</ul>,
-  ol: ({ children }: any) => <ol className="my-3 ml-5 list-decimal space-y-1">{children}</ol>,
-  li: ({ children }: any) => <li className="leading-7">{children}</li>,
-  blockquote: ({ children }: any) => (
-    <blockquote className="border-primary/30 text-muted-foreground my-4 border-l-4 pl-3 italic">
-      {children}
-    </blockquote>
-  ),
-  a: ({ href, children }: any) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-primary underline underline-offset-4"
-    >
-      {children}
-    </a>
-  ),
-  code: ({ children }: any) => (
-    <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs">{children}</code>
-  ),
-}
+/** 后端静态资源根地址：简报里的截图与阅读页走同一条图片地址规则 */
+const BASE_URL = (String(import.meta.env.VITE_API_BASE_URL || '').replace('/api', '') || '').replace(
+  /\/$/,
+  '',
+)
 
 /** 后端给了 obsidian_uri 就直接用，否则用简报文件路径拼一个 open 链接 */
 function buildObsidianUri(briefing: BriefingData | null): string | null {
@@ -95,6 +71,13 @@ export default function Briefing() {
   const [errorText, setErrorText] = useState<string | null>(null)
   const [briefingTime, setBriefingTime] = useState(DEFAULT_KNOWLEDGE_CONFIG.daily_brief_time)
   const [retrying, setRetrying] = useState(false)
+
+  const dark = useIsDark()
+  // 与阅读页共用同一套 Markdown 组件：标题层级、引用、代码块、截图样式完全一致
+  const markdownComponents = useMemo(
+    () => createMarkdownComponents({ baseUrl: BASE_URL, dark }),
+    [dark],
+  )
 
   const applyBriefing = useCallback((data: BriefingData | null) => {
     setBriefing(data)
@@ -197,8 +180,8 @@ export default function Briefing() {
         </div>
       </header>
 
-      <ScrollArea className="flex-1">
-        <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[760px] px-4 py-6 sm:px-6 sm:py-8">
           {status === 'loading' && (
             <Card>
               <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
@@ -297,7 +280,7 @@ export default function Briefing() {
 
               <Card>
                 <CardContent className="py-6">
-                  <div className="markdown-body text-sm leading-7">
+                  <div className="note-prose">
                     <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                       {briefing.content || ''}
                     </ReactMarkdown>
@@ -327,7 +310,7 @@ export default function Briefing() {
             </div>
           )}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   )
 }

@@ -20,6 +20,7 @@ import VideoBanner from '@/pages/HomePage/components/VideoBanner.tsx'
 import NoteCompletionBar from '@/components/NoteCompletionBar'
 import { NoteTocAside, NoteTocDrawer, type TocItem } from './note-reading/NoteToc'
 import NoteLightbox from './note-reading/NoteLightbox'
+import { useIsDark } from '@/hooks/useTheme'
 import {
   buildImageGallery,
   prepareNoteMarkdown,
@@ -75,9 +76,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   const [isWide, setIsWide] = useState(
     () => typeof window === 'undefined' || window.matchMedia(SIDE_PANEL_QUERY).matches,
   )
-  const [isDark, setIsDark] = useState(
-    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
-  )
+  const isDark = useIsDark()
   const [lightbox, setLightbox] = useState<{ items: NoteImageItem[]; index: number } | null>(null)
 
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -105,14 +104,6 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
     },
     [gallery],
   )
-
-  // 代码高亮跟随明暗主题
-  useEffect(() => {
-    const root = document.documentElement
-    const observer = new MutationObserver(() => setIsDark(root.classList.contains('dark')))
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
-  }, [])
 
   // 侧栏与正文是否并排（平板/手机改成单栏切换，避免正文被压窄）
   useEffect(() => {

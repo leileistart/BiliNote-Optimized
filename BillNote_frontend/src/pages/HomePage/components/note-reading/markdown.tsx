@@ -13,7 +13,8 @@ interface MarkdownOptions {
   baseUrl: string
   /** 跟随明暗主题切换代码高亮配色 */
   dark: boolean
-  onOpenImage: (src: string) => void
+  /** 打开灯箱；简报 / 问答等没有灯箱的场景可以不传 */
+  onOpenImage?: (src: string) => void
 }
 
 const ORIGIN_TEXT_RE = /^原片\s*@\s*(\d{1,2}):(\d{2})/

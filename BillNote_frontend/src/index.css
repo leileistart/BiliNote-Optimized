@@ -391,6 +391,49 @@ html {
   padding: 0.25em 0;
 }
 
+/* 问答气泡 / 简报内的紧凑正文：只缩小尺寸，颜色与结构仍由 .note-prose 决定 */
+.note-prose--compact {
+  font-size: 13.5px;
+  line-height: 1.75;
+  letter-spacing: 0;
+}
+.note-prose--compact p {
+  margin-bottom: 0.7em;
+}
+.note-prose--compact h1 {
+  margin: 0 0 0.6em;
+  font-size: 1.2rem;
+}
+.note-prose--compact h2 {
+  margin: 1.2em 0 0.45em;
+  padding-left: 0.5em;
+  font-size: 1.05rem;
+}
+.note-prose--compact h3 {
+  margin: 1em 0 0.4em;
+  font-size: 1rem;
+}
+.note-prose--compact h4 {
+  margin: 0.9em 0 0.35em;
+  font-size: 0.95rem;
+}
+.note-prose--compact ul,
+.note-prose--compact ol {
+  margin: 0.4em 0 0.7em;
+  padding-left: 1.25em;
+}
+.note-prose--compact li {
+  margin: 0.2em 0;
+}
+.note-prose--compact blockquote {
+  margin: 0.8em 0;
+  padding: 0.55em 0.8em;
+}
+.note-prose--compact .note-code-block,
+.note-prose--compact .note-table-wrap {
+  margin: 0.8em 0;
+}
+
 /* 时间戳胶囊：正文里出现多次，保持同一个视觉锚点 */
 .note-time-chip {
   display: inline-flex;
