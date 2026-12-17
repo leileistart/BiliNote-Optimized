@@ -584,3 +584,189 @@ def test_run_note_task_passes_force_cpu_to_generator(isolated_env, monkeypatch):
     )
 
     assert created and created[0].force_cpu is True
+
+
+def test_run_note_task_default_keeps_zero_arg_generator(isolated_env, monkeypatch):
+    """普通任务不能把 force_cpu 传给构造函数：既有替身 / 调用方是零参构造。"""
+    task_dao.create_task("t-nocpu", "bv1", "bilibili", params=_params())
+    created = []
+    generate_kwargs = {}
+
+    class LegacyGenerator:
+        def __init__(self):
+            created.append(self)
+
+        def generate(self, **kwargs):
+            generate_kwargs.update(kwargs)
+            return NoteResult(markdown="# ok", transcript=_transcript(), audio_meta=_audio())
+
+    monkeypatch.setattr(note_router, "NoteGenerator", LegacyGenerator)
+
+    note_router.run_note_task(
+        "t-nocpu",
+        "https://www.bilibili.com/video/BV1xx411c7mD",
+        "bilibili",
+        "medium",
+        model_name="m",
+        provider_id="p",
+    )
+
+    assert created
+    assert generate_kwargs["task_id"] == "t-nocpu"
+    assert generate_kwargs["run_token"]
+
+
+def test_init_transcriber_force_cpu_builds_dedicated_cpu_instance(monkeypatch):
+    """「用 CPU 继续」必须新建 CPU 实例，不能复用可能已按 GPU 初始化的单例。"""
+    from app.transcriber import whisper as whisper_module
+
+    created = []
+
+    class FakeWhisper:
+        def __init__(self, model_size=None, device=None):
+            created.append((model_size, device))
+
+    monkeypatch.setattr(whisper_module, "WhisperTranscriber", FakeWhisper)
+    monkeypatch.setattr(
+        note_service,
+        "get_transcriber",
+        lambda **kwargs: pytest.fail(f"force_cpu 不应走单例缓存：{kwargs}"),
+    )
+
+    generator = note_service.NoteGenerator.__new__(note_service.NoteGenerator)
+    generator.model_size = "tiny"
+    generator.transcriber_type = "fast-whisper"
+    generator.force_cpu = True
+
+    transcriber = generator._init_transcriber()
+
+    assert isinstance(transcriber, FakeWhisper)
+    assert created == [("tiny", "cpu")]
+
+
+def test_init_transcriber_force_cpu_ignored_by_online_transcriber(monkeypatch):
+    """在线引擎没有 CPU / GPU 之分，force_cpu 必须被忽略而不是报错。"""
+    sentinel = object()
+    calls = []
+
+    def fake_get_transcriber(**kwargs):
+        calls.append(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(note_service, "get_transcriber", fake_get_transcriber)
+
+    generator = note_service.NoteGenerator.__new__(note_service.NoteGenerator)
+    generator.model_size = "tiny"
+    generator.transcriber_type = "groq"
+    generator.force_cpu = True
+
+    assert generator._init_transcriber() is sentinel
+    assert calls == [{"transcriber_type": "groq", "model_size": "tiny"}]
+
+
+def test_task_payload_audio_artifact_requires_live_media_file(isolated_env, monkeypatch):
+    """音频 JSON 还在但媒体文件被删掉时，不能谎报「已保留音频」。"""
+    monkeypatch.setattr(note_router, "NOTE_OUTPUT_DIR", str(isolated_env))
+    (isolated_env / "t-gone_audio.json").write_text(
+        json.dumps({"file_path": str(isolated_env / "missing.m4a"), "title": "t"}),
+        encoding="utf-8",
+    )
+
+    artifacts = note_router._task_payload({"status": "FAILED", "events": []}, "t-gone", "FAILED")["artifacts"]
+
+    assert artifacts["audio"] is False
+    assert artifacts["transcript"] is False
+    assert artifacts["transcript_segments"] == 0
+    assert artifacts["chapters"] == 0
+    assert artifacts["draft"] is False
+
+
+class _QueuedGenerator:
+    """只用于 /generate_note 入队阶段：不真正下载 / 转写。"""
+
+    def _update_status(self, *args, **kwargs):
+        return None
+
+
+def _retry_request(**overrides):
+    body = {
+        "video_url": "https://www.bilibili.com/video/BV1xx411c7mD",
+        "platform": "bilibili",
+        "quality": "medium",
+        "model_name": "m",
+        "provider_id": "p",
+        "prefetched_transcript": {
+            "language": "zh",
+            "full_text": "新一轮字幕",
+            "segments": [{"start": 0, "end": 1, "text": "新一轮字幕"}],
+        },
+    }
+    body.update(overrides)
+    return body
+
+
+def test_generate_note_fresh_clears_intermediates_but_keeps_result(isolated_env, monkeypatch):
+    """fresh=True 走端点链路：中间产物被清掉，最终结果与新一轮字幕缓存留下。"""
+    monkeypatch.setattr(note_router, "NOTE_OUTPUT_DIR", str(isolated_env))
+    monkeypatch.setattr(note_router, "NoteGenerator", lambda: _QueuedGenerator())
+    monkeypatch.setattr(note_router, "run_note_task", lambda *args, **kwargs: None)
+
+    task_dao.create_task("t-fresh-api", "bv1", "bilibili", params=_params())
+    task_dao.sync_task_status("t-fresh-api", TaskStatus.FAILED, throttle=False)
+    (isolated_env / "t-fresh-api_audio.json").write_text("{}", encoding="utf-8")
+    (isolated_env / "t-fresh-api_markdown.md").write_text("# 旧草稿", encoding="utf-8")
+    (isolated_env / "t-fresh-api.json").write_text("{\"markdown\": \"# 旧结果\"}", encoding="utf-8")
+    cards = isolated_env / "artifacts" / "t-fresh-api" / "cards"
+    cards.mkdir(parents=True)
+    (cards / "chapter_01.json").write_text("{}", encoding="utf-8")
+
+    app = FastAPI()
+    app.include_router(note_router.router, prefix="/api")
+    client = TestClient(app)
+
+    body = client.post(
+        "/api/generate_note",
+        json=_retry_request(task_id="t-fresh-api", fresh=True),
+    ).json()
+
+    assert body["code"] == 0
+    assert body["data"]["task_id"] == "t-fresh-api"
+    assert not (isolated_env / "t-fresh-api_audio.json").exists()
+    assert not (isolated_env / "t-fresh-api_markdown.md").exists()
+    assert not cards.parent.exists()
+    # 最终结果不属于中间产物，清理时不能连带删掉
+    assert (isolated_env / "t-fresh-api.json").exists()
+    # 预取字幕在清理之后写入：能读到内容说明顺序没反（先清后写）
+    transcript_cache = json.loads(
+        (isolated_env / "t-fresh-api_transcript.json").read_text(encoding="utf-8")
+    )
+    assert transcript_cache["full_text"] == "新一轮字幕"
+
+
+def test_generate_note_fresh_leaves_running_task_untouched(isolated_env, monkeypatch):
+    """任务仍在执行时 fresh 必须被拒（409）且不删任何产物。"""
+    monkeypatch.setattr(note_router, "NOTE_OUTPUT_DIR", str(isolated_env))
+    monkeypatch.setattr(note_router, "NoteGenerator", lambda: _QueuedGenerator())
+    monkeypatch.setattr(note_router, "run_note_task", lambda *args, **kwargs: None)
+
+    task_dao.create_task("t-fresh-run", "bv1", "bilibili", params=_params())
+    cache = isolated_env / "t-fresh-run_transcript.json"
+    cache.write_text(json.dumps({"full_text": "正在用"}), encoding="utf-8")
+
+    app = FastAPI()
+    app.include_router(note_router.router, prefix="/api")
+    client = TestClient(app)
+
+    token = task_run_registry.try_acquire("t-fresh-run")
+    assert token
+    try:
+        body = client.post(
+            "/api/generate_note",
+            json=_retry_request(task_id="t-fresh-run", fresh=True),
+        ).json()
+    finally:
+        task_run_registry.release("t-fresh-run", token)
+
+    assert body["code"] == 409
+    assert cache.exists()
+    assert json.loads(cache.read_text(encoding="utf-8"))["full_text"] == "正在用"
