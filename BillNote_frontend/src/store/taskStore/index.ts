@@ -98,6 +98,8 @@ export interface Task {
   status: TaskStatus
   audioMeta: AudioMeta
   createdAt: string
+  /** 进入终态（成功 / 失败 / 中断 / 取消）的时间：任务坞据此展示「刚完成」并自动沉底 */
+  finishedAt?: string | null
   platform: string
   /** 内容形态：video / images / audio（后端 media_type，缺省不展示标签） */
   mediaType?: string
@@ -162,6 +164,11 @@ interface TaskStore {
 /** 同一任务的重试请求互斥：按钮连点 / 历史列表与失败卡同时点，只发一次。 */
 const retryingTasks = new Set<string>()
 
+const TERMINAL_STATUSES: TaskStatus[] = ['SUCCESS', 'FAILED', 'INTERRUPTED', 'CANCELLED']
+
+const isTerminal = (status?: TaskStatus | null) =>
+  Boolean(status && TERMINAL_STATUSES.includes(status))
+
 export const useTaskStore = create<TaskStore>()(
   persist(
     (set, get) => ({
@@ -208,6 +215,12 @@ export const useTaskStore = create<TaskStore>()(
 
               if (task.status === 'SUCCESS' && data.status === 'SUCCESS') return task
 
+              // 第一次进入终态时记下时间：任务坞用它判断「刚完成」，避免把几小时前的旧任务也翻出来
+              const finishedPatch =
+                data.status && isTerminal(data.status) && task.status !== data.status
+                  ? { finishedAt: new Date().toISOString() }
+                  : {}
+
               // 如果是 markdown 字符串，封装为版本
               if (typeof data.markdown === 'string') {
                 const prev = task.markdown
@@ -244,11 +257,12 @@ export const useTaskStore = create<TaskStore>()(
                 return {
                   ...task,
                   ...data,
+                  ...finishedPatch,
                   markdown: updatedMarkdown,
                 }
               }
 
-              return { ...task, ...data }
+              return { ...task, ...data, ...finishedPatch }
             }),
           })),
 
@@ -345,6 +359,7 @@ export const useTaskStore = create<TaskStore>()(
                   connectionLost: false,
                   pollFailures: 0,
                   streamText: '',
+                  finishedAt: null,
                 }
               : t
           ),

@@ -10,6 +10,7 @@ import StartupBanner from '@/components/SystemDiagnostic/StartupBanner'
 import BackendHealthIndicator from '@/components/BackendHealth/BackendHealthIndicator'
 import Index from '@/pages/Index.tsx'
 import { HomePage } from './pages/HomePage/Home.tsx'
+import TaskDock from '@/components/TaskDock'
 
 // 非首屏页面使用 React.lazy 按需加载
 const Onboarding = lazy(() => import('@/pages/Onboarding'))
@@ -112,6 +113,8 @@ function App() {
             </Route>
           </Routes>
         </Suspense>
+        {/* 全局任务坞：任何页面右下角都能看到进行中 / 刚完成的任务 */}
+        <TaskDock />
       </Router>
     </>
   )

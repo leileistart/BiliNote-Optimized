@@ -134,7 +134,10 @@ export function MarkdownHeader({
           </Select>
         )}
 
-        <Badge variant="secondary" className="bg-pink-100 text-pink-700 hover:bg-pink-200">
+        <Badge
+          variant="secondary"
+          className="bg-pink-100 text-pink-700 hover:bg-pink-200 dark:bg-pink-400/10 dark:text-pink-300 dark:hover:bg-pink-400/20"
+        >
           {modelName}
         </Badge>
         {noteStyleMeta.explicit && (
@@ -154,7 +157,10 @@ export function MarkdownHeader({
           </>
         )}
         {mediaTypeLabel(mediaType) && (
-          <Badge variant="secondary" className="bg-slate-100 text-slate-700 hover:bg-slate-200">
+          <Badge
+            variant="secondary"
+            className="bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-400/10 dark:text-slate-300 dark:hover:bg-slate-400/20"
+          >
             {mediaTypeLabel(mediaType)}
           </Badge>
         )}
@@ -164,8 +170,8 @@ export function MarkdownHeader({
         )}
       </div>
 
-      {/* 右侧操作按钮 */}
-      <div className="flex items-center gap-1">
+      {/* 右侧操作按钮：小屏自动换行，避免最后一个按钮被裁掉 */}
+      <div className="flex flex-wrap items-center gap-1">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>

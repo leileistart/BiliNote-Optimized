@@ -5,10 +5,9 @@ const History = () => {
   const currentTaskId = useTaskStore(state => state.currentTaskId)
   const setCurrentTask = useTaskStore(state => state.setCurrentTask)
 
-  // 面板头由 HomeLayout 提供；HomeLayout 的 ScrollArea 内容高度是 auto，
-  // 这里显式按「面板高度 - 40px 面板头」撑满，列表才能在自身内部单层滚动。
+  // 面板头由 HomeLayout 提供；高度由父级 flex 链决定（不再写死 100dvh，避免小屏 / 动态视口下滚动断裂）。
   return (
-    <div className="flex h-[calc(100dvh-2.5rem)] min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <NoteHistory onSelect={setCurrentTask} selectedId={currentTaskId} />
     </div>
   )

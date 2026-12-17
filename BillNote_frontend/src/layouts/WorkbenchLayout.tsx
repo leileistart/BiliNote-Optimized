@@ -40,7 +40,7 @@ const WorkbenchLayout: FC = () => {
   const activeCount = useMemo(() => tasks.filter(task => isActiveGroup(task.group)).length, [tasks])
 
   const navItems: NavItem[] = [
-    { label: '收件箱', path: '/inbox', icon: <Inbox className="h-4 w-4" /> },
+    { label: '工作台', path: '/inbox', icon: <Inbox className="h-4 w-4" /> },
     {
       label: '处理队列',
       path: '/queue',
@@ -104,12 +104,11 @@ const WorkbenchLayout: FC = () => {
             ].map(item => (
               <div
                 key={item.label}
-                title="本轮暂未开放"
+                title="即将上线"
                 className="text-muted-foreground/60 flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm"
               >
                 {item.icon}
                 <span className="flex-1">{item.label}</span>
-                <span className="text-[10px]">占位</span>
               </div>
             ))}
           </nav>
@@ -194,12 +193,11 @@ const WorkbenchLayout: FC = () => {
             ))}
           </nav>
 
-          {/* 服务端接口未就绪提示 */}
+          {/* 服务端接口未就绪提示：用人话说清「看到的是缓存、可以重试」 */}
           {serverAvailable === false && (
             <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
               <span className="flex-1">
-                后端工作台接口尚未合并（/api/tasks、/api/documents 返回 404），当前展示 IndexedDB
-                缓存与旧版本地历史，写入操作会尝试回退到旧接口。
+                暂时读不到工作台数据，当前展示的是本地缓存的任务与笔记。网络或后端恢复后会自动同步。
               </span>
               <Button
                 size="sm"

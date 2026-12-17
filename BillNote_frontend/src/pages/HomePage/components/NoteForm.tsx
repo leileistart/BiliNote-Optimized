@@ -1135,8 +1135,8 @@ const NoteForm = () => {
             </div>
           </ScrollArea>
 
-          {/* 底部固定操作条 */}
-          <div className="bg-background shrink-0 space-y-2 border-t border-border px-4 py-3">
+          {/* 底部固定操作条：小屏给右下角悬浮任务坞留出空间，避免挡住主按钮 */}
+          <div className="bg-background shrink-0 space-y-2 border-t border-border px-4 pt-3 pb-14 sm:pb-3">
             {!canSubmit && (
               <p className="text-muted-foreground text-xs" aria-live="polite">
                 暂不可生成：{blockers.join('；')}

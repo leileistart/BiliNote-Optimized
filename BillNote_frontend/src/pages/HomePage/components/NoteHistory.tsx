@@ -448,7 +448,7 @@ const NoteHistory: FC<NoteHistoryProps> = ({ onSelect, selectedId }) => {
                 <Inbox className="text-muted-foreground h-5 w-5" />
                 <p className="text-foreground text-xs font-medium">还没有笔记</p>
                 <p className="text-muted-foreground text-[11px]">
-                  在左侧粘贴视频链接，生成第一条笔记
+                  去生成页粘贴视频链接，生成第一条笔记
                 </p>
               </>
             ) : (

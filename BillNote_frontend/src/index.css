@@ -7,11 +7,19 @@ html, body, #root {
   overflow: hidden;
 }
 
+/* 路由懒加载 / Suspense 切页时 #root 会短暂只剩 html 背景，
+   这里显式给根节点上底色，暗色下不会闪白或出现「背景断裂」。 */
+#root {
+  background-color: var(--background);
+}
+
 /* 窗口底色跟随主题：暗色下即便 React 还没渲染完、或内容比窗口矮，
    桌面端 WebView 也不会露出整块白色（用户反馈的「底部白块」）。 */
 html {
   background-color: var(--background);
   color-scheme: light;
+  /* 关掉滚动链式回弹，避免触控板/触摸屏把页面拉出白底 */
+  overscroll-behavior: none;
 }
 html.dark {
   background-color: var(--background);

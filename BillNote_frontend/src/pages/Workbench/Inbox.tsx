@@ -2,9 +2,11 @@ import { FC, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
+  BookOpen,
   Inbox as InboxIcon,
   Link2,
   Loader2,
+  Newspaper,
   RotateCcw,
   Sparkles,
   UploadCloud,
@@ -23,7 +25,7 @@ import { uploadFile } from '@/services/upload'
 import { useModelStore } from '@/store/modelStore'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
-import { detectPlatform, formatDateTime, isActiveGroup } from '@/lib/workspace'
+import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { videoPlatforms } from '@/constant/note'
 import { PageShell, PlatformBadge, ProgressBar, SectionTitle } from './components/shared'
 
@@ -40,6 +42,8 @@ const InboxPage: FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const tasks = useWorkspaceStore(state => state.tasks)
+  const documents = useWorkspaceStore(state => state.documents)
+  const documentsTotal = useWorkspaceStore(state => state.documentsTotal)
   const tasksLoading = useWorkspaceStore(state => state.tasksLoading)
   const taskError = useWorkspaceStore(state => state.taskError)
   const refreshTasks = useWorkspaceStore(state => state.refreshTasks)
@@ -78,6 +82,15 @@ const InboxPage: FC = () => {
     [tasks],
   )
   const failedTasks = useMemo(() => tasks.filter(task => task.group === 'failed').slice(0, 6), [tasks])
+
+  // 最近成果：工作台首屏直接能看到「刚加工出来的笔记」，而不是只有任务列表
+  const recentDocuments = useMemo(
+    () =>
+      [...documents]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 4),
+    [documents],
+  )
 
   const handleUrlChange = (value: string) => {
     setUrl(value)
@@ -137,8 +150,8 @@ const InboxPage: FC = () => {
 
   return (
     <PageShell
-      title="收件箱"
-      description="粘贴链接或上传视频，加入处理队列。默认使用全局默认模型与精简策略，无需在这里选模型。"
+      title="工作台"
+      description="贴一条链接，剩下的交给流水线：下载 → 转写 → 总结 → 出稿。完成后笔记自动进笔记库。"
       actions={
         <Button variant="outline" size="sm" onClick={() => refreshTasks({ page: 1 })} disabled={tasksLoading}>
           {tasksLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -146,17 +159,17 @@ const InboxPage: FC = () => {
         </Button>
       }
     >
-      <div className="mx-auto w-full max-w-3xl space-y-6">
-        {/* 提交区 */}
+      <div className="mx-auto w-full max-w-5xl space-y-6">
+        {/* 1. 生成入口：首屏权重最高 */}
         <section className="bg-card rounded-xl border border-border p-4 shadow-sm sm:p-5">
-          <div className="mb-4 flex items-start gap-3">
+          <div className="mb-3 flex items-start gap-3">
             <div className="bg-primary-light text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold">新建处理任务</h2>
+              <h2 className="text-sm font-semibold">把一条链接，变成一篇能用的笔记</h2>
               <p className="text-muted-foreground mt-0.5 text-xs">
-                平台会根据链接自动识别，也可手动切换。
+                平台会按链接自动识别，也可以上传本地视频；默认用全局默认模型和精简深度。
               </p>
             </div>
           </div>
@@ -276,13 +289,15 @@ const InboxPage: FC = () => {
             </div>
             <Button onClick={handleSubmit} disabled={submitting || uploading}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              加入处理队列
+              开始生成笔记
             </Button>
           </div>
 
           {lastTaskId && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200">
-              <span className="flex-1">已加入处理队列（task_id: {lastTaskId.slice(0, 8)}…）</span>
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <span className="flex-1">
+                已加入队列，正在处理。右下角「任务坞」可以随时看进度，不用守着这一页。
+              </span>
               <button
                 type="button"
                 className="inline-flex items-center gap-1 underline underline-offset-4"
@@ -299,10 +314,10 @@ const InboxPage: FC = () => {
           )}
         </section>
 
-        {/* 待处理 */}
+        {/* 进行中：与任务坞 / 历史列表同一套阶段文案 */}
         <section>
           <SectionTitle
-            title="待处理"
+            title="进行中"
             count={activeTasks.length}
             right={
               <button
@@ -316,37 +331,42 @@ const InboxPage: FC = () => {
           />
           {activeTasks.length === 0 ? (
             <div className="text-muted-foreground rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs">
-              当前没有排队或进行中的任务
+              现在没有正在跑的任务。贴一条链接，工作台会自动排队并在这里显示阶段和进度。
             </div>
           ) : (
             <div className="space-y-2">
-              {activeTasks.map(task => (
-                <div
-                  key={task.id}
-                  className="bg-card hover:bg-accent/40 cursor-pointer rounded-lg border border-border p-3 transition-colors"
-                  onClick={() => navigate('/queue')}
-                >
-                  <div className="flex items-center gap-2">
-                    <PlatformBadge platform={task.platform} />
-                    <span className="min-w-0 flex-1 truncate text-sm">{task.title}</span>
-                    <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-                      {task.stage || '处理中'}
-                      {typeof task.progress === 'number' ? ` · ${task.progress}%` : ''}
-                    </span>
+              {activeTasks.map(task => {
+                const stageText = stageLabel(task.status, task.sub) || task.stage || '处理中'
+                const showProgress =
+                  typeof task.progress === 'number' && !stageText.includes('%')
+                return (
+                  <div
+                    key={task.id}
+                    className="bg-card hover:bg-accent/40 cursor-pointer rounded-lg border border-border p-3 transition-colors"
+                    onClick={() => navigate('/queue')}
+                  >
+                    <div className="flex items-center gap-2">
+                      <PlatformBadge platform={task.platform} />
+                      <span className="min-w-0 flex-1 truncate text-sm">{task.title}</span>
+                      <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                        {stageText}
+                        {showProgress ? ` · ${task.progress}%` : ''}
+                      </span>
+                    </div>
+                    <ProgressBar className="mt-2" value={task.progress} />
                   </div>
-                  <ProgressBar className="mt-2" value={task.progress} />
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
 
-        {/* 失败待重试 */}
+        {/* 需要处理：失败任务，直接给重试与日志入口 */}
         <section>
-          <SectionTitle title="失败待重试" count={failedTasks.length} />
+          <SectionTitle title="需要处理" count={failedTasks.length} />
           {failedTasks.length === 0 ? (
             <div className="text-muted-foreground rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs">
-              没有失败的任务
+              没有失败的任务。真失败时，这里会写清「卡在哪一步、为什么」，并给出一键重试。
             </div>
           ) : (
             <div className="space-y-2">
@@ -373,7 +393,7 @@ const InboxPage: FC = () => {
                       className="text-muted-foreground hover:text-foreground text-xs"
                       onClick={() => navigate('/queue')}
                     >
-                      去队列查看日志
+                      查看失败卡与日志
                     </button>
                   </div>
                 </div>
@@ -382,9 +402,85 @@ const InboxPage: FC = () => {
           )}
         </section>
 
+        {/* 最近成果：加工出来的笔记，直接可读 */}
+        <section>
+          <SectionTitle
+            title="最近生成"
+            count={documentsTotal || undefined}
+            right={
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-foreground text-xs"
+                onClick={() => navigate('/library')}
+              >
+                打开笔记库
+              </button>
+            }
+          />
+          {recentDocuments.length === 0 ? (
+            <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs">
+              <BookOpen className="h-4 w-4" />
+              <p>笔记库还是空的。用上面的输入框提交第一条，生成完成后会自动出现在这里。</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {recentDocuments.map(doc => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => navigate(`/library/${doc.id}`)}
+                  className="bg-card hover:border-primary/40 hover:bg-accent/30 flex min-w-0 items-start gap-2 rounded-lg border border-border p-3 text-left transition-colors"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-1 text-sm font-medium">{doc.title}</p>
+                    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                      {doc.summary || '暂无摘要'}
+                    </p>
+                  </div>
+                  <span className="text-muted-foreground shrink-0 text-[11px]">
+                    {formatDateTime(doc.createdAt)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 知识库 / 简报：把「加工完的笔记」继续用起来 */}
+        <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => navigate('/settings/knowledge')}
+            className="bg-card hover:border-primary/40 flex items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors"
+          >
+            <div className="bg-primary-light text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+              <BookOpen className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">知识库</p>
+              <p className="text-muted-foreground text-xs">导出到 Obsidian，查看每次导出记录</p>
+            </div>
+            <ArrowRight className="text-muted-foreground h-4 w-4 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/briefing')}
+            className="bg-card hover:border-primary/40 flex items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors"
+          >
+            <div className="bg-primary-light text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+              <Newspaper className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">每日简报</p>
+              <p className="text-muted-foreground text-xs">把最近生成的笔记汇总成一页回顾</p>
+            </div>
+            <ArrowRight className="text-muted-foreground h-4 w-4 shrink-0" />
+          </button>
+        </section>
+
         <div className="text-muted-foreground flex items-center justify-center gap-1 pb-2 text-[11px]">
           <InboxIcon className="h-3 w-3" />
-          提交后自动进入「解析 → 转写 → 总结」流程，可随时在「处理队列」查看进度
+          提交后自动走「下载 → 转写 → 总结 → 出稿」，可随时在右下角任务坞查看进度
         </div>
       </div>
     </PageShell>

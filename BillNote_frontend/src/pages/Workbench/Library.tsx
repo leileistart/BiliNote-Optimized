@@ -291,13 +291,13 @@ const LibraryPage: FC = () => {
           title={hasFilters ? '没有符合条件的笔记' : '笔记库还是空的'}
           description={
             serverAvailable === false
-              ? '后端工作台接口未就绪，且本地没有可展示的笔记缓存。完成一次生成后，旧版历史会自动出现在这里。'
-              : '在收件箱提交一个视频，生成完成后笔记会自动进入笔记库。'
+              ? '暂时读不到笔记库数据，本地也没有可展示的缓存。完成一次生成后，笔记会自动出现在这里。'
+              : '在工作台提交一个视频，生成完成后笔记会自动进入笔记库。'
           }
           action={
             !hasFilters ? (
               <Button size="sm" onClick={() => navigate('/inbox')}>
-                去收件箱
+                去工作台开始
               </Button>
             ) : undefined
           }

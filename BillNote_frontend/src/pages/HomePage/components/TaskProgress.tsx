@@ -14,62 +14,12 @@ import {
   isRunningStatus,
   listRetainedArtifacts,
 } from '@/lib/taskFailure'
+import { STAGE_FLOW, getTaskStageView, stageStepLabel } from '@/lib/taskPhases'
 
-const VIDEO_STEPS = [
-  { label: '解析链接', key: 'PARSING' },
-  { label: '下载音频', key: 'DOWNLOADING' },
-  { label: '转写文字', key: 'TRANSCRIBING' },
-  { label: '总结内容', key: 'SUMMARIZING' },
-  { label: '保存完成', key: 'SUCCESS' },
-]
-
-/**
- * 图文没有视频下载 / 缩略图环节，纯音频也没有画面截图环节；
- * 按 media_type 换一套阶段文案，避免图文、播客任务出现「已下载视频 / 已生成缩略图」这类无意义阶段。
- */
-const IMAGE_TEXT_STEPS = [
-  { label: '解析链接', key: 'PARSING' },
-  { label: '抓取图文', key: 'DOWNLOADING' },
-  { label: '整理文字', key: 'TRANSCRIBING' },
-  { label: '总结内容', key: 'SUMMARIZING' },
-  { label: '保存完成', key: 'SUCCESS' },
-]
-
-const AUDIO_STEPS = [
-  { label: '解析链接', key: 'PARSING' },
-  { label: '获取音频', key: 'DOWNLOADING' },
-  { label: '转写文字', key: 'TRANSCRIBING' },
-  { label: '总结内容', key: 'SUMMARIZING' },
-  { label: '保存完成', key: 'SUCCESS' },
-]
-
+// 阶段文案与任务坞 / 工作台 / 历史列表共用 @/lib/taskPhases：
+// 四个加工阶段固定为 下载 → 转写 → 总结 → 出稿，具体用词按 mediaType 微调。
 const stepsForMedia = (mediaType?: string) =>
-  mediaType === 'images'
-    ? IMAGE_TEXT_STEPS
-    : mediaType === 'audio'
-      ? AUDIO_STEPS
-      : VIDEO_STEPS
-
-/** 后端状态 → 进度条步骤 key（PENDING/RUNNING 等未知状态归到第一步，保证一提交就点亮） */
-const mapStatusToStepKey = (status: string): string => {
-  switch (status) {
-    case 'PENDING':
-    case 'RUNNING':
-    case 'PARSING':
-      return 'PARSING'
-    case 'DOWNLOADING':
-      return 'DOWNLOADING'
-    case 'TRANSCRIBING':
-      return 'TRANSCRIBING'
-    case 'SUMMARIZING':
-    case 'SAVING':
-      return 'SUMMARIZING'
-    case 'SUCCESS':
-      return 'SUCCESS'
-    default:
-      return 'PARSING'
-  }
-}
+  STAGE_FLOW.map(stage => ({ key: stage, label: stageStepLabel(stage, mediaType) }))
 
 /** 事件级别 → 图标 + 文字颜色（浅色/深色主题都可读） */
 const LEVEL_STYLE: Record<string, { icon: string; cls: string }> = {
@@ -145,56 +95,19 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
     setDismissedStallAnchor(null)
   }, [task.id])
 
-  // "现在在干嘛"：取最后一条事件的中文文案（文案由后端统一维护，前端不做二次翻译）
+  // "现在在干嘛"：取最后一条事件的中文文案（文案由后端统一维护，前端不做二次翻译），
+  // 没有日志时用统一阶段文案兜底，与任务坞说同一句话。
   const latest = events.length > 0 ? events[events.length - 1] : null
-  const currentText =
-    latest?.message ||
-    (
-      {
-        PENDING: '任务排队中，马上开始…',
-        PARSING: '正在解析视频链接…',
-        DOWNLOADING:
-          task.mediaType === 'images'
-            ? '正在抓取图文…'
-            : task.mediaType === 'audio'
-              ? '正在获取音频…'
-              : '正在下载音频…',
-        TRANSCRIBING: task.mediaType === 'images' ? '正在整理文字…' : '正在转录音频…',
-        SUMMARIZING: '正在总结内容…',
-        SAVING: '正在保存笔记…',
-      } as Record<string, string>
-    )[task.status] || '正在处理…'
+  const stageView = useMemo(() => getTaskStageView(task), [task])
+  const currentText = latest?.message || stageView.text
 
   const progress = task.progress ?? null
-
-  // 失败卡：卡在哪一步。优先用后端 phase，其次用最后一条业务日志的阶段。
-  const lastBusinessPhase = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const phase = events[i]?.phase
-      if (
-        phase &&
-        !['SUCCESS', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(String(phase).toUpperCase())
-      ) {
-        return phase
-      }
-    }
-    return null
-  }, [events])
 
   const failure = useMemo(() => getFailureCopy(task), [task])
   const retained = useMemo(() => listRetainedArtifacts(task.artifacts), [task.artifacts])
   const resume = getResumeAction(task.artifacts)
 
-  const stepKey = failed
-    ? {
-        queued: 'PARSING',
-        download: 'DOWNLOADING',
-        transcribe: 'TRANSCRIBING',
-        summarize: 'SUMMARIZING',
-        render: 'SAVING',
-        unknown: 'PARSING',
-      }[failure.stage]
-    : mapStatusToStepKey(task.failedPhase || lastBusinessPhase || task.status)
+  const stepKey = stageView.stage
 
   const handleRetry = async (kind: 'resume' | 'restart') => {
     if (action) return

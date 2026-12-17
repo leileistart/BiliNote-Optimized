@@ -28,6 +28,12 @@ export const HomePage: FC = () => {
     }
   }, [currentTask, currentTask?.status])
 
+  // 小屏上任务开始 / 失败 / 完成时自动切到「笔记」页签，不用用户自己找结果
+  useEffect(() => {
+    if (status === 'idle') return
+    window.dispatchEvent(new CustomEvent('bilinote:show-preview'))
+  }, [status, currentTask?.id])
+
   // useEffect( () => {
   //     get_task_status('d4e87938-c066-48a0-bbd5-9bec40d53354').then(res=>{
   //         console.log('res1',res)

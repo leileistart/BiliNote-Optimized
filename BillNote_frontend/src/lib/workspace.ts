@@ -11,6 +11,7 @@ import type {
   WorkspaceTask,
 } from '@/types/workspace'
 import { normalizeMediaType } from '@/constant/note'
+import { statusText } from '@/lib/taskPhases'
 
 /* ------------------------------------------------------------------ */
 /* 基础工具                                                            */
@@ -96,27 +97,10 @@ const STATUS_LABEL: Record<TaskStatusGroup, string> = {
 
 export const statusLabel = (group: TaskStatusGroup) => STATUS_LABEL[group]
 
-const STAGE_LABEL: Record<string, string> = {
-  PENDING: '等待开始',
-  QUEUED: '排队中',
-  WAITING: '排队中',
-  RUNNING: '处理中',
-  PARSING: '解析链接',
-  DOWNLOADING: '下载音频',
-  TRANSCRIBING: '转写文字',
-  SUMMARIZING: '总结内容',
-  SAVING: '保存笔记',
-  PROCESSING: '处理中',
-  SUCCESS: '已完成',
-  FAILED: '已失败',
-  INTERRUPTED: '已中断（可重试）',
-  CANCELED: '已取消',
-  CANCELLED: '已取消',
-}
-
+/** 阶段文案与生成页 / 任务坞共用 @/lib/taskPhases，避免同一步在三处叫法不同。 */
 export const stageLabel = (status: string, sub?: string) => {
   if (sub && /[\u4e00-\u9fa5]/.test(sub)) return sub
-  return STAGE_LABEL[(status || '').toUpperCase()] || sub || '处理中'
+  return statusText(status, sub || '处理中')
 }
 
 const PLATFORM_LABEL: Record<string, string> = {

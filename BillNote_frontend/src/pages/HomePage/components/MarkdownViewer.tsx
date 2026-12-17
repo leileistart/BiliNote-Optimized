@@ -22,6 +22,7 @@ import TranscriptViewer from '@/pages/HomePage/components/transcriptViewer.tsx'
 import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent.tsx'
 import ChatPanel from '@/pages/HomePage/components/ChatPanel.tsx'
 import VideoBanner from '@/pages/HomePage/components/VideoBanner.tsx'
+import NoteCompletionBar from '@/components/NoteCompletionBar'
 import type { NoteViewTask } from '@/types/workspace'
 
 interface VersionNote {
@@ -388,21 +389,24 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
   }
 
   if (status === 'loading' && currentTask) {
-    // 细颗粒进度：5 步进度条 + "现在在干嘛"（含百分比）+ 折叠执行日志
+    // 细颗粒进度：4 步进度条 + "现在在干嘛"（含百分比）+ 折叠执行日志
+    // 小屏 / 矮窗口下内容会比可视区高，这里必须允许滚动，不能再垂直居中裁掉底部
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center p-6 text-neutral-500">
-        <TaskProgress task={currentTask as any} />
+      <div className="flex h-full w-full flex-col overflow-y-auto p-3 text-muted-foreground sm:p-6">
+        <div className="m-auto w-full max-w-xl">
+          <TaskProgress task={currentTask as any} />
+        </div>
       </div>
     )
   }
 
   if (status === 'idle') {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center space-y-3 text-neutral-500">
+      <div className="flex h-full w-full flex-col items-center justify-center space-y-3 overflow-y-auto p-4 text-muted-foreground">
         <Idle />
         <div className="text-center">
-          <p className="text-lg font-bold">输入视频 / 图文 / 播客链接并点击「生成笔记」</p>
-          <p className="mt-2 text-xs text-neutral-500">
+          <p className="text-lg font-bold text-foreground">输入视频 / 图文 / 播客链接并点击「生成笔记」</p>
+          <p className="mt-2 text-xs text-muted-foreground">
             支持哔哩哔哩、YouTube、抖音、快手、小红书、小宇宙播客
           </p>
         </div>
@@ -412,17 +416,23 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task }) => {
 
   if (status === 'failed' && !isMultiVersion) {
     // 失败：一行中文说明（出了什么事 + 该怎么办）+ 重试按钮 + 可展开日志
-    // 不再显示"请检查后台或稍后再试"这种等于没说的话
+    // 失败卡本身较高，容器允许滚动，避免底部按钮被窗口裁掉
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-neutral-500">
-        <Error />
-        {currentTask && <TaskProgress task={currentTask as any} />}
+      <div className="flex h-full w-full flex-col overflow-y-auto p-3 text-muted-foreground sm:p-6">
+        <div className="m-auto w-full max-w-xl space-y-3">
+          <div className="flex justify-center">
+            <Error />
+          </div>
+          {currentTask && <TaskProgress task={currentTask as any} />}
+        </div>
       </div>
     )
   }
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
+      {/* 完成闭环：只在生成页的当前任务上出现，笔记库详情页不重复展示 */}
+      {!task && currentTask && <NoteCompletionBar task={currentTask as any} />}
       <MarkdownHeader
         currentTask={currentTask as any}
         isMultiVersion={isMultiVersion}

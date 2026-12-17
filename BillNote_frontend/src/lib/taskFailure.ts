@@ -5,16 +5,20 @@
  * 说同样的话，避免两处各写一份中文，出现「列表说转写失败、卡片说下载失败」。
  */
 import type { Task, TaskArtifacts, TaskStatus } from '@/store/taskStore'
+import {
+  STAGE_LABEL,
+  resolveFailureStage,
+  resolveRunningStage,
+  statusText,
+  type StageKey,
+} from '@/lib/taskPhases'
 
-export type FailureStageKey = 'queued' | 'download' | 'transcribe' | 'summarize' | 'render' | 'unknown'
+export type FailureStageKey = StageKey
 
+/** 与任务坞 / 工作台共用同一组阶段名，只有失败卡多一个「排队等待」的长写法。 */
 export const FAILURE_STAGE_LABEL: Record<FailureStageKey, string> = {
+  ...STAGE_LABEL,
   queued: '排队等待',
-  download: '下载',
-  transcribe: '转写',
-  summarize: '总结',
-  render: '出稿',
-  unknown: '处理中',
 }
 
 /** 各阶段「多久没进展算卡住」：转写 60s / 总结 90s / 下载 120s。 */
@@ -29,64 +33,15 @@ export const STALL_THRESHOLD_SECONDS: Record<FailureStageKey, number> = {
 
 export type TaskTone = 'running' | 'success' | 'failed' | 'stalled'
 
-/** 后端阶段 → 失败卡 / 列表共用的步骤。 */
-const PHASE_TO_STAGE: Record<string, FailureStageKey> = {
-  PENDING: 'queued',
-  QUEUED: 'queued',
-  RUNNING: 'queued',
-  WAITING: 'queued',
-  PARSING: 'download',
-  DOWNLOADING: 'download',
-  TRANSCRIBING: 'transcribe',
-  SUMMARIZING: 'summarize',
-  FORMATTING: 'summarize',
-  SAVING: 'render',
-}
-
-const stageOfPhase = (phase?: string | null): FailureStageKey | null => {
-  const key = String(phase || '').toUpperCase()
-  return key ? PHASE_TO_STAGE[key] ?? null : null
-}
-
 export const isRunningStatus = (status?: string | null) =>
   status !== 'SUCCESS' && status !== 'FAILED' && status !== 'INTERRUPTED' && status !== 'CANCELLED'
 
 export const isFailedStatus = (status?: string | null) =>
   status === 'FAILED' || status === 'INTERRUPTED' || status === 'CANCELLED'
 
-/** 最后一个业务阶段：失败 / 中断时优先看后端 phase，其次看最后一条非终态日志。 */
-export const resolveFailureStage = (
-  task: Pick<Task, 'status' | 'failedPhase' | 'events'>
-): FailureStageKey => {
-  const explicit = stageOfPhase(task.failedPhase)
-  if (explicit) return explicit
-
-  const events = task.events || []
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const phase = events[i]?.phase
-    if (
-      phase &&
-      !['SUCCESS', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(String(phase).toUpperCase())
-    ) {
-      const stage = stageOfPhase(phase)
-      if (stage) return stage
-    }
-  }
-
-  return stageOfPhase(task.status) ?? 'unknown'
-}
-
-/** 进行中任务当前所在阶段（卡住提示用）。 */
-export const resolveRunningStage = (task: Pick<Task, 'status' | 'events'>): FailureStageKey => {
-  const direct = stageOfPhase(task.status)
-  if (direct) return direct
-  const events = task.events || []
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const stage = stageOfPhase(events[i]?.phase)
-    if (stage) return stage
-  }
-  return 'unknown'
-}
+// 阶段判定与文案统一在 @/lib/taskPhases，这里只做「失败卡语义」的再导出，
+// 保证失败卡、任务坞、历史列表说同一句话。
+export { resolveFailureStage, resolveRunningStage }
 
 interface CodeCopy {
   what: string
@@ -379,7 +334,7 @@ export const getTaskStatusMeta = (task: Task) => {
   if (task.status === 'FAILED') return { label: '失败', tone: 'failed' as TaskTone }
   if (task.status === 'CANCELLED') return { label: '已取消', tone: 'failed' as TaskTone }
   return {
-    label: RUNNING_LABEL[task.status as TaskStatus] ?? '处理中',
+    label: RUNNING_LABEL[task.status as TaskStatus] ?? statusText(task.status),
     tone: 'running' as TaskTone,
   }
 }

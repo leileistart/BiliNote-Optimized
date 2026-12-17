@@ -19,7 +19,8 @@ export const PageShell: FC<{
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">{children}</div>
+    {/* 底部留白：右下角任务坞是悬浮的，别把最后一行按钮压在下面 */}
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-20 sm:px-6 sm:pb-8">{children}</div>
   </div>
 )
 
