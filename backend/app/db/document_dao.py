@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Iterable, Optional
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_, select
 
 from app.db.engine import get_db
 from app.db.models.documents import (
@@ -19,6 +19,7 @@ from app.db.models.documents import (
     Tag,
 )
 from app.db.models.tasks import Task
+from app.gpt.note_style import LEGACY_STYLE_MAP
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -249,6 +250,9 @@ def list_documents(
     collection_id: Optional[int] = None,
     start_time: Optional[str] = None,
     end_time: Optional[str] = None,
+    note_style_type: Optional[str] = None,
+    note_depth: Optional[str] = None,
+    sort: Optional[str] = None,
     page: int = 1,
     page_size: int = 20,
     order_by: str = "-created_at",
@@ -267,21 +271,44 @@ def list_documents(
 
     start = parse_time_bound(start_time, is_end=False)
     end = parse_time_bound(end_time, is_end=True)
+    # sort 是新的显式排序参数；未知值直接报错，避免静默回退到默认排序让调用方以为生效了
+    resolved_sort = _resolve_sort(sort)
 
     with _session() as db:
         query = db.query(Document)
+        # 类型 / 深度筛选要联任务表：老数据的两列可能为 NULL，需要用任务参数里的旧 style 兜底
+        if note_style_type or note_depth:
+            query = query.outerjoin(
+                Task, Task.task_id == func.coalesce(Document.task_id, Document.document_id)
+            )
+            effective_type, effective_depth = _effective_style_expressions()
+            if note_style_type:
+                query = query.filter(effective_type == note_style_type)
+            if note_depth:
+                query = query.filter(effective_depth == note_depth)
+
         if platform:
             query = query.filter(Document.platform == platform)
         if favorite is not None:
             query = query.filter(Document.favorite == bool(favorite))
         if keyword:
             like = f"%{keyword.strip()}%"
+            # 关键词覆盖标题 / 来源（平台、原始链接）/ 标签；摘要、视频 ID、文档 ID 保留
+            # 是为了兼容历史调用方按 ID 搜索的行为
+            tagged_ids = (
+                select(DocumentTag.document_id)
+                .join(Tag, Tag.id == DocumentTag.tag_id)
+                .where(Tag.name.like(like))
+            )
             query = query.filter(
                 or_(
                     Document.title.like(like),
                     Document.summary.like(like),
                     Document.video_id.like(like),
                     Document.document_id.like(like),
+                    Document.platform.like(like),
+                    Document.source_url.like(like),
+                    Document.id.in_(tagged_ids),
                 )
             )
         if tag_id is not None:
@@ -306,9 +333,31 @@ def list_documents(
         query = query.distinct()
 
         total = query.count()
-        order_column, descending = _resolve_order(order_by)
+        if resolved_sort:
+            order_column, descending, nulls_last = resolved_sort
+            order_clauses = []
+            if nulls_last:
+                # 没有时长的笔记在两个方向下都排在最后，和原来的前端排序保持一致
+                order_clauses.append(
+                    case(
+                        (
+                            or_(Document.duration.is_(None), Document.duration <= 0),
+                            1,
+                        ),
+                        else_=0,
+                    ).asc()
+                )
+            order_clauses.append(order_column.desc() if descending else order_column.asc())
+            order_clauses.append(Document.id.desc() if descending else Document.id.asc())
+        else:
+            order_column, descending = _resolve_order(order_by)
+            order_clauses = [
+                order_column.desc() if descending else order_column.asc(),
+                Document.id.desc(),
+            ]
+
         rows = (
-            query.order_by(order_column.desc() if descending else order_column.asc(), Document.id.desc())
+            query.order_by(*order_clauses)
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()
@@ -323,6 +372,63 @@ def list_documents(
             "page_size": page_size,
             "pages": pages,
         }
+
+
+def _legacy_style_expr():
+    """任务参数快照里的旧 style；params_json 不是合法 JSON 时按 NULL 处理。"""
+    return case(
+        (
+            func.json_valid(Task.params_json) == 1,
+            func.json_extract(Task.params_json, "$.style"),
+        ),
+        else_=None,
+    )
+
+
+def _effective_style_expressions():
+    """类型 / 深度的「有效值」表达式，用于筛选老数据。
+
+    老库升级后 documents.note_style_type / note_depth 可能仍是 NULL（没有关联任务、
+    任务参数里没有类型信息或回填失败），这里按任务参数里的旧 style 用
+    LEGACY_STYLE_MAP 映射兜底；映射不到的（含未知 style、参数损坏）统一按
+    general / standard 处理 —— 否则这些老笔记在「全部类型」里看得见，按类型筛选
+    却永远查不到。
+    """
+    raw_style = _legacy_style_expr()
+    legacy_type = case(
+        {style: mapped[0] for style, mapped in LEGACY_STYLE_MAP.items()},
+        value=raw_style,
+        else_="general",
+    )
+    legacy_depth = case(
+        {style: mapped[1] for style, mapped in LEGACY_STYLE_MAP.items()},
+        value=raw_style,
+        else_="standard",
+    )
+    # 空字符串同样视为「没有值」，避免脏数据把兜底短路掉
+    effective_type = func.coalesce(func.nullif(Document.note_style_type, ""), legacy_type)
+    effective_depth = func.coalesce(func.nullif(Document.note_depth, ""), legacy_depth)
+    return effective_type, effective_depth
+
+
+_SORT_OPTIONS = {
+    "created_desc": (Document.created_at, True, False),
+    "created_asc": (Document.created_at, False, False),
+    "duration_desc": (Document.duration, True, True),
+    "duration_asc": (Document.duration, False, True),
+}
+
+
+def _resolve_sort(sort: Optional[str]):
+    """把 sort 参数解析成 (列, 是否倒序, 是否空时长排最后)；未传返回 None。"""
+    raw = (sort or "").strip().lower()
+    if not raw:
+        return None
+    if raw not in _SORT_OPTIONS:
+        raise ValueError(
+            f"不支持的排序方式：{sort}，可选值：{'、'.join(_SORT_OPTIONS)}"
+        )
+    return _SORT_OPTIONS[raw]
 
 
 def _resolve_order(order_by: str):

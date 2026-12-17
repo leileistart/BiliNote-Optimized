@@ -1,4 +1,4 @@
-import { FC, ReactNode, useEffect, useMemo, useState } from 'react'
+import { FC, ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowUpDown,
@@ -30,7 +30,6 @@ import {
   formatDateTime,
   formatDuration,
   platformLabel,
-  rangeToDates,
   statusClass,
 } from '@/lib/workspace'
 import {
@@ -42,7 +41,7 @@ import {
   videoPlatforms,
 } from '@/constant/note'
 import { statusText } from '@/lib/taskPhases'
-import type { FilterRange, WorkspaceDocument } from '@/types/workspace'
+import type { DocumentSort, FilterRange, WorkspaceDocument } from '@/types/workspace'
 import {
   EmptyState,
   ErrorBlock,
@@ -56,8 +55,6 @@ type SortKey = 'newest' | 'oldest' | 'longest' | 'shortest'
 
 const VIEW_KEY = 'bilinote-library-view'
 const PAGE_SIZE = 12
-/** 类型 / 深度后端暂不支持，先取一页最大数据在前端筛选；超过 100 篇时按最新 100 篇处理 */
-const FETCH_SIZE = 100
 
 const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: 'newest', label: '最新生成' },
@@ -65,6 +62,14 @@ const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: 'longest', label: '时长最长' },
   { value: 'shortest', label: '时长最短' },
 ]
+
+/** 前端排序选项 → 后端 /api/documents?sort= 取值 */
+const SORT_PARAM: Record<SortKey, DocumentSort> = {
+  newest: 'created_desc',
+  oldest: 'created_asc',
+  longest: 'duration_desc',
+  shortest: 'duration_asc',
+}
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api').replace(/\/$/, '')
 
@@ -185,6 +190,48 @@ const DocMeta: FC<{ doc: WorkspaceDocument; className?: string; trailing?: React
   )
 }
 
+/** 切换筛选 / 翻页时的占位骨架：不展示上一个条件的结果，避免旧数据闪现 */
+const LibrarySkeleton: FC<{ view: ViewMode }> = ({ view }) => {
+  if (view === 'list') {
+    return (
+      <div className="overflow-hidden rounded-xl border border-border" aria-busy="true">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div
+            key={index}
+            className={cn(
+              'flex items-center gap-3 px-3 py-2.5',
+              index !== 0 && 'border-t border-border',
+            )}
+          >
+            <div className="bg-muted h-12 w-20 shrink-0 animate-pulse rounded-md" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="bg-muted h-3.5 w-1/2 animate-pulse rounded" />
+              <div className="bg-muted h-3 w-3/4 animate-pulse rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      aria-busy="true"
+    >
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div key={index} className="overflow-hidden rounded-xl border border-border">
+          <div className="bg-muted aspect-video w-full animate-pulse" />
+          <div className="space-y-2 p-3">
+            <div className="bg-muted h-4 w-3/4 animate-pulse rounded" />
+            <div className="bg-muted h-3 w-full animate-pulse rounded" />
+            <div className="bg-muted h-3 w-2/3 animate-pulse rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const LibraryPage: FC = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -223,90 +270,56 @@ const LibraryPage: FC = () => {
     return () => clearTimeout(timer)
   }, [keyword])
 
-  // 服务端只负责平台 / 收藏 / 时间这些它能理解的筛选；关键词、类型、深度与排序在下方做
-  const reload = () =>
+  // 筛选 / 搜索 / 排序 / 时间范围全部交给服务端，页码与总数也以接口返回为准
+  const filtersKey = [
+    debouncedKeyword,
+    platform,
+    noteType,
+    depth,
+    sort,
+    range,
+    favoriteOnly,
+  ].join('|')
+  const prevFiltersKey = useRef(filtersKey)
+
+  useEffect(() => {
+    const filtersChanged = prevFiltersKey.current !== filtersKey
+    prevFiltersKey.current = filtersKey
+    // 条件变化时先回到第 1 页，由下一次渲染带着 page=1 发起请求，避免多打一次旧页码
+    if (filtersChanged && page !== 1) {
+      setPage(1)
+      return
+    }
     refreshDocuments({
-      page: 1,
-      pageSize: FETCH_SIZE,
-      keyword: undefined,
+      page,
+      pageSize: PAGE_SIZE,
+      keyword: debouncedKeyword.trim() || undefined,
       platform: platform === 'all' ? undefined : platform,
+      noteStyleType: noteType === 'all' ? undefined : noteType,
+      noteDepth: depth === 'all' ? undefined : depth,
       favorite: favoriteOnly ? true : undefined,
       range,
+      sort: SORT_PARAM[sort],
     })
+  }, [
+    filtersKey,
+    page,
+    debouncedKeyword,
+    platform,
+    noteType,
+    depth,
+    sort,
+    range,
+    favoriteOnly,
+    refreshDocuments,
+  ])
 
-  useEffect(() => {
-    reload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [platform, favoriteOnly, range, refreshDocuments])
-
-  // 任一筛选或排序变化都回到第一页，避免停在越界页码
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedKeyword, platform, noteType, depth, favoriteOnly, range, sort])
+  const reload = () => refreshDocuments({ page })
 
   const changeView = (next: ViewMode) => {
     setView(next)
     localStorage.setItem(VIEW_KEY, next)
   }
-
-  const decorated = useMemo(
-    () =>
-      documents.map(doc => ({
-        doc,
-        meta: resolveNoteStyleMeta({
-          note_style_type: doc.noteStyleType,
-          note_depth: doc.noteDepth,
-          style: doc.style,
-        }),
-      })),
-    [documents],
-  )
-
-  const rangeStart = useMemo(() => {
-    const { startDate } = rangeToDates(range)
-    return startDate ? new Date(startDate).getTime() : null
-  }, [range])
-
-  const filteredDocs = useMemo(() => {
-    const query = debouncedKeyword.trim().toLowerCase()
-    const list = decorated
-      .filter(({ doc, meta }) => {
-        if (query) {
-          const haystack = [doc.title, platformLabel(doc.platform), doc.platform, ...doc.tags]
-            .join(' ')
-            .toLowerCase()
-          if (!haystack.includes(query)) return false
-        }
-        if (platform !== 'all' && doc.platform !== platform) return false
-        if (noteType !== 'all' && meta.noteStyleType !== noteType) return false
-        if (depth !== 'all' && meta.noteDepth !== depth) return false
-        if (favoriteOnly && !doc.favorite) return false
-        if (rangeStart !== null) {
-          const created = new Date(doc.createdAt).getTime()
-          if (!Number.isNaN(created) && created < rangeStart) return false
-        }
-        return true
-      })
-      .map(item => item.doc)
-
-    const time = (doc: WorkspaceDocument) => {
-      const value = new Date(doc.createdAt).getTime()
-      return Number.isNaN(value) ? 0 : value
-    }
-    const duration = (doc: WorkspaceDocument) => doc.duration || 0
-
-    return list.sort((a, b) => {
-      if (sort === 'newest') return time(b) - time(a)
-      if (sort === 'oldest') return time(a) - time(b)
-      const da = duration(a)
-      const db = duration(b)
-      // 没有时长的笔记在两个方向下都排在最后
-      if (!da && !db) return time(b) - time(a)
-      if (!da) return 1
-      if (!db) return -1
-      return sort === 'longest' ? db - da : da - db
-    })
-  }, [decorated, debouncedKeyword, platform, noteType, depth, favoriteOnly, rangeStart, sort])
 
   const hasFilters = Boolean(
     debouncedKeyword.trim() ||
@@ -317,15 +330,14 @@ const LibraryPage: FC = () => {
       favoriteOnly,
   )
 
-  const totalPages = Math.max(1, Math.ceil(filteredDocs.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(documentsTotal / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
-  const pageDocs = filteredDocs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
-  const subtitle = documentsLoading && documents.length === 0
+  const subtitle = documentsLoading
     ? '正在加载…'
     : hasFilters
-      ? `${filteredDocs.length} 篇笔记（已筛选）`
-      : `${Math.max(documentsTotal, documents.length)} 篇笔记`
+      ? `${documentsTotal} 篇笔记（已筛选）`
+      : `${documentsTotal} 篇笔记`
 
   const activeFilterText = [
     debouncedKeyword.trim() ? `关键词「${debouncedKeyword.trim()}」` : '',
@@ -351,8 +363,11 @@ const LibraryPage: FC = () => {
     if (keywordParam) navigate('/library', { replace: true })
   }
 
-  const deleteDoc = (doc: WorkspaceDocument) => {
-    if (window.confirm(`确定删除《${doc.title}》吗？`)) removeDocument(doc.id)
+  const deleteDoc = async (doc: WorkspaceDocument) => {
+    if (!window.confirm(`确定删除《${doc.title}》吗？`)) return
+    await removeDocument(doc.id)
+    // 删掉当前页最后一条时回到上一页，避免停留在空页
+    if (documents.length === 1 && page > 1) setPage(prev => Math.max(1, prev - 1))
   }
 
   return (
@@ -403,7 +418,7 @@ const LibraryPage: FC = () => {
           <Input
             value={keyword}
             onChange={e => setKeyword(e.target.value)}
-            placeholder="搜索标题、来源平台…"
+            placeholder="搜索标题、来源、标签…"
             className="pl-9"
           />
         </div>
@@ -528,9 +543,13 @@ const LibraryPage: FC = () => {
 
       {!hasFilters && documentError && documents.length === 0 ? (
         <ErrorBlock message={documentError} onRetry={reload} />
-      ) : documentsLoading && documents.length === 0 ? (
-        <LoadingBlock text="正在加载笔记库…" />
-      ) : filteredDocs.length === 0 ? (
+      ) : documentsLoading ? (
+        documents.length === 0 ? (
+          <LoadingBlock text="正在加载笔记库…" />
+        ) : (
+          <LibrarySkeleton view={view} />
+        )
+      ) : documentsTotal === 0 ? (
         <EmptyState
           icon={hasFilters ? <SearchX className="h-6 w-6" /> : undefined}
           title={hasFilters ? '没有符合条件的笔记' : '笔记库还是空的'}
@@ -555,7 +574,7 @@ const LibraryPage: FC = () => {
         />
       ) : view === 'card' ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {pageDocs.map(doc => (
+          {documents.map(doc => (
             <article
               key={doc.id}
               onClick={() => navigate(`/library/${doc.id}`)}
@@ -597,7 +616,7 @@ const LibraryPage: FC = () => {
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
-          {pageDocs.map((doc, index) => (
+          {documents.map((doc, index) => (
             <div
               key={doc.id}
               onClick={() => navigate(`/library/${doc.id}`)}
@@ -632,7 +651,7 @@ const LibraryPage: FC = () => {
         </div>
       )}
 
-      {filteredDocs.length > 0 && totalPages > 1 && (
+      {!documentsLoading && documentsTotal > 0 && totalPages > 1 && (
         <div className="mt-4 flex items-center justify-center gap-3 text-xs">
           <Button
             variant="outline"

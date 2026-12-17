@@ -28,10 +28,24 @@ const CACHE_KEYS = {
   documents: 'bilinote-wb:documents:v1',
 }
 
+/** 笔记库请求序号：丢弃迟到的旧响应，避免筛选态被上一个条件的返回覆盖 */
+let documentsRequestId = 0
+
 const DEFAULT_MODEL_KEY = 'bilinote-default-model'
 
 const DEFAULT_TASK_QUERY: TaskListQuery = { page: 1, pageSize: 50 }
 const DEFAULT_DOCUMENT_QUERY: DocumentListQuery = { page: 1, pageSize: 12, range: 'all' }
+
+/** 有任意服务端筛选条件时，不再把旧版本地缓存混进当前页（本地数据无法参与服务端筛选与计数） */
+const hasDocumentFilters = (query: DocumentListQuery) =>
+  Boolean(
+    query.keyword?.trim() ||
+      query.platform ||
+      query.favorite !== undefined ||
+      query.noteStyleType ||
+      query.noteDepth ||
+      (query.range && query.range !== 'all'),
+  )
 
 const UNSUPPORTED_MESSAGE = '工作台接口未就绪（/api/tasks 返回 404），当前展示本地缓存与旧版历史记录'
 
@@ -232,18 +246,23 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
 
   refreshDocuments: async patch => {
     const query = { ...get().documentQuery, ...patch }
+    // 快速切换筛选时可能有多个请求在飞，只让最后一次的结果落地，避免旧响应覆盖新结果
+    const requestId = ++documentsRequestId
     set({ documentQuery: query, documentsLoading: true, documentError: null })
     const { startDate, endDate } = rangeToDates(query.range)
     try {
       const raw = await workspaceApi.listDocuments(query, startDate, endDate)
+      if (requestId !== documentsRequestId) return
       const page = extractPage(raw, normalizeDocument, query.page, query.pageSize)
       set(state => {
-        const merged = query.page === 1 ? mergeById(page.items, state.localDocuments) : page.items
+        const mergeLocal = query.page === 1 && !hasDocumentFilters(query)
+        const merged = mergeLocal ? mergeById(page.items, state.localDocuments) : page.items
         return {
           serverDocuments: page.items,
           documents: merged,
-          documentsTotal:
-            query.page === 1 ? page.total + (merged.length - page.items.length) : page.total,
+          documentsTotal: mergeLocal
+            ? page.total + (merged.length - page.items.length)
+            : page.total,
           serverAvailable: true,
           documentsLoading: false,
           lastSyncedAt: new Date().toISOString(),
@@ -255,6 +274,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
         savedAt: new Date().toISOString(),
       } satisfies CachedPage<WorkspaceDocument>).catch(() => undefined)
     } catch (error) {
+      if (requestId !== documentsRequestId) return
       const unsupported = isUnsupportedError(error)
       const message = unsupported ? UNSUPPORTED_MESSAGE : (error as Error)?.message || '笔记库加载失败'
       set(state => {
