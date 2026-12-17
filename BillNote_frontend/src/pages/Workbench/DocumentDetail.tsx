@@ -4,8 +4,7 @@ import { ArrowLeft, Loader2, Star, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useWorkspaceStore } from '@/store/workspaceStore'
-import { documentToViewTask, formatDateTime, platformLabel } from '@/lib/workspace'
-import { mediaTypeLabel, noteDepthLabel, noteStyleTypeLabel, resolveNoteStyleMeta } from '@/constant/note.ts'
+import { documentToViewTask } from '@/lib/workspace'
 import MarkdownViewer from '@/pages/HomePage/components/MarkdownViewer'
 import type { WorkspaceDocument } from '@/types/workspace'
 
@@ -45,15 +44,6 @@ const DocumentDetailPage: FC = () => {
   }, [id, getDocumentById])
 
   const viewTask = useMemo(() => (doc ? documentToViewTask(doc) : null), [doc])
-  const styleMeta = useMemo(
-    () =>
-      resolveNoteStyleMeta({
-        note_style_type: doc?.noteStyleType,
-        note_depth: doc?.noteDepth,
-        style: doc?.style,
-      }),
-    [doc?.noteStyleType, doc?.noteDepth, doc?.style],
-  )
 
   const handleFavorite = () => {
     if (!doc) return
@@ -79,12 +69,7 @@ const DocumentDetailPage: FC = () => {
           <p className="truncate text-sm font-medium">{doc?.title || '笔记详情'}</p>
           {doc && (
             <p className="text-muted-foreground text-[11px]">
-              {platformLabel(doc.platform)} · {formatDateTime(doc.createdAt)}
-              {mediaTypeLabel(doc.mediaType) ? ` · ${mediaTypeLabel(doc.mediaType)}` : ''}
-              {styleMeta.explicit
-                ? ` · ${noteStyleTypeLabel(styleMeta.noteStyleType)} · ${noteDepthLabel(styleMeta.noteDepth)}`
-                : ''}
-              {doc.source === 'local' ? ' · 本地历史' : ''}
+              {doc.source === 'local' ? '本地历史' : '笔记库'}
             </p>
           )}
         </div>
@@ -131,7 +116,7 @@ const DocumentDetailPage: FC = () => {
             </div>
           </div>
         ) : viewTask ? (
-          <MarkdownViewer task={viewTask} status="success" />
+          <MarkdownViewer task={viewTask} status="success" documentId={doc?.id} />
         ) : null}
       </div>
     </div>
