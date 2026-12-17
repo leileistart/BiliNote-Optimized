@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiliNote 进度看板 · 2026-12-17</title>
+<meta name="description" content="BiliNote-Optimized 集成分支进度看板：用大白话说明已完成、进行中、待开始和待核对的能力，以及发布风险。">
+<style>
+  :root{
+    --paper:#f5f2ea;
+    --paper-2:#efe9dc;
+    --card:#fffdf8;
+    --ink:#1b1c18;
+    --muted:#6d6b62;
+    --line:#e1dbcd;
+    --line-strong:#cec6b4;
+    --green:#1b6b52;
+    --green-bg:#e7f2ec;
+    --green-line:#b9d9cb;
+    --amber:#955707;
+    --amber-bg:#fbefdb;
+    --amber-line:#ead0a4;
+    --blue:#2c4f7c;
+    --blue-bg:#e9eff7;
+    --blue-line:#c4d4e7;
+    --slate:#565d66;
+    --slate-bg:#f0f1f2;
+    --slate-line:#c9ccd1;
+    --red:#9f3a2c;
+    --red-bg:#fbeae7;
+    --red-line:#e7bdb6;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(35,31,21,.05),0 10px 24px -18px rgba(35,31,21,.35);
+  }
+
+  *{box-sizing:border-box}
+
+  html{
+    scroll-behavior:smooth;
+    -webkit-text-size-adjust:100%;
+  }
+
+  body{
+    margin:0;
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(circle at 12% 0%,rgba(255,255,255,.85),transparent 42%),
+      radial-gradient(circle at 92% 18%,rgba(213,226,214,.55),transparent 38%),
+      repeating-linear-gradient(0deg,rgba(90,80,55,.028) 0 1px,transparent 1px 4px);
+    color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px;
+    line-height:1.7;
+    letter-spacing:.005em;
+  }
+
+  .skip{
+    position:absolute;
+    left:-9999px;
+    top:0;
+    background:var(--ink);
+    color:#fff;
+    padding:8px 14px;
+    border-radius:0 0 8px 0;
+    z-index:50;
+  }
+  .skip:focus{left:0}
+
+  .page{
+    max-width:1140px;
+    margin:0 auto;
+    padding:clamp(14px,2.6vw,34px) clamp(14px,3vw,30px) 48px;
+  }
+
+  /* ---------- 顶部 ---------- */
+  .hero{
+    position:relative;
+    overflow:hidden;
+    background:#1c201b;
+    color:#f7f4e8;
+    border-radius:28px;
+    padding:clamp(24px,4.2vw,46px);
+    box-shadow:0 24px 50px -34px rgba(18,22,16,.8);
+  }
+
+  .hero::after{
+    content:"";
+    position:absolute;
+    right:-110px;
+    bottom:-180px;
+    width:420px;
+    height:420px;
+    border-radius:50%;
+    background:radial-gradient(circle,rgba(110,186,152,.55),rgba(110,186,152,0) 68%);
+    pointer-events:none;
+  }
+
+  .hero-top{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 18px;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:clamp(18px,3vw,30px);
+    font-size:12px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:#b9c5b2;
+  }
+
+  .snapshot{
+    border:1px solid rgba(255,255,255,.22);
+    border-radius:999px;
+    padding:4px 12px;
+    letter-spacing:.08em;
+    white-space:nowrap;
+  }
+
+  h1{
+    position:relative;
+    z-index:1;
+    margin:0;
+    font-size:clamp(2rem,5.4vw,3.55rem);
+    line-height:1.12;
+    letter-spacing:-.02em;
+    font-weight:700;
+  }
+
+  .lede{
+    position:relative;
+    z-index:1;
+    max-width:60ch;
+    margin:14px 0 0;
+    color:#d2d9cb;
+    font-size:clamp(14px,1.9vw,17px);
+    line-height:1.8;
+  }
+
+  .verdict{
+    position:relative;
+    z-index:1;
+    margin-top:clamp(22px,3.4vw,34px);
+    padding:18px 20px;
+    border:1px solid rgba(255,255,255,.16);
+    border-left:4px solid #7fc3a5;
+    border-radius:14px;
+    background:rgba(255,255,255,.065);
+  }
+
+  .verdict-label{
+    display:block;
+    margin-bottom:6px;
+    font-size:11.5px;
+    letter-spacing:.16em;
+    color:#94cdb2;
+  }
+
+  .verdict p{
+    margin:0;
+    font-size:clamp(15px,2.1vw,18px);
+    font-weight:600;
+    line-height:1.75;
+    color:#f8f5e9;
+  }
+
+  .hero-meta{
+    position:relative;
+    z-index:1;
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 20px;
+    margin-top:20px;
+    font-size:12px;
+    color:#aeb8a7;
+  }
+
+  .hero-meta code,
+  .mono{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:.94em;
+    background:rgba(255,255,255,.09);
+    border:1px solid rgba(255,255,255,.1);
+    border-radius:5px;
+    padding:1px 5px;
+    word-break:break-all;
+  }
+
+  /* ---------- 导航 ---------- */
+  .toc{
+    position:sticky;
+    top:0;
+    z-index:20;
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    padding:14px 0 12px;
+    margin:0 0 6px;
+    background:linear-gradient(to bottom,var(--paper) 72%,rgba(245,242,234,0));
+    scrollbar-width:none;
+  }
+  .toc::-webkit-scrollbar{display:none}
+
+  .toc a{
+    flex:0 0 auto;
+    color:#464a40;
+    text-decoration:none;
+    font-size:12.5px;
+    line-height:1;
+    padding:9px 13px;
+    border:1px solid var(--line);
+    border-radius:999px;
+    background:rgba(255,253,248,.82);
+    white-space:nowrap;
+    transition:border-color .18s ease,color .18s ease,background .18s ease;
+  }
+  .toc a:hover,.toc a:focus-visible{
+    border-color:var(--line-strong);
+    color:var(--ink);
+    background:#fffdf8;
+    outline:none;
+  }
+
+  /* ---------- 数字速览 ---------- */
+  .metrics{
+    display:grid;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:10px;
+    margin:18px 0 0;
+  }
+
+  .metric{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:15px;
+    padding:16px 15px 14px;
+    box-shadow:var(--shadow);
+  }
+
+  .metric .num{
+    display:block;
+    font-size:clamp(1.55rem,3.1vw,2.05rem);
+    font-weight:700;
+    line-height:1.1;
+    letter-spacing:-.02em;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .metric .label{
+    display:block;
+    margin-top:7px;
+    font-size:12px;
+    color:var(--muted);
+    line-height:1.5;
+  }
+
+  .metric.done .num{color:var(--green)}
+  .metric.doing .num{color:var(--amber)}
+  .metric.todo .num{color:var(--blue)}
+  .metric.verify .num{color:var(--slate)}
+  .metric strong{font-weight:700}
+
+  /* ---------- 三步读法 ---------- */
+  .howto{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px;
+    margin-top:14px;
+    padding:16px 18px;
+    background:rgba(255,253,248,.62);
+    border:1px dashed var(--line-strong);
+    border-radius:16px;
+  }
+
+  .howto-item{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    min-width:0;
+  }
+
+  .howto-item .step{
+    flex:0 0 auto;
+    width:22px;
+    height:22px;
+    border-radius:50%;
+    background:var(--ink);
+    color:#fff;
+    font-size:11.5px;
+    line-height:22px;
+    text-align:center;
+    font-weight:700;
+    margin-top:2px;
+  }
+
+  .howto-item p{
+    margin:0;
+    font-size:12.8px;
+    color:#565349;
+    line-height:1.65;
+  }
+
+  .howto-item b{color:var(--ink);font-weight:600}
+
+  /* ---------- 分支核对条 ---------- */
+  .branch-check{
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:1px;
+    margin-top:16px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:16px;
+    overflow:hidden;
+  }
+
+  .branch-check > div{
+    background:var(--card);
+    padding:16px 18px;
+  }
+
+  .branch-check .k{
+    display:block;
+    font-size:11.5px;
+    letter-spacing:.1em;
+    color:var(--muted);
+    margin-bottom:6px;
+  }
+
+  .branch-check .v{
+    font-size:13.5px;
+    line-height:1.65;
+    color:#33362e;
+  }
+
+  .branch-check .v b{color:var(--ink)}
+
+  /* ---------- 分组 ---------- */
+  section.group,
+  section.panel{
+    scroll-margin-top:64px;
+  }
+
+  .group{
+    margin-top:clamp(34px,5vw,52px);
+  }
+
+  .group-head{
+    display:flex;
+    align-items:baseline;
+    gap:10px 14px;
+    flex-wrap:wrap;
+    padding-bottom:10px;
+    border-bottom:1px solid var(--line-strong);
+  }
+
+  .g-index{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:.08em;
+  }
+
+  .group-head h2{
+    margin:0;
+    font-size:clamp(1.35rem,2.9vw,1.7rem);
+    line-height:1.2;
+    letter-spacing:-.01em;
+  }
+
+  .g-count{
+    margin-left:auto;
+    font-size:12px;
+    color:var(--muted);
+    background:var(--paper-2);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:2px 10px;
+    white-space:nowrap;
+  }
+
+  .g-desc{
+    margin:12px 0 18px;
+    max-width:72ch;
+    font-size:13.5px;
+    color:var(--muted);
+    line-height:1.75;
+  }
+
+  .cards{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:14px;
+  }
+
+  .card{
+    --accent:var(--green);
+    --accent-bg:var(--green-bg);
+    --accent-line:var(--green-line);
+    position:relative;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px 21px 19px;
+    box-shadow:var(--shadow);
+  }
+
+  .card::before{
+    content:"";
+    position:absolute;
+    inset:0 auto 0 0;
+    width:4px;
+    border-radius:var(--radius) 0 0 var(--radius);
+    background:var(--accent);
+    opacity:.85;
+  }
+
+  .card.doing{--accent:var(--amber);--accent-bg:var(--amber-bg);--accent-line:var(--amber-line)}
+  .card.todo{--accent:var(--blue);--accent-bg:var(--blue-bg);--accent-line:var(--blue-line)}
+  .card.verify{--accent:var(--slate);--accent-bg:var(--slate-bg);--accent-line:var(--slate-line)}
+
+  .card.verify{
+    border-style:dashed;
+    background:rgba(255,253,248,.72);
+    box-shadow:none;
+  }
+
+  .item-head{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+  }
+
+  .item-head .num{
+    flex:0 0 auto;
+    width:30px;
+    height:30px;
+    border-radius:9px;
+    border:1px solid var(--accent-line);
+    background:var(--accent-bg);
+    color:var(--accent);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;
+    line-height:28px;
+    text-align:center;
+    font-weight:700;
+    margin-top:1px;
+  }
+
+  .item-head h3{
+    flex:1 1 auto;
+    min-width:0;
+    margin:2px 0 0;
+    font-size:1.04rem;
+    line-height:1.45;
+    letter-spacing:-.005em;
+    font-weight:650;
+  }
+
+  .badge{
+    flex:0 0 auto;
+    font-size:10.5px;
+    letter-spacing:.08em;
+    padding:3px 9px;
+    border-radius:999px;
+    border:1px solid var(--accent-line);
+    background:var(--accent-bg);
+    color:var(--accent);
+    white-space:nowrap;
+    margin-top:3px;
+  }
+
+  .facts{
+    display:grid;
+    gap:11px;
+    margin:15px 0 0;
+  }
+
+  .fact{
+    display:grid;
+    grid-template-columns:4.9em minmax(0,1fr);
+    gap:10px;
+    align-items:start;
+  }
+
+  .fact dt{
+    font-size:11.5px;
+    line-height:1.9;
+    letter-spacing:.04em;
+    color:var(--muted);
+    white-space:nowrap;
+  }
+
+  .fact dd{
+    margin:0;
+    font-size:13.9px;
+    line-height:1.78;
+    color:#35372f;
+  }
+
+  .fact.impact dt{color:var(--green);font-weight:600}
+  .fact.evidence dt{color:var(--blue);font-weight:600}
+
+  .chip{
+    display:inline-block;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:11.2px;
+    line-height:1.55;
+    background:#f4f1e7;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:1px 6px;
+    margin:2px 4px 2px 0;
+    color:#514e45;
+    word-break:break-all;
+  }
+
+  .chip.test{
+    background:var(--green-bg);
+    border-color:var(--green-line);
+    color:#155b45;
+  }
+
+  .note{
+    margin:13px 0 0;
+    padding:10px 12px;
+    border-radius:10px;
+    border:1px solid var(--amber-line);
+    background:var(--amber-bg);
+    color:#6b4a12;
+    font-size:12.6px;
+    line-height:1.7;
+  }
+
+  .note b{font-weight:600;color:#5a3c09}
+
+  .note.info{
+    border-color:var(--blue-line);
+    background:var(--blue-bg);
+    color:#2f4d73;
+  }
+  .note.info b{color:#25405f}
+
+  /* ---------- 风险 ---------- */
+  .risk-list{
+    display:grid;
+    gap:10px;
+    margin-top:6px;
+  }
+
+  .risk{
+    display:grid;
+    grid-template-columns:66px minmax(0,1fr) minmax(190px,250px);
+    gap:14px;
+    align-items:start;
+    padding:15px 17px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-left:4px solid var(--red);
+    border-radius:14px;
+    box-shadow:var(--shadow);
+  }
+
+  .risk.mid{border-left-color:#c07a1c}
+  .risk.low{border-left-color:#7c8794}
+
+  .sev{
+    display:inline-block;
+    justify-self:start;
+    align-self:start;
+    font-size:11px;
+    letter-spacing:.08em;
+    padding:2px 8px;
+    border-radius:999px;
+    border:1px solid var(--red-line);
+    background:var(--red-bg);
+    color:var(--red);
+    white-space:nowrap;
+  }
+  .risk.mid .sev{border-color:var(--amber-line);background:var(--amber-bg);color:var(--amber)}
+  .risk.low .sev{border-color:var(--slate-line);background:var(--slate-bg);color:var(--slate)}
+
+  .risk h4{
+    margin:0 0 3px;
+    font-size:14.5px;
+    line-height:1.5;
+    font-weight:650;
+  }
+
+  .risk p{
+    margin:0;
+    font-size:13px;
+    line-height:1.7;
+    color:var(--muted);
+  }
+
+  .risk .next{
+    font-size:12.7px;
+    line-height:1.7;
+    color:#3f433a;
+    border-left:1px dashed var(--line-strong);
+    padding-left:14px;
+  }
+
+  .risk .next span{
+    display:block;
+    font-size:10.5px;
+    letter-spacing:.1em;
+    color:var(--muted);
+    margin-bottom:2px;
+  }
+
+  /* ---------- 时间线 ---------- */
+  .timeline{
+    list-style:none;
+    margin:10px 0 0;
+    padding:0 0 0 20px;
+    border-left:2px solid var(--line-strong);
+  }
+
+  .timeline li{
+    position:relative;
+    padding:0 0 26px 18px;
+  }
+
+  .timeline li:last-child{padding-bottom:2px}
+
+  .timeline li::before{
+    content:"";
+    position:absolute;
+    left:-27px;
+    top:5px;
+    width:10px;
+    height:10px;
+    border-radius:50%;
+    background:var(--paper);
+    border:2px solid var(--green);
+    box-shadow:0 0 0 4px var(--paper);
+  }
+
+  .timeline li:first-child::before{background:var(--green)}
+  .timeline time{
+    display:block;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11.5px;
+    letter-spacing:.06em;
+    color:var(--muted);
+    margin-bottom:3px;
+  }
+
+  .timeline h4{
+    margin:0 0 4px;
+    font-size:14.5px;
+    line-height:1.55;
+    font-weight:650;
+  }
+
+  .timeline p{
+    margin:0;
+    font-size:13px;
+    line-height:1.7;
+    color:var(--muted);
+  }
+
+  /* ---------- 核对方法 ---------- */
+  .method{
+    margin-top:clamp(36px,5vw,54px);
+    background:rgba(255,253,248,.72);
+    border:1px solid var(--line);
+    border-radius:18px;
+    padding:clamp(18px,3vw,26px);
+  }
+
+  .method h2{
+    margin:0 0 6px;
+    font-size:1.18rem;
+    letter-spacing:-.005em;
+  }
+
+  .method > p{
+    margin:0 0 14px;
+    font-size:13.2px;
+    color:var(--muted);
+    line-height:1.75;
+  }
+
+  .method-grid{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px 24px;
+  }
+
+  .method-item{
+    font-size:12.8px;
+    line-height:1.75;
+    color:#4a4d43;
+  }
+
+  .method-item b{
+    display:block;
+    font-size:12px;
+    letter-spacing:.05em;
+    color:var(--ink);
+    margin-bottom:2px;
+  }
+
+  .method .chip{background:#f1eee4}
+
+  footer{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px 16px;
+    justify-content:space-between;
+    margin-top:28px;
+    padding-top:16px;
+    border-top:1px solid var(--line);
+    font-size:11.8px;
+    color:#807d72;
+  }
+
+  /* ---------- 响应式 ---------- */
+  @media (min-width:980px){
+    .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+
+  @media (max-width:900px){
+    .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .howto{grid-template-columns:1fr;gap:12px}
+    .branch-check{grid-template-columns:1fr}
+    .method-grid{grid-template-columns:1fr}
+  }
+
+  @media (max-width:620px){
+    body{font-size:15.5px}
+    .hero{border-radius:22px}
+    .hero-top{font-size:10.8px}
+    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .metric{padding:13px 13px 12px;border-radius:12px}
+    .card{padding:17px 16px 16px;border-radius:15px}
+    .card::before{border-radius:15px 0 0 15px}
+    .item-head{flex-wrap:wrap;gap:8px}
+    .item-head h3{font-size:1rem;flex:1 1 100%;order:3;margin-top:2px}
+    .badge{margin-left:auto}
+    .fact{grid-template-columns:1fr;gap:2px}
+    .fact dt{font-size:10.8px;line-height:1.5}
+    .fact dd{font-size:13.6px}
+    .risk{grid-template-columns:1fr;gap:8px}
+    .risk .next{border-left:0;border-top:1px dashed var(--line);padding-left:0;padding-top:8px}
+    .toc{padding:11px 0 9px}
+    .g-count{margin-left:0}
+    footer{flex-direction:column}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important}
+  }
+
+  @media print{
+    body{background:#fff}
+    .toc{display:none}
+    .hero{background:#1c201b!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .card,.risk,.metric{box-shadow:none;break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<div class="page">
+
+  <header class="hero">
+    <div class="hero-top">
+      <span>BiliNote-Optimized · 集成分支进度看板</span>
+      <span class="snapshot">快照 2026-12-17</span>
+    </div>
+    <h1>现在走到哪一步了</h1>
+    <p class="lede">把仓库里的真实代码和测试，翻译成「能不能用、还差什么」。不用懂代码，也能在两分钟内看懂当前进度。</p>
+
+    <div class="verdict">
+      <span class="verdict-label">一句话总结</span>
+      <p>P0 功能代码已全部合入集成分支，核心链路能跑通；但还没做 Windows 真机验证、也还没重新产出安装包，所以现在还不能对外发布。</p>
+    </div>
+
+    <div class="hero-meta">
+      <span>核对基线 <code>origin/integration/note-style-device</code></span>
+      <span>HEAD <code>ca0f709</code></span>
+      <span>只读核对，未改仓库代码</span>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="看板导航">
+    <a href="#overview">速览</a>
+    <a href="#done">已完成</a>
+    <a href="#doing">进行中</a>
+    <a href="#todo">待开始</a>
+    <a href="#verify">待核对</a>
+    <a href="#risk">风险 / 阻塞</a>
+    <a href="#timeline">最近变更</a>
+    <a href="#method">核对方法</a>
+  </nav>
+
+  <main id="main">
+
+    <section id="overview" aria-label="进度速览">
+      <div class="metrics">
+        <div class="metric done"><span class="num">9</span><span class="label">项已完成（代码层面）</span></div>
+        <div class="metric doing"><span class="num">1</span><span class="label">项进行中（验收收尾）</span></div>
+        <div class="metric todo"><span class="num">5</span><span class="label">项待开始</span></div>
+        <div class="metric verify"><span class="num">6</span><span class="label">项待核对</span></div>
+        <div class="metric"><span class="num">399</span><span class="label">个后端测试用例<br>分布在 39 个文件</span></div>
+        <div class="metric"><span class="num">62</span><span class="label">个提交领先 master<br>master 仍停在 9 月</span></div>
+      </div>
+
+      <div class="howto" aria-label="阅读方法">
+        <div class="howto-item">
+          <span class="step">1</span>
+          <p><b>先看顶部总结：</b>它回答「现在能不能对外发布」。</p>
+        </div>
+        <div class="howto-item">
+          <span class="step">2</span>
+          <p><b>再看四组卡片：</b>绿色是做完的，黄色是收尾，蓝色是还没开始，灰色虚线是仓库里确认不了。</p>
+        </div>
+        <div class="howto-item">
+          <span class="step">3</span>
+          <p><b>最后看风险：</b>标红和标橙的条目，就是挡住发布的事。</p>
+        </div>
+      </div>
+
+      <div class="branch-check" aria-label="分支核对结论">
+        <div>
+          <span class="k">确认在集成分支</span>
+          <div class="v"><b>你列的能力项全部找到</b>：本地启动、设备与安全模式、笔记类型 7×3、长视频、任务生命周期、失败卡重试、手机投递、知识库与简报、小红书 / 小宇宙。</div>
+        </div>
+        <div>
+          <span class="k">只在其他分支</span>
+          <div class="v"><b>没有发现</b>。唯一例外是 <span class="mono">feature/mobile-capture</span> 分支本身没并进来，但同一套手机投递代码已经在集成分支里。</div>
+        </div>
+        <div>
+          <span class="k">仓库里没找到</span>
+          <div class="v"><b>三样东西</b>：Windows 真机验证记录、2.5.x 安装包产物、手机推送通道。所以标成「待核对」或「待开始」。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 已完成 ================= -->
+    <section class="group" id="done">
+      <div class="group-head">
+        <span class="g-index">01</span>
+        <h2>已经做完的</h2>
+        <span class="g-count">9 项</span>
+      </div>
+      <p class="g-desc">这些能力在集成分支里能找到代码和测试，属于「代码层面完成」。注意：代码完成不等于已经在真实 Windows 电脑上验收通过。</p>
+
+      <div class="cards">
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">01</span>
+            <h3>本地一键启动 + 2.5.0 体验修复</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>新增通用启动器，启动前检查 Python、Node、FFmpeg 和端口占用，并把日志写进 <span class="mono">logs/</span>；Windows 保留双击用的 bat / ps1 脚本。FFmpeg 改成四级查找（环境变量、随包目录、系统 PATH、常见目录），并且真的执行一次版本检查。还修了 2.5.0 实机反馈的 6 个问题：暗色模式字看不清、底部白块、设置页滚不到底、本地模型目录没输入框、FFmpeg 误报未安装、Cookie 没教程。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>双击就能启动，失败会给中文原因；暗色模式不再是黑底黑字；小窗口也能滚到底；设置里能看到 FFmpeg 的真实路径和本地模型目录；五个平台都有 Cookie 填写教程。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">scripts/launch_bilinote.py</span>
+                <span class="chip">backend/ffmpeg_helper.py</span>
+                <span class="chip">提交 e33ca5e</span>
+                <span class="chip test">FFmpeg 测试 6 例</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note"><b>要注意：</b>启动器和修复只在代码里，没有找到真机跑通的记录，所以还要做 Windows 真机验证。</p>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">02</span>
+            <h3>设备检测与 GPU 安全模式</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>把「碰显卡」的检查放进单独的子进程：检查崩了只影响子进程，不会把整个后端带走。主进程拿到结论后告诉用户「这次用 GPU 还是 CPU、为什么」。同时记录异常退出、安全模式（CPU + tiny 模型）和 GPU 失败后 7 天冷却，避免在同一个驱动状态下反复崩溃。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>首页最上方直接显示「本次使用 GPU / CPU / 在线转写」，展开能看到缺了哪个运行库、检查过哪些目录；缺库时自动用 CPU，不再生成到一半后端闪退；可以一键重新检测或强制安全模式。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">system_capabilities.py</span>
+                <span class="chip">cuda_probe_worker.py</span>
+                <span class="chip">safe_mode.py</span>
+                <span class="chip">DeviceStatusStrip.tsx</span>
+                <span class="chip test">设备相关测试 56 例</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">03</span>
+            <h3>笔记类型 7 类 × 3 档深度</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>新增 7 种笔记类型（通用、干货文章、决策简报、教程指南、学术笔记、会议纪要、生活记录）和 3 档深度（精简 300–600 字、标准 800–1800 字、详细 2000–4000 字）。旧的 9 种风格会自动折算成新组合；教程默认「详细」，其余默认「标准」；乱填的值会返回中文 400 提示，而不是 500。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>生成前能选「写什么样的笔记」和「写多长」；打开旧笔记也能正确显示类型和深度；以前用「小红书 / 商业风格」的任务不会报错，会自动对应到新类型。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">app/gpt/note_style.py</span>
+                <span class="chip">app/gpt/prompt.py</span>
+                <span class="chip">NoteForm.tsx</span>
+                <span class="chip">constant/note.ts</span>
+                <span class="chip test">相关测试 19 例</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">04</span>
+            <h3>长视频分层摘要与断点缓存</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>长视频不再一次性丢给模型。流程改成：先按时间和话题分 5–15 章，逐章出要点卡，再归并主线，写开头结论 / 看点 / 可执行清单，最后按七段式组装并做质量校验。中间产物全部落盘，支持断点续跑和只重跑失败章节。默认 25 分钟或 1.2 万字触发，可用环境变量调整。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>长视频不再「开头很详细、后面明显敷衍」，而是每章都有稳定内容；中途失败不用从头再花一遍模型费用。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">services/long_video/（12 个文件）</span>
+                <span class="chip">note.py 已接入</span>
+                <span class="chip test">长视频测试 15 例</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">05</span>
+            <h3>任务生命周期与存储 P0</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>给每个任务加「执行租约」：同一个任务同时只能跑一个实例，重复提交或并发重试会被挡住。结果文件改成先写临时文件、再原子改名，保证显示成功时文件一定已经完整落盘。删除任务会一次清掉缓存、产物、截图和独占的上传源；运行中的任务不允许删。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>重复点「生成」不会跑两遍、不会重复扣模型费用；不会出现「显示成功但打开没内容」；删除任务能真正清掉磁盘文件。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">task_run_registry.py</span>
+                <span class="chip">task_storage.py</span>
+                <span class="chip test">生命周期测试 26 例</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note info"><b>技术边界：</b>租约是进程内的，代码注释写明只覆盖单进程部署（默认单 worker）。多 worker 部署需要换成文件锁或数据库锁。</p>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">06</span>
+            <h3>前端失败卡与重试</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>统一了「卡在哪一步 / 发生了什么 / 为什么 / 已经保留什么」的文案，并给每一步设了卡住阈值（转写 60 秒、总结 90 秒、下载 120 秒）。失败后有两个按钮：继续（尽量复用转写或音频）和从头重来。历史列表复用同一套说法；进度改成实时推送，不再只靠反复轮询。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>失败不再只有一句「生成失败」，而是明确告诉你是下载、转写还是总结出的问题、保留了哪些中间产物、点一下就能接着跑；不用整段重新生成。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">lib/taskFailure.ts</span>
+                <span class="chip">TaskProgress.tsx</span>
+                <span class="chip">NoteHistory.tsx</span>
+                <span class="chip">useTaskPolling.ts</span>
+                <span class="chip test">后端重试用例已补</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note"><b>缺口：</b>仓库里没有前端自动化测试文件，这部分目前只能靠构建和手工点击验证。</p>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">07</span>
+            <h3>手机投递（链接入队）</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>后端新增投递令牌（生成、查看、作废）和投递接口：手机发来一条链接，自动识别平台、同一个视频去重、限流、限制请求体大小，然后和网页端走同一条生成链路。另外提供一个纯 HTML 的极简投递页，不需要登录，也不依赖前端构建产物。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>手机浏览器打开 <span class="mono">/capture</span>，填令牌和链接就能排队生成，不用回到电脑前操作；同一视频重复投递会提示「已在队列中」。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">routers/capture.py</span>
+                <span class="chip">services/capture_service.py</span>
+                <span class="chip">capture_token.py</span>
+                <span class="chip test">投递测试 14 例</span>
+              </dd>
+            </div>
+          </dl>
+          <p class="note"><b>缺口：</b>网页端和浏览器插件里没有「手机投递」入口，也没有生成令牌的界面，目前要手动调接口拿令牌。</p>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">08</span>
+            <h3>知识库工作台、导出、简报与推送</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>工作台有收件箱、队列、笔记库、文档详情四个页面；设置里能配置知识库目录、简报开关和 webhook。支持导出 Obsidian Markdown（带 frontmatter，重导出只替换系统区块，保留你自己写的内容）。后端每天 21:30 生成简报、每周日 20:00 生成回顾，成功后可以推到飞书、企业微信、钉钉群机器人。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>生成的笔记能进知识库、按年月归档到 Obsidian；到点自动收到每日 / 每周回顾；可以把简报推到群里，不用手动复制。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">pages/Workbench/*</span>
+                <span class="chip">SettingPage/Knowledge.tsx</span>
+                <span class="chip">knowledge_export.py</span>
+                <span class="chip">knowledge_scheduler.py</span>
+                <span class="chip">knowledge_webhook.py</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card done">
+          <div class="item-head">
+            <span class="num">09</span>
+            <h3>小红书与小宇宙支持</h3>
+            <span class="badge">已完成</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>后端新增两个平台下载器：小红书支持视频取流、Cookie 预检和图文通道；小宇宙支持单集取流和纯音频。前端平台下拉扩到 7 项，并按内容形态联动：图文禁用「原片跳转」，音频禁用截图和视频理解。浏览器插件也支持这两个平台的页面内预取。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>贴小红书或小宇宙链接也能生成笔记；图文笔记不会出现视频时间戳，播客不会生成截图；小红书 Cookie 失效时有中文说明和一键跳转。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">xiaohongshu_downloader.py</span>
+                <span class="chip">xiaoyuzhou_downloader.py</span>
+                <span class="chip">constant/note.ts</span>
+                <span class="chip">插件 prefetch 逻辑</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ================= 进行中 ================= -->
+    <section class="group" id="doing">
+      <div class="group-head">
+        <span class="g-index">02</span>
+        <h2>正在进行的</h2>
+        <span class="g-count">1 项</span>
+      </div>
+      <p class="g-desc">代码已经汇总到集成分支，但还停在「验收和收尾」阶段，没有进入主干，也没有发版。</p>
+
+      <div class="cards">
+        <article class="card doing">
+          <div class="item-head">
+            <span class="num">10</span>
+            <h3>集成分支验收与收尾</h3>
+            <span class="badge">进行中</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>本轮工作全部汇总到 <span class="mono">integration/note-style-device</span>。相对 master 领先 62 个提交、落后 0 个，共改动 243 个文件。核对过的 14 个功能分支里，13 个已经并入；唯一没并的是 <span class="mono">feature/mobile-capture</span> 分支本身，但它的代码已经在集成分支里。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>功能「都在一个分支上」，但还没合并到主干，也没发正式版。现在拿到的是开发版，不是给普通用户下载的稳定版。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">master..HEAD = 62</span>
+                <span class="chip">+39,607 / −1,943</span>
+                <span class="chip">merge-base 核对 14 个分支</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= 待开始 ================= -->
+    <section class="group" id="todo">
+      <div class="group-head">
+        <span class="g-index">03</span>
+        <h2>还没开始的</h2>
+        <span class="g-count">5 项</span>
+      </div>
+      <p class="g-desc">这些事在仓库里能看到「缺口」或「占位」，但没有找到完成的证据。它们直接决定能不能发布。</p>
+
+      <div class="cards">
+        <article class="card todo">
+          <div class="item-head">
+            <span class="num">11</span>
+            <h3>Windows 真机验证</h3>
+            <span class="badge">待开始</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>还没有开始。仓库里搜不到「真机」验证记录、截图或日志。代码层面的修复（暗色、滚动、FFmpeg、GPU 回退）都写好了，但没有在真实 Windows 电脑上走一遍。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>如果现在装到 Windows 上，仍可能遇到闪退、中文路径、权限或显卡库问题；修没修好，只能靠真机试。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">仓库内无真机记录</span>
+                <span class="chip">仅提交说明提到「实机反馈」</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card todo">
+          <div class="item-head">
+            <span class="num">12</span>
+            <h3>重新产出 2.5.x 测试安装包</h3>
+            <span class="badge">待开始</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>仓库里已经有 <span class="mono">installer-v2.5.0</span> 和 <span class="mono">installer-v2.5.1</span> 两个构建标签，但仓库内看不到安装包文件和校验和。安装说明文档仍然写着 2.4.4 的安装包名。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>如果现在让新人去下载，他拿到的可能还是 2.4.4，于是会以为新功能根本没做。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">tags: installer-v2.5.0 / v2.5.1</span>
+                <span class="chip">windows-install.md 仍写 2.4.4</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card todo">
+          <div class="item-head">
+            <span class="num">13</span>
+            <h3>GPU 加速包实际构建</h3>
+            <span class="badge">待开始</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>目前只做了「检测 + 设置页入口 + 一份清单占位」。清单里明确写着版本 <span class="mono">0.0.0-placeholder</span>、状态 <span class="mono">placeholder</span>、下载地址为空。本期不构建、不随主包分发。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>想用 GPU 加速，需要自己把 cuDNN 9 / cuBLAS 12 的 DLL 放到安装目录；没有一键安装的加速包。缺库时会自动用 CPU，不会崩溃。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">backend/gpu_pack/manifest.json</span>
+                <span class="chip">gpu_pack.py</span>
+                <span class="chip">version 0.0.0-placeholder</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card todo">
+          <div class="item-head">
+            <span class="num">14</span>
+            <h3>合并 master 并发布 2.5.x</h3>
+            <span class="badge">待开始</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>还没有合并。master 最后一次提交是 2026-09-11，之后 62 个提交都只在集成分支上。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>正式版、主流程和默认下载都还拿不到这些新能力；只有拿到开发分支的人才能体验。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">master = 726cbb6（2026-09-11）</span>
+                <span class="chip">integration 领先 62 提交</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card todo">
+          <div class="item-head">
+            <span class="num">15</span>
+            <h3>更新 CHANGELOG 与安装说明</h3>
+            <span class="badge">待开始</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>还没有写。CHANGELOG 顶部仍是「未发布」，最后一条正式记录是 2.4.4；Windows 安装说明里的安装包名也还是 2.4.4。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>新用户按文档操作会装到旧版；团队里的人也说不清 2.5.x 到底改了什么。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">CHANGELOG.md</span>
+                <span class="chip">BillNote_frontend/docs/windows-install.md</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= 待核对 ================= -->
+    <section class="group" id="verify">
+      <div class="group-head">
+        <span class="g-index">04</span>
+        <h2>需要再确认的</h2>
+        <span class="g-count">6 项</span>
+      </div>
+      <p class="g-desc">「待核对」不是「没做」，而是仓库里缺少能下结论的证据。这里每一项都写清楚了为什么确认不了。</p>
+
+      <div class="cards">
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">16</span>
+            <h3>安装包的 CI 构建结果</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>只能确认构建标签存在，确认不了 2.5.0 / 2.5.1 的构建是否成功、产物是否上传。查询 GitHub Actions 时接口返回 403（限流），仓库里也没有保存产物。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>暂时无法保证「下载到的安装包一定是新版本」。需要打开 GitHub Actions 页面人工看一眼。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">GitHub API 403 rate limit</span>
+                <span class="chip">仓库内无 exe / msi / SHA256</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">17</span>
+            <h3>手机「推送」通道</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>只找到了「简报生成后推送到 webhook」这一种推送（飞书 / 企微 / 钉钉）。没有找到手机通知、App 推送或短信通道。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>手机上能投递链接，但任务完成不会主动通知你；群机器人能收到简报，但那是另一条链路。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">knowledge_webhook.py</span>
+                <span class="chip">无 App / 通知相关代码</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">18</span>
+            <h3>手机投递的产品入口</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>后端页面和接口是完整的，但网页端、浏览器插件、桌面端都搜不到「手机投递」入口，也没有生成令牌的界面。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>普通用户不知道有这个功能，也没法自己拿到令牌；需要开发人员手动调接口。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">前端无 capture 引用</span>
+                <span class="chip">令牌仅有 API</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">19</span>
+            <h3>前端构建与回归测试</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>仓库里没有前端单元测试文件。「pnpm build 通过」只出现在提交说明里，本次核对没有复跑构建。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>失败卡、类型选择器这些界面改动，目前靠人工点击确认；以后改代码容易悄悄弄坏。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">无 *.test.tsx / *.spec.tsx</span>
+                <span class="chip">构建结论仅见提交说明</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">20</span>
+            <h3>真实平台端到端生成</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>后端 399 个测试基本都是离线用例，覆盖逻辑与边界；真实生成需要外网、平台 Cookie 和模型 Key，本次没有也无法复跑。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>「代码逻辑正确」和「今天真的能把一条 B 站视频生成出来」是两件事；后者还要在联网环境验一次。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">399 个后端用例</span>
+                <span class="chip">无联网端到端记录</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card verify">
+          <div class="item-head">
+            <span class="num">21</span>
+            <h3>2.5.0 六项修复的真机复验</h3>
+            <span class="badge">待核对</span>
+          </div>
+          <dl class="facts">
+            <div class="fact">
+              <dt>做了什么</dt>
+              <dd>六项修复的代码都能找到，但仓库里没有复验截图、日志或验收记录，无法确认在目标 Windows 机器上真的解决了。</dd>
+            </div>
+            <div class="fact impact">
+              <dt>你能感觉到</dt>
+              <dd>问题可能还在，只是换了一种表现；需要真机再走一遍暗色、滚动、输入、FFmpeg、Cookie 教程。</dd>
+            </div>
+            <div class="fact evidence">
+              <dt>证据</dt>
+              <dd>
+                <span class="chip">提交 e33ca5e 有修复说明</span>
+                <span class="chip">无复验材料</span>
+              </dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= 风险 ================= -->
+    <section class="group" id="risk">
+      <div class="group-head">
+        <span class="g-index">05</span>
+        <h2>风险与阻塞</h2>
+        <span class="g-count">8 条</span>
+      </div>
+      <p class="g-desc">按影响从高到低排列。前三条不解决，就不建议对外说「2.5 可以用了」。</p>
+
+      <div class="risk-list">
+
+        <div class="risk">
+          <span class="sev">高</span>
+          <div>
+            <h4>Windows 真机完全没验过</h4>
+            <p>GPU 闪退、中文路径、权限、FFmpeg 这些问题都只在真实 Windows 上才会暴露；代码改了，但没有验收证据。</p>
+          </div>
+          <div class="next"><span>下一步</span>找一台目标机器，走完启动、生成、GPU 失败回退、卸载四条路径。</div>
+        </div>
+
+        <div class="risk">
+          <span class="sev">高</span>
+          <div>
+            <h4>新安装包还没确认产出</h4>
+            <p>标签打到了 2.5.1，但仓库里没有安装包；安装说明仍写 2.4.4。用户很可能下载到旧版。</p>
+          </div>
+          <div class="next"><span>下一步</span>重跑 Windows Installer，核对 exe、msi 与 SHA256，再更新下载说明。</div>
+        </div>
+
+        <div class="risk">
+          <span class="sev">高</span>
+          <div>
+            <h4>62 个提交只在集成分支</h4>
+            <p>master 还停在 2026-09-11。正式发布、默认分支和只看主干的人，都拿不到这些能力。</p>
+          </div>
+          <div class="next"><span>下一步</span>验收通过后合并 master，打发布标签，再对外。</div>
+        </div>
+
+        <div class="risk mid">
+          <span class="sev">中</span>
+          <div>
+            <h4>GPU 加速包只有占位</h4>
+            <p>清单里明确是 placeholder，下载地址为空。用户想开 GPU 只能手动放 DLL，容易放弃。</p>
+          </div>
+          <div class="next"><span>下一步</span>决定本期是否构建；不构建就把设置页说明写得更直白。</div>
+        </div>
+
+        <div class="risk mid">
+          <span class="sev">中</span>
+          <div>
+            <h4>手机投递没有入口和推送</h4>
+            <p>功能在，但用户找不到；令牌只能调接口拿；任务完成也不会通知手机。</p>
+          </div>
+          <div class="next"><span>下一步</span>补一个设置入口和令牌二维码，再明确要不要做通知。</div>
+        </div>
+
+        <div class="risk mid">
+          <span class="sev">中</span>
+          <div>
+            <h4>任务租约只支持单进程</h4>
+            <p>代码注释已写明：多 worker 部署时防重复会失效，可能出现同一任务跑两遍。</p>
+          </div>
+          <div class="next"><span>下一步</span>部署保持单 worker；要扩容就换文件锁或数据库行锁。</div>
+        </div>
+
+        <div class="risk low">
+          <span class="sev">低</span>
+          <div>
+            <h4>文档和版本号落后于代码</h4>
+            <p>CHANGELOG 停在 2.4.4，安装说明也还是旧包名，新功能和文档对不上。</p>
+          </div>
+          <div class="next"><span>下一步</span>发版前补 CHANGELOG 与安装截图。</div>
+        </div>
+
+        <div class="risk low">
+          <span class="sev">低</span>
+          <div>
+            <h4>前端没有自动化测试</h4>
+            <p>失败卡、类型选择器、暗色布局都靠手工回归，改动多了容易复发。</p>
+          </div>
+          <div class="next"><span>下一步</span>至少给失败卡和表单联动补关键交互测试。</div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ================= 时间线 ================= -->
+    <section class="group" id="timeline">
+      <div class="group-head">
+        <span class="g-index">06</span>
+        <h2>最近变更时间线</h2>
+        <span class="g-count">4 个节点</span>
+      </div>
+      <p class="g-desc">从旧基线到当前 head，按日期看这三个月发生了什么。</p>
+
+      <ol class="timeline">
+        <li>
+          <time>2026-09-11</time>
+          <h4>master 最后一次提交</h4>
+          <p>任务进度面板与笔记实时流式预览。此后所有新工作都发生在集成分支，没有回到主干。</p>
+        </li>
+        <li>
+          <time>2026-12-15</time>
+          <h4>本地体验修复 + 小红书 / 小宇宙三端合入</h4>
+          <p>修复 2.5.0 实机反馈的 6 个本地问题；后端、前端、浏览器插件三个工作区一起支持小红书和小宇宙；打上 installer-v2.5.0 / v2.5.1 构建标签。</p>
+        </li>
+        <li>
+          <time>2026-12-16</time>
+          <h4>设备安全、笔记类型、长视频、任务生命周期</h4>
+          <p>子进程设备探测与安全模式；笔记类型 7 类 × 3 档深度（P0 + P1）；长视频分层摘要与断点缓存；任务执行租约、原子落盘与清理。</p>
+        </li>
+        <li>
+          <time>2026-12-17</time>
+          <h4>失败卡与重试 P0（当前 head）</h4>
+          <p>前端失败卡、继续 / 重来两条重试路径；后端补齐 fresh / force_cpu 与产物摘要用例，生命周期测试达到 26 条。当前 head 为 ca0f709。</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ================= 方法 ================= -->
+    <section class="method" id="method">
+      <h2>这份看板是怎么核对的</h2>
+      <p>全部结论来自对 <span class="mono">origin/integration/note-style-device</span>（ca0f709）的只读检查，没有凭描述或提交标题下结论。</p>
+      <div class="method-grid">
+        <div class="method-item">
+          <b>文件是否存在</b>
+          用 <span class="chip">git ls-tree</span> 和 <span class="chip">git cat-file</span> 逐项确认关键文件在分支里。
+        </div>
+        <div class="method-item">
+          <b>功能是否真的接上</b>
+          用 <span class="chip">git grep</span> 查路由、组件挂载、请求参数和调用点，避免「文件在但没接线」。
+        </div>
+        <div class="method-item">
+          <b>分支是否合入</b>
+          用 <span class="chip">git merge-base --is-ancestor</span> 核对 14 个功能分支；手机投递分支本身未并入，但代码已在集成分支。
+        </div>
+        <div class="method-item">
+          <b>测试数量</b>
+          统计 <span class="chip">def test_</span>，后端共 39 个测试文件、399 个用例；前端没有测试文件。
+        </div>
+        <div class="method-item">
+          <b>确认不了的</b>
+          GitHub Actions 构建结果（接口 403 限流）、Windows 真机表现、真实平台联网生成，均未在本次核对中验证。
+        </div>
+        <div class="method-item">
+          <b>一句提醒</b>
+          「待核对」表示仓库里缺少证据，不等于功能没做；「待开始」才表示连代码或产物都没找到。
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <span>BiliNote-Optimized 进度看板 · 只读核对，未修改仓库代码</span>
+    <span>基线 ca0f709 · 2026-12-17 · 单文件离线可用</span>
+  </footer>
+
+</div>
+</body>
+</html>
