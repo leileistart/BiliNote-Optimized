@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "name": "failure-card",
+      "text": "❌\n\n这条笔记没有生成成功\n\n卡在哪一步\n\n「转写」阶段gpu_cudnn_missing\n\n发生了什么\n\n缺少 cuDNN 9\n\n为什么\n\nGPU 转写必需 cuDNN 9 的 cudnn_ops64_9.dll / cudnn_cnn64_9.dll\n\n已经保留了什么\n\n✓ 已下载的音频文件\n✓ 已转写的文字（2 段）\n✓ 已生成的笔记草稿\n\n👉 把 cuDNN 9 的 bin 目录放到安装目录 _internal\\cudnn\\bin 或加入 PATH，然后点「重新检测」\n\n复用已转写内容继续\n从头重来"
+    },
+    {
+      "name": "briefing-daily",
+      "requests": [],
+      "text": "BiliNote\n生成\n工作台\n工作台首页\n处理队列\n笔记库\n每日简报\n设置\n即将上线\n标签\n合集\n跨笔记问答\n每日简报\n\n2026年12月17日\n\n日报\n周报\n重试\n今天的简报没有生成成功\n还没有配置知识库目录，去「设置 → 知识库」填一下 Obsidian vault 路径\n重新生成\n检查知识库设置\n刚完成 1 条"
+    },
+    {
+      "name": "briefing-weekly",
+      "requests": []
+    },
+    {
+      "name": "briefing-jump",
+      "url": "http://127.0.0.1:3015/settings/knowledge"
+    }
+  ],
+  "consoleErrors": []
+}
