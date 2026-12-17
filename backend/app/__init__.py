@@ -6,6 +6,10 @@ def create_app(lifespan) -> FastAPI:
     # 不会因为导入 app 包而被迫加载 yt-dlp / faster-whisper 等重依赖。
     from .routers import note, provider, model, config, chat, tasks, library, knowledge
     from .routers import capture
+    from .utils.log_redaction import install_access_log_redaction
+
+    # 访问日志脱敏：手机投递支持 ?token=，不能让它明文出现在 uvicorn 访问日志里
+    install_access_log_redaction()
 
     app = FastAPI(title="BiliNote", lifespan=lifespan)
     app.include_router(note.router, prefix="/api")

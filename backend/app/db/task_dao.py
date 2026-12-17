@@ -329,6 +329,46 @@ def list_tasks(
         return _page_payload(items, total, page, page_size)
 
 
+def latest_task_by_video(video_id: str, platform: str, exclude_task_id: Optional[str] = None) -> Optional[dict]:
+    """同一 video_id + platform 最近的一条任务（用于提示「这个链接投递过」）。"""
+    if not video_id or not platform:
+        return None
+    with _session() as db:
+        query = (
+            db.query(Task)
+            .filter(Task.video_id == video_id)
+            .filter(Task.platform == platform)
+        )
+        if exclude_task_id:
+            query = query.filter(Task.task_id != exclude_task_id)
+        row = query.order_by(Task.created_at.desc(), Task.id.desc()).first()
+        return _to_dict(row) if row else None
+
+
+def list_tasks_by_source(source: str, limit: int = 10) -> list:
+    """按参数快照里的 source 取最近任务（手机投递 recent 列表用）。
+
+    params_json 是 JSON 文本，先用 LIKE 粗筛再在内存里精确比对，
+    不依赖 SQLite 的 JSON1 扩展。
+    """
+    try:
+        size = max(1, min(int(limit), 50))
+    except (TypeError, ValueError):
+        size = 10
+    needle = f'"source": "{source}"'
+    compact = f'"source":"{source}"'
+    with _session() as db:
+        rows = (
+            db.query(Task)
+            .filter(or_(Task.params_json.like(f"%{needle}%"), Task.params_json.like(f"%{compact}%")))
+            .order_by(Task.created_at.desc(), Task.id.desc())
+            .limit(size * 4)
+            .all()
+        )
+        matched = [row for row in rows if (_load_params(row) or {}).get("source") == source]
+        return [_to_dict(row, include_params=True) for row in matched[:size]]
+
+
 def get_tasks_by_ids(task_ids: Iterable[str]) -> list:
     ids = [t for t in task_ids if t]
     if not ids:

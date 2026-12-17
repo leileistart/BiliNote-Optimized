@@ -6,6 +6,7 @@ import {
   Activity,
   Laptop,
   Library,
+  Smartphone,
 } from 'lucide-react'
 import MenuBar, { IMenuProps } from '@/pages/SettingPage/components/menuBar.tsx'
 
@@ -28,6 +29,12 @@ const Menu = () => {
       name: '下载配置',
       icon: <HardDriveDownload />,
       path: '/settings/download',
+    },
+    {
+      id: 'mobile-capture',
+      name: '手机投递',
+      icon: <Smartphone />,
+      path: '/settings/mobile-capture',
     },
     {
       id: 'knowledge',
