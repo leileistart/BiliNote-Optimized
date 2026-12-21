@@ -423,7 +423,7 @@ def empty_card(outline: ChapterOutline, reason: str = "") -> ChapterCard:
         start=outline.start,
         end=outline.end,
         empty=True,
-        empty_reason=sanitize_model_timestamps(reason)[:40],
+        empty_reason=sanitize_model_timestamps(reason),
         status="ok",
     )
 

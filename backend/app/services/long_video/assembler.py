@@ -136,9 +136,9 @@ def _card_map(cards: Iterable[ChapterCard]) -> dict[int, ChapterCard]:
     return {card.index: card for card in cards}
 
 
-# 章前编者注：不占章节编号，全篇最多 1 条，内容不超过 80 字
-EDITOR_NOTE_MAX_CHARS = 80
+# 章前编者注：不占章节编号，全篇最多 1 条，一个空段一句说明（篇幅随空段数增长，不写死字数）
 _EDITOR_NOTE_FALLBACK = "开场寒暄、广告口播或现场技术故障"
+_FIRST_SENTENCE_RE = re.compile(r"[。！？!?；;]")
 
 
 def _is_empty_card(card: Optional[ChapterCard]) -> bool:
@@ -163,10 +163,19 @@ def chapter_numbering(plan: OutlinePlan, cards: list[ChapterCard]) -> dict[int, 
     return numbering
 
 
+def _first_sentence(text: str) -> str:
+    """只取一句：编者注不复述内容、不评价，避免随视频变长而膨胀。"""
+    value = sanitize_model_timestamps(text)
+    if not value:
+        return ""
+    return _FIRST_SENTENCE_RE.split(value, maxsplit=1)[0].strip()
+
+
 def editor_note(plan: OutlinePlan, cards: list[ChapterCard]) -> str:
     """把无知识性内容的章合并成正文开头的一条引用块编者注。
 
-    全篇最多 1 条、≤80 字、不占编号、不单列成章；只说明「这段是什么、正题从哪开始」。
+    全篇最多 1 条、不占编号、不单列成章；只说明「这段是什么、正题从哪开始」。
+    篇幅不套固定字数：每个空章一句说明，同类空段合并，空段越多句子越多。
     """
     card_by_index = _card_map(cards)
     empties = [
@@ -178,12 +187,12 @@ def editor_note(plan: OutlinePlan, cards: list[ChapterCard]) -> str:
         return ""
 
     ranges = "、".join(format_range(chapter.start, chapter.end) for chapter in empties)
-    reasons = dedupe_preserve(
-        sanitize_model_timestamps(card_by_index[chapter.index].empty_reason)
-        for chapter in empties
-        if (card_by_index[chapter.index].empty_reason or "").strip()
-    )
-    body = "；".join(reasons) or _EDITOR_NOTE_FALLBACK
+    clauses: list[str] = []
+    for chapter in empties:
+        sentence = _first_sentence(card_by_index[chapter.index].empty_reason)
+        if sentence:
+            clauses.append(sentence)
+    body = "；".join(dedupe_preserve(clauses)) or _EDITOR_NOTE_FALLBACK
 
     numbering = chapter_numbering(plan, cards)
     following = next(
@@ -193,7 +202,6 @@ def editor_note(plan: OutlinePlan, cards: list[ChapterCard]) -> str:
     if following is not None:
         # 时间码由程序回填，不能再过 sanitize_model_timestamps，否则会被当成模型编造的时间戳删掉
         body = f"{body}，知识性内容从 {format_timestamp(following.start)} 开始"
-    body = truncate(body, EDITOR_NOTE_MAX_CHARS)
     return f"> **编者注（{ranges}）**：{body}。\n\n"
 
 

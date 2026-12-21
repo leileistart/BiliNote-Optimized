@@ -536,7 +536,7 @@ class LongVideoNotePipeline:
                 and card is not None
                 and card.status == "ok"
             ):
-                body = self._load_or_generate_body(chapter, card, signature)
+                body = self._load_or_generate_body(chapter, card, signature, plan.duration)
                 self._stage(
                     STAGE_BODY,
                     f"撰写正文 {position}/{len(plan.chapters)}：{chapter.title}",
@@ -566,14 +566,23 @@ class LongVideoNotePipeline:
 
         return "".join(blocks).strip() + "\n"
 
-    def _load_or_generate_body(self, chapter, card: ChapterCard, signature: str) -> str:
+    def _load_or_generate_body(
+        self, chapter, card: ChapterCard, signature: str, total_duration: float = 0.0
+    ) -> str:
         if not self.force:
             cached = self.store.load_body(chapter.index)
             if cached.strip():
                 return cached
         try:
             raw = self._call(
-                body_messages(self.title, chapter, card, self.profile),
+                body_messages(
+                    self.title,
+                    chapter,
+                    card,
+                    self.profile,
+                    total_duration=total_duration,
+                    note_depth=self.note_depth,
+                ),
                 kind=f"body:{chapter.index}",
                 temperature=0.5,
             )

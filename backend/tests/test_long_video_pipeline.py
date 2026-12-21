@@ -69,6 +69,7 @@ from app.services.long_video.prompts import (  # noqa: E402
     LONG_VIDEO_SHARED_RULES,
     PROMPT_VERSION,
     body_messages,
+    chapter_length_budget,
 )
 from app.services.long_video.structured import merge_cards  # noqa: E402
 from app.services.long_video.validation import validate_chapter_card  # noqa: E402
@@ -646,11 +647,13 @@ class TestPromptV3Assembly(unittest.TestCase):
         # 编者注在正文开头、第 1 章之前
         self.assertLess(markdown.index("编者注"), markdown.index("### 1."))
         self.assertGreater(markdown.index("编者注"), markdown.index("## 正文"))
-        # 全篇最多 1 条，内容不超过 80 字
+        # 全篇最多 1 条
         self.assertEqual(markdown.count("**编者注（"), 1)
         note_line = next(line for line in markdown.splitlines() if line.startswith("> **编者注（"))
+        # 篇幅不套固定字数：每个空段一句说明
         body = note_line.split("**：", 1)[1]
-        self.assertLessEqual(len(body), 81)  # 80 字正文 + 句末句号
+        self.assertIn("开场寒暄与赞助口播", body)
+        self.assertIn("知识性内容从 05:00 开始", body)
         self.assertTrue(any("编者注" in block for block in blocks))
 
     def test_editor_note_merges_all_empty_chapters_into_one(self):
@@ -669,18 +672,155 @@ class TestPromptV3Assembly(unittest.TestCase):
         self.assertIn("15:00–20:00", markdown)
         self.assertNotIn("### 2.", markdown)  # 只剩一个编号章
 
-    def test_body_user_prompt_carries_density_floor(self):
-        outline = ChapterOutline(index=2, title="构建缓存", start=300, end=900)  # 10 分钟
-        card = ChapterCard(index=2, title="构建缓存与依赖分层", start=300, end=900)
-        messages = body_messages("测试视频", outline, card, get_quality_profile("fine"))
-        system_text, user_text = messages[0]["content"], messages[1]["content"]
+    def test_editor_note_grows_with_empty_segment_count_not_with_fixed_cap(self):
+        plan = OutlinePlan(
+            chapters=[
+                ChapterOutline(index=1, title="开场", start=0, end=60),
+                ChapterOutline(index=2, title="赞助", start=60, end=120),
+                ChapterOutline(index=3, title="核心", start=120, end=900),
+            ],
+            duration=900,
+        )
+        cards = [
+            ChapterCard(index=1, title="开场", start=0, end=60, empty=True, empty_reason="开场寒暄"),
+            ChapterCard(index=2, title="赞助", start=60, end=120, empty=True, empty_reason="赞助口播与优惠码"),
+            ChapterCard(index=3, title="构建缓存", start=120, end=900, points=["构建慢的根因是 COPY 顺序"]),
+        ]
+        compose = ComposeResult(one_line_conclusion="构建慢的根因是 COPY 顺序。")
 
-        # 密度要求必须写进每章生成的 user 提示，不能只写在系统规则里
-        self.assertIn("90 字/分钟", user_text)
-        self.assertIn("60 字/分钟", user_text)
-        self.assertIn("900", user_text)  # 10 分钟 × 90 字
-        self.assertIn("600", user_text)  # 10 分钟 × 60 字（硬下限）
-        self.assertNotIn("90 字/分钟", system_text)
+        markdown, _blocks = assemble_note("测试视频", plan, cards, [], compose)
+
+        note_line = next(line for line in markdown.splitlines() if line.startswith("> **编者注（"))
+        # 两个空段两条说明：篇幅由空段数决定，不是按样本调出来的固定字数
+        self.assertIn("开场寒暄", note_line)
+        self.assertIn("赞助口播与优惠码", note_line)
+        self.assertEqual(note_line.count("；"), 1)
+        self.assertEqual(markdown.count("**编者注（"), 1)
+
+    def test_body_prompt_allocates_length_by_duration_share(self):
+        outline = ChapterOutline(index=2, title="构建缓存", start=300, end=900)  # 600s / 2400s
+        card = ChapterCard(index=2, title="构建缓存与依赖分层", start=300, end=900)
+        messages = body_messages(
+            "测试视频",
+            outline,
+            card,
+            get_quality_profile("fine"),
+            total_duration=2400,
+            note_depth="standard",
+        )
+        system_text, user_text = messages[0]["content"], messages[1]["content"]
+        budget, share = chapter_length_budget(600, 2400, "standard")
+
+        # 相对规则：按本章时长占全片比例分配篇幅，规则必须落在每章的 user 提示里
+        self.assertAlmostEqual(share, 0.25)
+        self.assertIn("按占比分配", user_text)
+        self.assertIn("25%", user_text)
+        self.assertIn(str(budget), user_text)
+        # 不允许再写死「每分钟多少字」这类照着单个样本调出来的阈值
+        self.assertNotIn("字/分钟", user_text)
+        self.assertNotIn("字/分钟", system_text)
+
+    def test_same_allocation_rule_covers_short_and_long_video(self):
+        """同一套规则对 3 分钟短片与 90 分钟长访谈都成立，不靠类型白名单。"""
+
+        # 3 分钟短片：只有一章，拿到整档篇幅
+        short_budget, short_share = chapter_length_budget(180, 180, "brief")
+        # 90 分钟长访谈：每章按自己占总时长的比例拿份额
+        long_budget, long_share = chapter_length_budget(360, 5400, "brief")
+        # 16 分钟演讲：单章同样是整档
+        talk_budget, talk_share = chapter_length_budget(960, 960, "brief")
+
+        self.assertAlmostEqual(short_share, 1.0)
+        self.assertAlmostEqual(talk_share, 1.0)
+        self.assertAlmostEqual(long_share, 360 / 5400)
+        self.assertEqual(short_budget, talk_budget)
+        self.assertLess(long_budget, short_budget)
+        self.assertEqual(long_budget, round(short_budget * long_share))
+
+    def test_no_terms_input_produces_no_glossary_section(self):
+        plan = OutlinePlan(
+            chapters=[ChapterOutline(index=1, title="核心", start=0, end=300)],
+            duration=300,
+        )
+        cards = [
+            ChapterCard(
+                index=1,
+                title="构建缓存与依赖分层",
+                start=0,
+                end=300,
+                points=["构建慢的根因是 COPY 顺序"],
+                conclusion="顺序决定缓存能否命中",
+            )
+        ]
+        compose = ComposeResult(one_line_conclusion="构建慢的根因是 COPY 顺序。")
+
+        markdown, _blocks = assemble_note("测试视频", plan, cards, [], compose)
+
+        self.assertNotIn("## 关键数据与名词表", markdown)
+        self.assertNotIn("本章无术语", markdown)
+        self.assertNotIn("未从章节要点中提取到", markdown)
+        # 术语节属于可选节：整节省略不算缺口
+        self.assertEqual(missing_sections(markdown, "general"), [])
+
+    def test_short_content_does_not_produce_empty_action_list(self):
+        plan = OutlinePlan(
+            chapters=[ChapterOutline(index=1, title="核心", start=0, end=120)],
+            duration=120,
+        )
+        cards = [
+            ChapterCard(
+                index=1,
+                title="构建缓存与依赖分层",
+                start=0,
+                end=120,
+                points=["构建慢的根因是 COPY 顺序"],
+                conclusion="顺序决定缓存能否命中",
+            )
+        ]
+        compose = ComposeResult(one_line_conclusion="构建慢的根因是 COPY 顺序。")
+
+        markdown, _blocks = assemble_note("测试视频", plan, cards, [], compose)
+
+        self.assertNotIn("## 可执行清单", markdown)
+        self.assertNotIn("- [ ]", markdown)
+        self.assertNotIn("按章节导航回看原片", markdown)
+
+    def test_optional_section_rule_applies_to_short_and_long_video(self):
+        compose = ComposeResult(one_line_conclusion="构建慢的根因是 COPY 顺序。")
+
+        def build(chapter_seconds: float, count: int):
+            chapters = [
+                ChapterOutline(
+                    index=index + 1,
+                    title=f"构建缓存与依赖分层 {index + 1}",
+                    start=index * chapter_seconds,
+                    end=(index + 1) * chapter_seconds,
+                )
+                for index in range(count)
+            ]
+            cards = [
+                ChapterCard(
+                    index=chapter.index,
+                    title=chapter.title,
+                    start=chapter.start,
+                    end=chapter.end,
+                    points=["构建慢的根因是 COPY 顺序"],
+                )
+                for chapter in chapters
+            ]
+            return OutlinePlan(chapters=chapters, duration=chapter_seconds * count), cards
+
+        short_plan, short_cards = build(120, 1)          # 2 分钟短片
+        long_plan, long_cards = build(400, 13)           # 86 分钟长访谈
+
+        short_markdown, _ = assemble_note("短片", short_plan, short_cards, [], compose)
+        long_markdown, _ = assemble_note("长片", long_plan, long_cards, [], compose)
+
+        for markdown in (short_markdown, long_markdown):
+            self.assertNotIn("## 关键数据与名词表", markdown)
+            self.assertNotIn("## 可执行清单", markdown)
+            self.assertNotIn("## 存疑与未展开", markdown)
+            self.assertNotIn("暂无", markdown)
 
     def test_title_copied_from_first_sentence_is_rejected(self):
         chapter = ChapterOutline(index=1, title="开场", start=0, end=300)
