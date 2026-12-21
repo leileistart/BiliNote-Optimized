@@ -24,27 +24,205 @@
     "redline_rule": "命中任一红线即不合格，不论总分"
   },
   "redlines": [
-    { "id": "R1", "name": "标题与内容不符", "test": "章标题与转写该时间点首句前缀重合 >=6 字，或标题所指内容不在本章" },
-    { "id": "R2", "name": "全篇零原文直引", "test": "Q = 0" },
-    { "id": "R3", "name": "广告/片头片尾当正文", "test": "某章标题或正文主体为推广口播、台标、片尾曲" },
-    { "id": "R4", "name": "章节被占位或碎片顶替", "test": "单章 <60 字/分钟，或含“要点卡生成失败/转写摘录”，或论点仅为转写首句分行" },
-    { "id": "R5", "name": "引文造假", "test": "引号内文字无法逐字定位且改变原意，或金句栏装自写结论；单条边界拼接错误可豁免，>=2 条或整栏造假判红线" },
-    { "id": "R6", "name": "表格硬填", "test": "术语表/数字表出现非术语或非数字行、列数残缺、以分号堆关键词" }
+    {
+      "id": "R1",
+      "name": "标题与内容不符",
+      "test": "章标题与转写该时间点首句前缀重合 >=6 字，或标题所指内容不在本章"
+    },
+    {
+      "id": "R2",
+      "name": "全篇零原文直引",
+      "test": "Q = 0"
+    },
+    {
+      "id": "R3",
+      "name": "广告/片头片尾当正文",
+      "test": "某章标题或正文主体为推广口播、台标、片尾曲"
+    },
+    {
+      "id": "R4",
+      "name": "章节被占位或碎片顶替",
+      "test": "单章 <60 字/分钟，或含“要点卡生成失败/转写摘录”，或论点仅为转写首句分行"
+    },
+    {
+      "id": "R5",
+      "name": "引文造假",
+      "test": "引号内文字无法逐字定位且改变原意，或金句栏装自写结论；单条边界拼接错误可豁免，>=2 条或整栏造假判红线"
+    },
+    {
+      "id": "R6",
+      "name": "表格硬填",
+      "test": "术语表/数字表出现非术语或非数字行、列数残缺、以分号堆关键词"
+    }
   ],
   "baseline": {
     "label": "v1.0 四篇既有成品",
     "measured_at": "2026-12-21",
     "samples": [
-      { "id": "A", "template": "通用笔记", "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25", "D1": 3, "D2": 2, "D3": 2, "D4": 1, "D5": 2, "weighted_total": 2.1, "percent": 42, "redlines_hit": ["R1", "R2", "R5"], "verdict": "fail" },
-      { "id": "B", "template": "干货文章", "note_id": "85d5605f-d5f3-40b3-ba73-20e36e8c6c5b", "D1": 3, "D2": 2, "D3": 3, "D4": 2, "D5": 3, "weighted_total": 2.6, "percent": 52, "redlines_hit": ["R1", "R2", "R4"], "verdict": "fail" },
-      { "id": "C", "template": "论坛演讲", "note_id": "f6e7511b-8572-4ba3-89ca-8374fbb0f767", "D1": 4, "D2": 5, "D3": 3, "D4": 4, "D5": 3, "weighted_total": 3.9, "percent": 78, "redlines_hit": [], "verdict": "pass" },
-      { "id": "D", "template": "播客", "note_id": "6b7d35a2-16f4-49fb-8169-88791962e608", "D1": 2, "D2": 1, "D3": 1, "D4": 2, "D5": 2, "weighted_total": 1.55, "percent": 31, "redlines_hit": ["R1", "R2", "R3", "R4", "R5", "R6"], "verdict": "fail" }
+      {
+        "id": "A",
+        "template": "通用笔记",
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "D1": 3,
+        "D2": 2,
+        "D3": 2,
+        "D4": 1,
+        "D5": 2,
+        "weighted_total": 2.1,
+        "percent": 42,
+        "redlines_hit": [
+          "R1",
+          "R2",
+          "R5"
+        ],
+        "verdict": "fail"
+      },
+      {
+        "id": "B",
+        "template": "干货文章",
+        "note_id": "85d5605f-d5f3-40b3-ba73-20e36e8c6c5b",
+        "D1": 3,
+        "D2": 2,
+        "D3": 3,
+        "D4": 2,
+        "D5": 3,
+        "weighted_total": 2.6,
+        "percent": 52,
+        "redlines_hit": [
+          "R1",
+          "R2",
+          "R4"
+        ],
+        "verdict": "fail"
+      },
+      {
+        "id": "C",
+        "template": "论坛演讲",
+        "note_id": "f6e7511b-8572-4ba3-89ca-8374fbb0f767",
+        "D1": 4,
+        "D2": 5,
+        "D3": 3,
+        "D4": 4,
+        "D5": 3,
+        "weighted_total": 3.9,
+        "percent": 78,
+        "redlines_hit": [],
+        "verdict": "pass"
+      },
+      {
+        "id": "D",
+        "template": "播客",
+        "note_id": "6b7d35a2-16f4-49fb-8169-88791962e608",
+        "D1": 2,
+        "D2": 1,
+        "D3": 1,
+        "D4": 2,
+        "D5": 2,
+        "weighted_total": 1.55,
+        "percent": 31,
+        "redlines_hit": [
+          "R1",
+          "R2",
+          "R3",
+          "R4",
+          "R5",
+          "R6"
+        ],
+        "verdict": "fail"
+      }
     ],
-    "dimension_average": { "D1": 3.0, "D2": 2.5, "D3": 2.25, "D4": 2.25, "D5": 2.5 },
+    "dimension_average": {
+      "D1": 3.0,
+      "D2": 2.5,
+      "D3": 2.25,
+      "D4": 2.25,
+      "D5": 2.5
+    },
     "average_total": 2.54,
     "average_percent": 51
   },
-  "rounds": [],
+  "rounds": [
+    {
+      "round_id": "R1",
+      "reviewed_at": "2026-12-21",
+      "git_ref": null,
+      "prompt_version": "prompt-v3",
+      "reviewer": "独立评委（按 rubric v1.0）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round1-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "title": "软件工厂：触发器、循环与信任",
+        "template": "general-xl",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "char_count": 14136
+      },
+      "companion_files": [
+        "verbatim.md（书面原文，22,587 字，193 段，0.74 压缩）",
+        "round1-producer-notes.md（产出方自述，不参与打分）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 1.0,
+        "Dmin_chars_per_min": 100,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 23,
+        "E_misquotes": 0,
+        "M_table_term_defects": 1,
+        "hollow_chapters": 1,
+        "timestamp_drift_over_30s": 1,
+        "near_duplicate_paragraphs": 1
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 3,
+          "evidence": "13 个内容章 100~131 字/分；唯 §1「开场寒暄与鸡饭口播」2.28 分钟仅 65 字 = 28 字/分",
+          "evidence_ref": "general-xl.md §1 与各章 *Content-[…]* 区间"
+        },
+        "D2_structure": {
+          "score": 5,
+          "evidence": "15/15 章标题为概括句，无一切片首句：「把审查移向确定性验证」「产品优先于工厂的落地顺序」",
+          "evidence_ref": "general-xl.md 全部章标题"
+        },
+        "D3_readability": {
+          "score": 4,
+          "evidence": "§12 有 71 字近似重复段（“他也承认装备党的问题在自己身上出现过”说两遍）；“Laura 先纠正了聊天区里的一句话”与 Lauren 混用",
+          "evidence_ref": "general-xl.md §12 第 7、11 段；§4"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "23 条引文去标点后 23/23 逐字命中，E=0；22/23 时间码误差 ≤25 秒",
+          "evidence_ref": "general-xl.md 全部 > \"…\" *Content-[…]* 行"
+        },
+        "D5_integrity": {
+          "score": 4,
+          "evidence": "存疑栏 5 条覆盖 GrogBot 拼写、SpaceXSI、幻灯片文案非口播；剩余 Lauren/Laura 1 处未标注",
+          "evidence_ref": "general-xl.md 存疑节；§4 第 2 段"
+        }
+      },
+      "weighted_total": 4.15,
+      "percent": 83,
+      "redlines_hit": [
+        "R4"
+      ],
+      "redline_details": [
+        {
+          "id": "R4",
+          "location": "general-xl.md §1 开场寒暄与鸡饭口播 *Content-[00:00]*",
+          "evidence": "正文 65 字 / 2.28 分钟 = 28 字/分钟，低于红线判据 60 字/分钟",
+          "note": "该章已声明“无知识性内容，不计入章数”，但 rubric v1.0 的 R4 判据没有豁免条款，且 Dmin 的“排除片头广告章”只作用于指标、不作用于 R4；故按原文判命中"
+        }
+      ],
+      "verdict": "fail_redline",
+      "verdict_note": "五维均达标（每维 ≥3）、总分 4.15 高于通过线 3.75，唯一不通过原因是 R4 命中一个 2.5% 时长的寒暄章。若该段改为不进章序列的编者注，D1 可升至 4，总分 4.40（88），届时 0 红线通过。",
+      "delta_vs_baseline": {
+        "vs_average_total": 1.61,
+        "vs_average_percent": 32,
+        "vs_best_baseline_total": 0.25,
+        "vs_best_baseline_percent": 5
+      },
+      "top_fix_this_round": "把无法并入的寒暄段降级为章前编者注（不进编号章序列），而不是单列一章"
+    }
+  ],
   "round_template": {
     "round_id": null,
     "reviewed_at": null,
@@ -69,11 +247,31 @@
       "hollow_chapters": null
     },
     "dimensions": {
-      "D1_coverage": { "score": null, "evidence": null, "evidence_ref": null },
-      "D2_structure": { "score": null, "evidence": null, "evidence_ref": null },
-      "D3_readability": { "score": null, "evidence": null, "evidence_ref": null },
-      "D4_fidelity": { "score": null, "evidence": null, "evidence_ref": null },
-      "D5_integrity": { "score": null, "evidence": null, "evidence_ref": null }
+      "D1_coverage": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
+      },
+      "D2_structure": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
+      },
+      "D3_readability": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
+      },
+      "D4_fidelity": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
+      },
+      "D5_integrity": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
+      }
     },
     "weighted_total": null,
     "percent": null,
