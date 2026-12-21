@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "rubric": "docs/note-review-rubric.md",
+  "updated_at": null,
+  "scale": {
+    "dimension_min": 1,
+    "dimension_max": 5,
+    "weighted_total_min": 1.0,
+    "weighted_total_max": 5.0,
+    "percent_formula": "weighted_total * 20"
+  },
+  "weights": {
+    "D1_coverage": 0.25,
+    "D2_structure": 0.25,
+    "D3_readability": 0.2,
+    "D4_fidelity": 0.15,
+    "D5_integrity": 0.15
+  },
+  "thresholds": {
+    "pass_weighted_total": 3.75,
+    "pass_min_each_dimension": 3,
+    "excellent_weighted_total": 4.25,
+    "excellent_min_each_dimension": 4,
+    "redline_rule": "命中任一红线即不合格，不论总分"
+  },
+  "redlines": [
+    { "id": "R1", "name": "标题与内容不符", "test": "章标题与转写该时间点首句前缀重合 >=6 字，或标题所指内容不在本章" },
+    { "id": "R2", "name": "全篇零原文直引", "test": "Q = 0" },
+    { "id": "R3", "name": "广告/片头片尾当正文", "test": "某章标题或正文主体为推广口播、台标、片尾曲" },
+    { "id": "R4", "name": "章节被占位或碎片顶替", "test": "单章 <60 字/分钟，或含“要点卡生成失败/转写摘录”，或论点仅为转写首句分行" },
+    { "id": "R5", "name": "引文造假", "test": "引号内文字无法逐字定位且改变原意，或金句栏装自写结论；单条边界拼接错误可豁免，>=2 条或整栏造假判红线" },
+    { "id": "R6", "name": "表格硬填", "test": "术语表/数字表出现非术语或非数字行、列数残缺、以分号堆关键词" }
+  ],
+  "baseline": {
+    "label": "v1.0 四篇既有成品",
+    "measured_at": "2026-12-21",
+    "samples": [
+      { "id": "A", "template": "通用笔记", "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25", "D1": 3, "D2": 2, "D3": 2, "D4": 1, "D5": 2, "weighted_total": 2.1, "percent": 42, "redlines_hit": ["R1", "R2", "R5"], "verdict": "fail" },
+      { "id": "B", "template": "干货文章", "note_id": "85d5605f-d5f3-40b3-ba73-20e36e8c6c5b", "D1": 3, "D2": 2, "D3": 3, "D4": 2, "D5": 3, "weighted_total": 2.6, "percent": 52, "redlines_hit": ["R1", "R2", "R4"], "verdict": "fail" },
+      { "id": "C", "template": "论坛演讲", "note_id": "f6e7511b-8572-4ba3-89ca-8374fbb0f767", "D1": 4, "D2": 5, "D3": 3, "D4": 4, "D5": 3, "weighted_total": 3.9, "percent": 78, "redlines_hit": [], "verdict": "pass" },
+      { "id": "D", "template": "播客", "note_id": "6b7d35a2-16f4-49fb-8169-88791962e608", "D1": 2, "D2": 1, "D3": 1, "D4": 2, "D5": 2, "weighted_total": 1.55, "percent": 31, "redlines_hit": ["R1", "R2", "R3", "R4", "R5", "R6"], "verdict": "fail" }
+    ],
+    "dimension_average": { "D1": 3.0, "D2": 2.5, "D3": 2.25, "D4": 2.25, "D5": 2.5 },
+    "average_total": 2.54,
+    "average_percent": 51
+  },
+  "rounds": [],
+  "round_template": {
+    "round_id": null,
+    "reviewed_at": null,
+    "git_ref": null,
+    "prompt_version": null,
+    "reviewer": null,
+    "note": {
+      "note_id": null,
+      "title": null,
+      "template": null,
+      "platform": null,
+      "duration_min": null,
+      "char_count": null
+    },
+    "metrics": {
+      "T_topic_title_ratio": null,
+      "Dmin_chars_per_min": null,
+      "R_boilerplate_dup_ratio": null,
+      "Q_verbatim_quotes": null,
+      "E_misquotes": null,
+      "M_table_term_defects": null,
+      "hollow_chapters": null
+    },
+    "dimensions": {
+      "D1_coverage": { "score": null, "evidence": null, "evidence_ref": null },
+      "D2_structure": { "score": null, "evidence": null, "evidence_ref": null },
+      "D3_readability": { "score": null, "evidence": null, "evidence_ref": null },
+      "D4_fidelity": { "score": null, "evidence": null, "evidence_ref": null },
+      "D5_integrity": { "score": null, "evidence": null, "evidence_ref": null }
+    },
+    "weighted_total": null,
+    "percent": null,
+    "redlines_hit": [],
+    "verdict": null,
+    "delta_vs_baseline": null,
+    "top_fix_this_round": null
+  }
+}
