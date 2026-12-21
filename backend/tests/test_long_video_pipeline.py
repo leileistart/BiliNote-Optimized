@@ -68,7 +68,10 @@ from app.services.long_video.types import (  # noqa: E402
 from app.services.long_video.prompts import (  # noqa: E402
     LONG_VIDEO_SHARED_RULES,
     PROMPT_VERSION,
+    body_messages,
 )
+from app.services.long_video.structured import merge_cards  # noqa: E402
+from app.services.long_video.validation import validate_chapter_card  # noqa: E402
 from app.gpt.prompt import NOTE_TYPE_SKELETONS  # noqa: E402
 
 
@@ -137,8 +140,10 @@ class FakeLLM:
             self.calls.append(("card", index))
             if index in self.fail_cards:
                 raise RuntimeError(f"mock card failure {index}")
+            timecode = re.search(r"可用时间码：\s*(\d{1,2}:\d{2})", text)
             return json.dumps(
                 {
+                    "title": f"模型训练与推理成本（{index}）",
                     "points": [
                         f"第{index}章论点一：Transformer 架构的取舍",
                         f"第{index}章论点二：训练数据预处理",
@@ -149,6 +154,12 @@ class FakeLLM:
                         "对照实验里错误率下降 3%",
                     ],
                     "conclusion": f"第{index}章结论：该方案在当前数据规模下成立",
+                    "quotes": [
+                        {
+                            "ts": timecode.group(1) if timecode else "00:00",
+                            "text": "Transformer 架构与 12% 的效率提升",
+                        }
+                    ],
                     "open_questions": [f"第{index}章待确认问题：样本更大时是否仍成立"],
                     "terms": [{"term": f"Term{index}", "meaning": f"术语 {index}"}],
                     "numbers": [{"value": f"{index * 10}%", "context": f"第{index}章数据"}],
@@ -558,6 +569,256 @@ class TestNoteStyleP1(unittest.TestCase):
         for skeleton in NOTE_TYPE_SKELETONS.values():
             self.assertNotIn(skeleton, prompt)
         self.assertNotIn("笔记类型：教程指南", prompt)
+
+
+class TestPromptV3Assembly(unittest.TestCase):
+    """prompt-v3 落地：编者注、密度提示、标题/直引校验、合并去重、同名指标。"""
+
+    CH_CACHE_TEXT = (
+        "今天我们先聊构建缓存的问题，顺序决定缓存能否命中。"
+        "核心做法是先把依赖文件单独复制进来，再安装依赖，最后才复制业务代码，"
+        "这样每次改代码都不会让依赖层缓存失效。"
+        "这是整套流程里最容易被忽略的一步，也是构建时间能明显下降的关键。"
+    )
+
+    def _three_chapter_fixture(self, empty_first: bool = True):
+        plan = OutlinePlan(
+            chapters=[
+                ChapterOutline(index=1, title="开场", start=0, end=300, gist="开场寒暄"),
+                ChapterOutline(index=2, title="核心", start=300, end=900, gist="核心方法"),
+                ChapterOutline(index=3, title="收尾", start=900, end=1200, gist="总结"),
+            ],
+            duration=1200,
+        )
+        cards = [
+            ChapterCard(
+                index=1,
+                title="开场寒暄与赞助口播",
+                start=0,
+                end=300,
+                empty=empty_first,
+                empty_reason="开场寒暄与赞助口播" if empty_first else "",
+                points=[] if empty_first else ["开场也提到了主题"],
+                conclusion="" if empty_first else "开场结论",
+            ),
+            ChapterCard(
+                index=2,
+                title="构建缓存与依赖分层",
+                start=300,
+                end=900,
+                points=["构建慢的根因是 COPY 顺序，而不是基础镜像太大"],
+                evidence=["先复制依赖文件，再安装依赖，最后复制业务代码"],
+                conclusion="顺序决定缓存能否命中",
+                quotes=[{"ts": "05:00", "text": "先复制依赖文件，再安装依赖"}],
+            ),
+            ChapterCard(
+                index=3,
+                title="构建时间与流程收益",
+                start=900,
+                end=1200,
+                points=["构建时间从十二分钟降到一分半"],
+                conclusion="缓存顺序是收益的主要来源",
+                quotes=[{"ts": "15:00", "text": "构建时间能明显下降"}],
+            ),
+        ]
+        threads = [
+            Thread(title="主线一", summary="依赖顺序决定缓存命中", chapters=[2]),
+            Thread(title="主线二", summary="缓存收益落在构建时间上", chapters=[2, 3]),
+            Thread(title="主线三", summary="整篇讲构建流程", chapters=[1, 2, 3]),
+        ]
+        compose = ComposeResult(
+            one_line_conclusion="构建慢的根因是 COPY 顺序。",
+            highlights=["依赖顺序决定缓存命中", "构建时间明显下降"],
+            actions=["把依赖文件单独 COPY 到镜像里"],
+        )
+        return plan, cards, threads, compose
+
+    def test_editor_note_takes_no_chapter_number(self):
+        plan, cards, threads, compose = self._three_chapter_fixture()
+        markdown, blocks = assemble_note("测试视频", plan, cards, threads, compose)
+
+        self.assertIn("> **编者注（00:00–05:00）**", markdown)
+        # 空章不再占编号，章节序列从第 1 章正常开始
+        self.assertIn("### 1. 构建缓存与依赖分层", markdown)
+        self.assertIn("### 2. 构建时间与流程收益", markdown)
+        self.assertNotIn("### 3.", markdown)
+        self.assertNotIn("### 1. 开场寒暄与赞助口播", markdown)
+        # 编者注在正文开头、第 1 章之前
+        self.assertLess(markdown.index("编者注"), markdown.index("### 1."))
+        self.assertGreater(markdown.index("编者注"), markdown.index("## 正文"))
+        # 全篇最多 1 条，内容不超过 80 字
+        self.assertEqual(markdown.count("**编者注（"), 1)
+        note_line = next(line for line in markdown.splitlines() if line.startswith("> **编者注（"))
+        body = note_line.split("**：", 1)[1]
+        self.assertLessEqual(len(body), 81)  # 80 字正文 + 句末句号
+        self.assertTrue(any("编者注" in block for block in blocks))
+
+    def test_editor_note_merges_all_empty_chapters_into_one(self):
+        plan, cards, threads, compose = self._three_chapter_fixture()
+        cards[2] = ChapterCard(
+            index=3,
+            title="片尾闲聊",
+            start=900,
+            end=1200,
+            empty=True,
+            empty_reason="片尾闲聊与致谢",
+        )
+        markdown, _blocks = assemble_note("测试视频", plan, cards, threads, compose)
+        self.assertEqual(markdown.count("**编者注（"), 1)
+        self.assertIn("00:00–05:00", markdown)
+        self.assertIn("15:00–20:00", markdown)
+        self.assertNotIn("### 2.", markdown)  # 只剩一个编号章
+
+    def test_body_user_prompt_carries_density_floor(self):
+        outline = ChapterOutline(index=2, title="构建缓存", start=300, end=900)  # 10 分钟
+        card = ChapterCard(index=2, title="构建缓存与依赖分层", start=300, end=900)
+        messages = body_messages("测试视频", outline, card, get_quality_profile("fine"))
+        system_text, user_text = messages[0]["content"], messages[1]["content"]
+
+        # 密度要求必须写进每章生成的 user 提示，不能只写在系统规则里
+        self.assertIn("90 字/分钟", user_text)
+        self.assertIn("60 字/分钟", user_text)
+        self.assertIn("900", user_text)  # 10 分钟 × 90 字
+        self.assertIn("600", user_text)  # 10 分钟 × 60 字（硬下限）
+        self.assertNotIn("90 字/分钟", system_text)
+
+    def test_title_copied_from_first_sentence_is_rejected(self):
+        chapter = ChapterOutline(index=1, title="开场", start=0, end=300)
+        chapter_text = self.CH_CACHE_TEXT
+        good = ChapterCard(
+            index=1,
+            title="构建缓存与依赖分层",
+            start=0,
+            end=300,
+            points=[
+                "先复制依赖文件、再安装依赖、最后复制业务代码，是缓存命中率的决定因素，"
+                "也是构建时间下降的主要来源。"
+            ],
+            quotes=[{"ts": "00:00", "text": "今天我们先聊构建缓存的问题"}],
+        )
+        bad = ChapterCard(
+            index=1,
+            title="今天我们先聊构建",
+            start=0,
+            end=300,
+            points=good.points,
+            quotes=good.quotes,
+        )
+
+        self.assertFalse([i for i in validate_chapter_card(good, chapter, chapter_text) if "标题" in i])
+        issues = validate_chapter_card(bad, chapter, chapter_text)
+        self.assertTrue(any("标题与本章首句前 6 个字重合" in issue for issue in issues), issues)
+
+    def test_quote_timecode_must_be_segment_start(self):
+        segments = [
+            {"start": 0.0, "end": 30.0, "text": "今天我们先聊构建缓存的问题，顺序决定缓存能否命中。"},
+            {
+                "start": 42.0,
+                "end": 90.0,
+                "text": "核心做法是先把依赖文件单独复制进来，再安装依赖，最后才复制业务代码，"
+                        "这样每次改代码都不会让依赖层缓存失效。",
+            },
+        ]
+        chapter = ChapterOutline(index=1, title="构建缓存", start=0, end=120)
+        chapter_text = "\n".join(segment["text"] for segment in segments)
+        points = [
+            "先复制依赖文件、再安装依赖、最后复制业务代码，是缓存命中率的决定因素，"
+            "也是构建时间下降的主要来源。"
+        ]
+        correct = ChapterCard(
+            index=1,
+            title="构建缓存与依赖分层",
+            start=0,
+            end=120,
+            points=points,
+            quotes=[{"ts": "00:42", "text": "核心做法是先把依赖文件单独复制进来"}],
+        )
+        wrong = ChapterCard(
+            index=1,
+            title="构建缓存与依赖分层",
+            start=0,
+            end=120,
+            points=points,
+            quotes=[{"ts": "00:00", "text": "核心做法是先把依赖文件单独复制进来"}],
+        )
+
+        self.assertFalse(
+            [i for i in validate_chapter_card(correct, chapter, chapter_text, segments) if "直引" in i]
+        )
+        issues = validate_chapter_card(wrong, chapter, chapter_text, segments)
+        self.assertTrue(any("直引时间码应为该句起始分段 00:42" in issue for issue in issues), issues)
+
+    def test_merge_cards_drops_repeated_sentence(self):
+        outline = ChapterOutline(index=1, title="构建缓存", start=0, end=300)
+        repeated = "构建缓存失效的真正原因是先复制了全部代码，而不是基础镜像太大。"
+        first = ChapterCard(
+            index=1,
+            title="构建缓存与依赖分层",
+            start=0,
+            end=300,
+            points=[repeated],
+            evidence=["先复制依赖文件，再安装依赖，最后复制业务代码。"],
+            conclusion="顺序决定缓存命中。",
+        )
+        second = ChapterCard(
+            index=1,
+            title="构建缓存与依赖分层",
+            start=0,
+            end=300,
+            points=[repeated, "构建日志要按阶段拆分，才能看出是哪一层在拖慢。"],
+            evidence=["先复制依赖文件，再安装依赖，最后复制业务代码。"],
+            conclusion="顺序决定缓存命中。",
+        )
+
+        merged = merge_cards([first, second], outline)
+
+        self.assertEqual(merged.points.count(repeated), 1)
+        self.assertEqual(len(merged.points), 2)
+        self.assertEqual(len(merged.evidence), 1)
+
+    def test_same_name_metrics_are_split_with_qualifiers(self):
+        plan, cards, threads, compose = self._three_chapter_fixture(empty_first=False)
+        cards[1].numbers = [{"value": "10%", "context": "上下文窗口占用"}]
+        cards[2].numbers = [{"value": "10%", "context": "崩溃用户占比"}]
+
+        markdown, _blocks = assemble_note("测试视频", plan, cards, threads, compose)
+
+        self.assertIn("上下文窗口占用 10%", markdown)
+        self.assertIn("崩溃用户占比 10%", markdown)
+        # 两个同名指标必须是两行，不能合并成一行
+        self.assertEqual(
+            [line for line in markdown.splitlines() if "10%" in line].__len__(), 2
+        )
+
+    def test_optional_sections_are_omitted_instead_of_left_empty(self):
+        plan = OutlinePlan(
+            chapters=[ChapterOutline(index=1, title="核心", start=0, end=300)],
+            duration=300,
+        )
+        cards = [
+            ChapterCard(
+                index=1,
+                title="构建缓存与依赖分层",
+                start=0,
+                end=300,
+                points=["构建慢的根因是 COPY 顺序"],
+                conclusion="顺序决定缓存能否命中",
+            )
+        ]
+        compose = ComposeResult(one_line_conclusion="构建慢的根因是 COPY 顺序。")
+
+        markdown, _blocks = assemble_note(
+            "测试视频", plan, cards, [], compose, note_style_type="general"
+        )
+
+        # 没有内容的条件可选节整节省略，不留空标题与占位句
+        self.assertNotIn("## 关键数据与名词表", markdown)
+        self.assertNotIn("## 可执行清单", markdown)
+        self.assertNotIn("## 存疑与未展开", markdown)
+        self.assertNotIn("暂无", markdown)
+        self.assertNotIn("未从章节要点中提取到", markdown)
+        # 必选节仍然完整，缺的必选节才计入缺口
+        self.assertEqual(missing_sections(markdown, "general"), [])
 
 
 if __name__ == "__main__":

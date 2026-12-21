@@ -72,8 +72,10 @@ class ChapterOutline:
 class ChapterCard:
     """章节要点卡（结构化 JSON 归一化后的对象）。
 
-    宁多勿少：points / evidence / open_questions 都保留列表形态，
-    terms / numbers 统一为 {"term","meaning"} 与 {"value","context"}。
+    宁缺勿凑：points / evidence / open_questions 保留列表形态，
+    terms / numbers 统一为 {"term","meaning"} 与 {"value","context"}；
+    quotes 为逐字直引 {"ts","text"}，ts 取该句所在转写分段的起始时间；
+    empty=True 表示整章是无知识性内容（寒暄/广告/技术故障），成稿阶段降为章前编者注。
     """
 
     index: int
@@ -86,13 +88,16 @@ class ChapterCard:
     open_questions: list[str] = field(default_factory=list)
     terms: list[dict[str, str]] = field(default_factory=list)
     numbers: list[dict[str, str]] = field(default_factory=list)
+    quotes: list[dict[str, str]] = field(default_factory=list)
+    empty: bool = False
+    empty_reason: str = ""
     status: str = "ok"  # ok / failed
     error: Optional[str] = None
 
     def is_usable(self) -> bool:
         if self.status != "ok":
             return False
-        return bool(self.points or self.evidence or self.conclusion)
+        return bool(self.points or self.evidence or self.conclusion or self.quotes)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -106,6 +111,9 @@ class ChapterCard:
             "open_questions": list(self.open_questions),
             "terms": [dict(item) for item in self.terms],
             "numbers": [dict(item) for item in self.numbers],
+            "quotes": [dict(item) for item in self.quotes],
+            "empty": bool(self.empty),
+            "empty_reason": self.empty_reason,
             "status": self.status,
             "error": self.error,
         }
@@ -131,6 +139,13 @@ class ChapterCard:
                 for x in (data.get("numbers") or [])
                 if isinstance(x, dict) and str(x.get("value") or "").strip()
             ],
+            quotes=[
+                {"ts": str(x.get("ts") or ""), "text": str(x.get("text") or "")}
+                for x in (data.get("quotes") or [])
+                if isinstance(x, dict) and str(x.get("text") or "").strip()
+            ],
+            empty=bool(data.get("empty")),
+            empty_reason=str(data.get("empty_reason") or ""),
             status=str(data.get("status") or "ok"),
             error=data.get("error"),
         )

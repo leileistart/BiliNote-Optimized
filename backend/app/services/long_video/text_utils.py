@@ -115,6 +115,27 @@ def dedupe_preserve(items: Iterable[str], key: Optional[Callable[[str], str]] = 
     return result
 
 
+def match_norm(text: Optional[str]) -> str:
+    """逐字比对用的归一化：去掉全部空白并统一大小写，保留标点。"""
+    return re.sub(r"\s+", "", str(text or "")).casefold()
+
+
+def repeated_span(text: Optional[str], existing: Iterable[str], window: int = 20) -> str:
+    """返回 text 与既有文本重复的第一处连续片段（≥window 字）；没有返回空串。
+
+    prompt-v3 的去重判据：任意两段连续 20 个字相同即视为重复，必须重写。
+    """
+    candidate = match_norm(text)
+    if len(candidate) < window:
+        return ""
+    others = [match_norm(item) for item in existing if str(item or "").strip()]
+    for start in range(0, len(candidate) - window + 1):
+        chunk = candidate[start : start + window]
+        if any(chunk in other for other in others):
+            return chunk
+    return ""
+
+
 _EN_STOPWORDS = {
     "the", "and", "for", "with", "this", "that", "these", "those", "from", "into",
     "you", "your", "are", "was", "were", "will", "would", "can", "could", "should",

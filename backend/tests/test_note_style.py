@@ -135,11 +135,50 @@ def test_old_client_style_only_still_builds_v2_prompt():
 
 def test_depth_modifier_controls_limits():
     assert "300~600 字" in NOTE_DEPTH_MODIFIERS["brief"]
-    assert "最多 0 张" in NOTE_DEPTH_MODIFIERS["brief"]
     assert "800~1800 字" in NOTE_DEPTH_MODIFIERS["standard"]
-    assert "最多 6 张" in NOTE_DEPTH_MODIFIERS["standard"]
     assert "2000~4000 字" in NOTE_DEPTH_MODIFIERS["deep"]
-    assert "最多 12 张" in NOTE_DEPTH_MODIFIERS["deep"]
+    # 没有画面字段，截图上限的实际生效口径是 0 张，不再写 6 / 12 张这类无法兑现的数字
+    for depth in ("brief", "standard", "deep"):
+        assert "本轮生效上限 0 张" in NOTE_DEPTH_MODIFIERS[depth]
+        assert "最多 6 张" not in NOTE_DEPTH_MODIFIERS[depth]
+        assert "最多 12 张" not in NOTE_DEPTH_MODIFIERS[depth]
+
+
+def _pristine_prompt_module():
+    """从源码文件重新加载 prompt 模块。
+
+    其他用例在 import 阶段就把 app.gpt.prompt.BASE_PROMPT 改成了空串，
+    这里读源码副本，避免断言被测试间污染影响。
+    """
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "app" / "gpt" / "prompt.py"
+    spec = importlib.util.spec_from_file_location("prompt_v3_source", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_shared_rules_carry_prompt_v3_rules():
+    """第二轮验证通过的规则必须落在共享规则里，而不是只存在于文档。"""
+    base_prompt = _pristine_prompt_module().BASE_PROMPT
+
+    assert "前 6 个字不得相同" in base_prompt
+    assert "逐字直引" in base_prompt
+    assert '> "原话" *Content-[mm:ss]*' in base_prompt
+    assert "清单式支撑" in base_prompt
+    assert "同名" in base_prompt and "限定语" in base_prompt
+    assert "连续 20 个字相同" in base_prompt
+
+
+def test_merge_prompt_forbids_padding_with_reused_content():
+    merge_prompt = _pristine_prompt_module().MERGE_PROMPT
+
+    assert "连续 20 个字相同" in merge_prompt
+    assert "不得用已经写过的数字、例子或原句加长篇幅" in merge_prompt
+    assert "编者注" in merge_prompt
+    assert "限定语" in merge_prompt
 
 
 def test_feature_flag_default_on_and_can_be_disabled(monkeypatch):

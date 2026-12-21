@@ -29,7 +29,11 @@ from app.services.long_video.assembler import (
     build_chapter_block,
     build_leading_sections,
     build_trailing_sections,
+    chapter_numbering,
+    deliverable_chapters,
+    editor_note,
     missing_sections,
+    required_section_titles,
     section_titles,
 )
 from app.services.long_video.budget import split_text_by_budget
@@ -38,6 +42,7 @@ from app.services.long_video.prompts import (
     PROMPT_VERSION,
     body_messages,
     card_messages,
+    chapter_timecodes,
     compose_messages,
     threads_messages,
 )
@@ -289,11 +294,15 @@ class LongVideoNotePipeline:
                 self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章失败标记", 5 + int(55 * position / total))
                 continue
 
-            chapter_text = self._chapter_text(chapter, segments)
+            chapter_segments = self._chapter_segments(chapter, segments)
+            chapter_text = "\n".join(
+                _seg_text(segment).strip() for segment in chapter_segments if _seg_text(segment).strip()
+            )
+            prev_title = cards[-1].title if cards else ""
             try:
                 if not chapter_text.strip():
                     raise StructuredOutputError("章节没有可用转写文本")
-                card = self._generate_card(chapter, chapter_text)
+                card = self._generate_card(chapter, chapter_text, chapter_segments, prev_title)
                 regenerated.append(chapter.index)
             except Exception as exc:  # 单章失败不阻断整条流水线
                 logger.error(
@@ -317,20 +326,29 @@ class LongVideoNotePipeline:
 
         return cards, failed, resumed, regenerated
 
-    def _chapter_text(self, chapter, segments: list[Any]) -> str:
+    def _chapter_segments(self, chapter, segments: list[Any]) -> list[Any]:
+        """本章对应的原始转写分段（用于直引时间码回查与可用时间码提示）。"""
         if 0 <= chapter.segment_start <= chapter.segment_end < len(segments):
-            selected = segments[chapter.segment_start : chapter.segment_end + 1]
-        else:
-            selected = [
-                segment
-                for segment in segments
-                if chapter.start - _EPS
-                <= ((_seg_start(segment) + _seg_end(segment)) / 2)
-                < chapter.end - _EPS
-            ]
+            return segments[chapter.segment_start : chapter.segment_end + 1]
+        return [
+            segment
+            for segment in segments
+            if chapter.start - _EPS
+            <= ((_seg_start(segment) + _seg_end(segment)) / 2)
+            < chapter.end - _EPS
+        ]
+
+    def _chapter_text(self, chapter, segments: list[Any]) -> str:
+        selected = self._chapter_segments(chapter, segments)
         return "\n".join(_seg_text(segment).strip() for segment in selected if _seg_text(segment).strip())
 
-    def _generate_card(self, chapter, chapter_text: str) -> ChapterCard:
+    def _generate_card(
+        self,
+        chapter,
+        chapter_text: str,
+        chapter_segments: Optional[list[Any]] = None,
+        prev_title: str = "",
+    ) -> ChapterCard:
         """生成单章要点卡：输出不合格就重试，重试仍失败则抛错交给上层显式标注。
 
         真实机器上出现过模型单次返回空 / 极短 / 跑题，旧逻辑一次为空就降级成
@@ -340,8 +358,10 @@ class LongVideoNotePipeline:
         last_reason = "章节要点卡生成失败"
         for attempt in range(1, attempts + 1):
             try:
-                card = self._generate_card_once(chapter, chapter_text)
-                issues = validate_chapter_card(card, chapter, chapter_text)
+                card = self._generate_card_once(chapter, chapter_text, chapter_segments, prev_title)
+                issues = validate_chapter_card(
+                    card, chapter, chapter_text, segments=chapter_segments
+                )
                 if not issues:
                     return card
                 last_reason = "；".join(issues)
@@ -364,15 +384,33 @@ class LongVideoNotePipeline:
                 self._sleep(delay)
         raise StructuredOutputError(f"连续 {attempts} 次未取得有效章节摘要：{last_reason}")
 
-    def _generate_card_once(self, chapter, chapter_text: str) -> ChapterCard:
+    def _generate_card_once(
+        self,
+        chapter,
+        chapter_text: str,
+        chapter_segments: Optional[list[Any]] = None,
+        prev_title: str = "",
+    ) -> ChapterCard:
+        timecodes = chapter_timecodes(chapter, chapter_segments or [])
+
         def builder(part_text: str, *_args, **_kwargs) -> list[dict[str, str]]:
-            return card_messages(self.title, chapter, part_text, self.profile)
+            return card_messages(
+                self.title, chapter, part_text, self.profile,
+                timecodes=timecodes, prev_title=prev_title,
+            )
 
         parts = split_text_by_budget(chapter_text, builder, self.max_request_bytes)
         partials: list[ChapterCard] = []
         for idx, part in enumerate(parts, start=1):
             messages = card_messages(
-                self.title, chapter, part, self.profile, part_index=idx, part_total=len(parts)
+                self.title,
+                chapter,
+                part,
+                self.profile,
+                part_index=idx,
+                part_total=len(parts),
+                timecodes=timecodes,
+                prev_title=prev_title,
             )
             raw = self._call(messages, kind=f"card:{chapter.index}", temperature=0.25)
             partials.append(parse_chapter_card(raw, chapter))
@@ -479,8 +517,18 @@ class LongVideoNotePipeline:
         blocks.append(body_header)
         self._emit(body_header)
 
+        note = editor_note(plan, cards)
+        if note:
+            blocks.append(note)
+            self._emit(note)
+
+        numbering = chapter_numbering(plan, cards)
         total = max(1, len(plan.chapters))
         for position, chapter in enumerate(plan.chapters, start=1):
+            number = numbering.get(chapter.index)
+            if number is None:
+                # 空章不占编号：已并入正文开头的编者注
+                continue
             card = card_by_index.get(chapter.index)
             body = ""
             if (
@@ -499,6 +547,7 @@ class LongVideoNotePipeline:
                 card=card,
                 body=body,
                 include_content_markers=self.include_content_markers,
+                number=number,
             )
             blocks.append(block)
             self._emit(block)
@@ -571,8 +620,10 @@ class LongVideoNotePipeline:
         segments = self._segments_snapshot
         outline_report = validate_outline(plan, segments)
         missing = missing_sections(markdown, self.note_style_type)
+        # 空章（寒暄/广告/技术故障）已并入章前编者注，不占编号，也不参与区间核对
+        deliverable = deliverable_chapters(plan, cards)
         ranges_present = all(
-            format_range(chapter.start, chapter.end) in markdown for chapter in plan.chapters
+            format_range(chapter.start, chapter.end) in markdown for chapter in deliverable
         )
         ok_cards = sum(1 for card in cards if card.status == "ok")
         threads_ok = len(cards) < 3 or 3 <= len(threads) <= 7
@@ -597,6 +648,7 @@ class LongVideoNotePipeline:
                 "expected": len(plan.chapters),
                 "ok": ok_cards,
                 "failed": failed,
+                "empty": [card.index for card in cards if card.empty],
                 "failed_ratio": round(len(failed) / total_chapters, 4),
                 "resumed": resumed,
                 "regenerated": regenerated,
@@ -605,7 +657,10 @@ class LongVideoNotePipeline:
             "note": {
                 "missing_sections": missing,
                 "chapter_ranges_present": ranges_present,
+                "numbered_chapters": len(deliverable),
+                "editor_note": bool([card for card in cards if card.empty]),
                 "section_titles": section_titles(self.note_style_type),
+                "required_sections": required_section_titles(self.note_style_type),
                 "section_count": len(section_titles(self.note_style_type)) - len(missing),
                 "program_timestamps_backfilled": ranges_present,
             },

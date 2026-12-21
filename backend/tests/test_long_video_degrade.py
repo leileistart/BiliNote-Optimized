@@ -72,6 +72,7 @@ def make_segments(duration: float = 1800, count: int = 60) -> list[FakeSegment]:
 
 
 GOOD_CARD_TEMPLATE = {
+    "title": "模型训练与推理成本",
     "points": [
         "Transformer 架构在训练吞吐上的取舍：更宽的注意力头换来更稳定的收敛",
         "数据预处理阶段的样本清洗决定了最终 12% 的效率提升能否复现",
@@ -82,10 +83,20 @@ GOOD_CARD_TEMPLATE = {
         "同一批数据上，长序列推理耗时下降 12%",
     ],
     "conclusion": "在当前数据规模下，这套流程值得按章节逐步推广",
+    "quotes": [{"ts": "00:00", "text": "Transformer 架构与 12% 的效率提升"}],
     "open_questions": ["样本规模继续放大时，Transformer 的显存开销是否仍可控"],
     "terms": [{"term": "Transformer", "meaning": "注意力模型结构"}],
     "numbers": [{"value": "12%", "context": "效率提升幅度"}],
 }
+
+
+def good_card(prompt_text: str) -> str:
+    """按提示里的第一个可用时间码生成合格卡片，保证直引时间码对齐分段起点。"""
+    card = dict(GOOD_CARD_TEMPLATE)
+    timecode = re.search(r"可用时间码：\s*(\d{1,2}:\d{2})", prompt_text)
+    stamp = timecode.group(1) if timecode else "00:00"
+    card["quotes"] = [{"ts": stamp, "text": "Transformer 架构与 12% 的效率提升"}]
+    return json.dumps(card, ensure_ascii=False)
 
 # 明显跑题：既没有 Transformer 也没有 12%，只是在讲做菜
 OFF_TOPIC_CARD = {
@@ -124,7 +135,7 @@ class ScriptedLLM:
             queue = self.card_script.get(index) or []
             if queue:
                 return queue.pop(0)
-            return json.dumps(GOOD_CARD_TEMPLATE, ensure_ascii=False)
+            return good_card(text)
 
         if "写作要求" in text:  # 正文（standard 档不走这里，留作兜底）
             return "正文：围绕要点卡展开，保留关键术语与数字。"

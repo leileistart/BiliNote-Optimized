@@ -14,6 +14,7 @@ from typing import Any, Iterable, Optional
 from app.services.long_video.text_utils import (
     clean_inline,
     dedupe_preserve,
+    repeated_span,
     sanitize_model_timestamps,
     split_sentences,
     truncate,
@@ -189,7 +190,7 @@ def _normalize_numbers(value: Any, limit: int = 30) -> list[dict[str, str]]:
         items = [value]
 
     result: list[dict[str, str]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for item in items:
         if isinstance(item, str):
             number, context = clean_inline(item), ""
@@ -210,7 +211,8 @@ def _normalize_numbers(value: Any, limit: int = 30) -> list[dict[str, str]]:
             )
         else:
             continue
-        marker = number.casefold()
+        # 同名不同义必须保留成两行：按「数值 + 口径」去重，而不是只按数值
+        marker = (number.casefold(), context.casefold())
         if not number or marker in seen:
             continue
         seen.add(marker)
@@ -222,12 +224,49 @@ def _normalize_numbers(value: Any, limit: int = 30) -> list[dict[str, str]]:
     return result
 
 
+def _normalize_quotes(value: Any, limit: int = 8) -> list[dict[str, str]]:
+    """逐字直引：{"ts","text"}；ts 保留原始写法，由校验环节对齐分段起点。"""
+    if value is None:
+        return []
+    items: list[Any]
+    if isinstance(value, dict):
+        if "quotes" in value and isinstance(value["quotes"], (list, dict)):
+            return _normalize_quotes(value["quotes"], limit)
+        items = [value]
+    elif isinstance(value, (list, tuple, set)):
+        items = list(value)
+    else:
+        items = [value]
+
+    result: list[dict[str, str]] = []
+    for item in items:
+        if isinstance(item, str):
+            text, ts = clean_inline(item), ""
+        elif isinstance(item, dict):
+            text = _as_text(
+                item.get("text") or item.get("quote") or item.get("content") or item.get("原文")
+            )
+            ts = _as_text(item.get("ts") or item.get("time") or item.get("timestamp") or item.get("时间"))
+        else:
+            continue
+        if not text:
+            continue
+        result.append({"ts": ts, "text": text})
+        if len(result) >= limit:
+            break
+    return result
+
+
 _CARD_POINT_KEYS = ("points", "point", "arguments", "key_points", "论点", "要点")
 _CARD_EVIDENCE_KEYS = ("evidence", "examples", "data", "supports", "支撑", "例子", "数据")
 _CARD_CONCLUSION_KEYS = ("conclusion", "summary", "本章结论", "结论")
 _CARD_QUESTION_KEYS = ("open_questions", "questions", "待确认问题", "疑问")
 _CARD_TERM_KEYS = ("terms", "key_terms", "关键术语", "术语")
 _CARD_NUMBER_KEYS = ("numbers", "key_numbers", "关键数字", "数据点")
+_CARD_QUOTE_KEYS = ("quotes", "quote", "直引", "原话")
+_CARD_TITLE_KEYS = ("title", "章节标题", "标题")
+_CARD_EMPTY_KEYS = ("empty", "is_empty", "无实质内容")
+_CARD_EMPTY_REASON_KEYS = ("empty_reason", "reason", "空章原因")
 
 
 def _pick(data: dict[str, Any], keys: Iterable[str]) -> Any:
@@ -247,7 +286,7 @@ def _sanitize_list(values: Iterable[str]) -> list[str]:
 
 
 def parse_chapter_card(raw: str, outline: ChapterOutline) -> ChapterCard:
-    """解析单章要点卡；时间区间强制取自提纲。"""
+    """解析单章要点卡；章节时间区间强制取自提纲，标题优先用模型给出的主题化标题。"""
     data = extract_json(raw)
     if isinstance(data, list):
         data = next((item for item in data if isinstance(item, dict)), None)
@@ -264,13 +303,20 @@ def parse_chapter_card(raw: str, outline: ChapterOutline) -> ChapterCard:
     questions = _sanitize_list(_as_list(_pick(data, _CARD_QUESTION_KEYS)))
     terms = _normalize_terms(_pick(data, _CARD_TERM_KEYS))
     numbers = _normalize_numbers(_pick(data, _CARD_NUMBER_KEYS))
+    quotes = _normalize_quotes(_pick(data, _CARD_QUOTE_KEYS))
+    empty = bool(data.get("empty") is True or data.get("is_empty") is True)
+    empty_reason = sanitize_model_timestamps(_as_text(_pick(data, _CARD_EMPTY_REASON_KEYS)))
 
-    if not (points or evidence or conclusion):
-        raise StructuredOutputError("章节要点卡缺少 points / evidence / conclusion")
+    # 模型没给标题就沿用提纲标题；给了就用模型的主题化标题（校验阶段拦首句照抄）
+    model_title = sanitize_model_timestamps(_as_text(_pick(data, _CARD_TITLE_KEYS)))
+    title = truncate(model_title, 22) or outline.title
+
+    if not empty and not (points or evidence or conclusion or quotes):
+        raise StructuredOutputError("章节要点卡缺少 points / evidence / conclusion / quotes")
 
     return ChapterCard(
         index=outline.index,
-        title=outline.title,
+        title=title,
         start=outline.start,
         end=outline.end,
         points=points,
@@ -279,14 +325,24 @@ def parse_chapter_card(raw: str, outline: ChapterOutline) -> ChapterCard:
         open_questions=questions,
         terms=terms,
         numbers=numbers,
+        quotes=quotes,
+        empty=empty,
+        empty_reason=empty_reason,
         status="ok",
     )
 
 
 def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCard:
-    """把同一章节多个分片的要点卡合并成一张。"""
+    """把同一章节多个分片的要点卡合并成一张。
+
+    合并阶段不允许用已写过的内容加长篇幅：与前面已有条目连续 20 字相同的
+    条目直接丢弃（同一事实只保留信息最全的一处）。
+    """
     usable = [card for card in cards if card.is_usable()]
     if not usable:
+        if any(card.empty for card in cards):
+            reasons = dedupe_preserve(card.empty_reason for card in cards if card.empty_reason)
+            return empty_card(outline, "；".join(reasons))
         raise StructuredOutputError("章节所有分片的要点卡均不可用")
 
     points: list[str] = []
@@ -294,15 +350,20 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
     questions: list[str] = []
     terms: list[dict[str, str]] = []
     numbers: list[dict[str, str]] = []
+    quotes: list[dict[str, str]] = []
     conclusion = ""
+    title = ""
     for card in usable:
         points.extend(card.points)
         evidence.extend(card.evidence)
         questions.extend(card.open_questions)
         terms.extend(card.terms)
         numbers.extend(card.numbers)
+        quotes.extend(card.quotes)
         if len(card.conclusion) > len(conclusion):
             conclusion = card.conclusion
+        if not title and card.title and card.title != outline.title:
+            title = card.title
 
     merged_terms: list[dict[str, str]] = []
     seen_terms: set[str] = set()
@@ -313,24 +374,56 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
             merged_terms.append(term)
 
     merged_numbers: list[dict[str, str]] = []
-    seen_numbers: set[str] = set()
+    seen_numbers: set[tuple[str, str]] = set()
     for number in numbers:
-        marker = number["value"].casefold()
-        if marker and marker not in seen_numbers:
+        marker = (number["value"].casefold(), number.get("context", "").casefold())
+        if number["value"] and marker not in seen_numbers:
             seen_numbers.add(marker)
             merged_numbers.append(number)
 
+    merged_quotes: list[dict[str, str]] = []
+    seen_quotes: set[str] = set()
+    for quote in quotes:
+        marker = quote["text"].casefold()
+        if marker and marker not in seen_quotes:
+            seen_quotes.add(marker)
+            merged_quotes.append(quote)
+
+    return ChapterCard(
+        index=outline.index,
+        title=title or outline.title,
+        start=outline.start,
+        end=outline.end,
+        points=_drop_repeated(points),
+        evidence=_drop_repeated(evidence),
+        conclusion=sanitize_model_timestamps(conclusion),
+        open_questions=_drop_repeated(questions),
+        terms=merged_terms,
+        numbers=merged_numbers,
+        quotes=merged_quotes,
+        status="ok",
+    )
+
+
+def _drop_repeated(items: list[str]) -> list[str]:
+    """去掉与前文连续 20 字相同的条目，防止合并阶段靠复述加长篇幅。"""
+    kept: list[str] = []
+    for item in dedupe_preserve(items):
+        if kept and repeated_span(item, kept):
+            continue
+        kept.append(item)
+    return kept
+
+
+def empty_card(outline: ChapterOutline, reason: str = "") -> ChapterCard:
+    """整章无知识性内容：成稿阶段降为章前编者注，不占章节编号。"""
     return ChapterCard(
         index=outline.index,
         title=outline.title,
         start=outline.start,
         end=outline.end,
-        points=_sanitize_list(points),
-        evidence=_sanitize_list(evidence),
-        conclusion=sanitize_model_timestamps(conclusion),
-        open_questions=_sanitize_list(questions),
-        terms=merged_terms,
-        numbers=merged_numbers,
+        empty=True,
+        empty_reason=sanitize_model_timestamps(reason)[:40],
         status="ok",
     )
 
