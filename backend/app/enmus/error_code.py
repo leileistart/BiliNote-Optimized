@@ -56,6 +56,8 @@ class TaskErrorCode(str, enum.Enum):
     LLM_QUOTA_EXCEEDED = "llm_quota_exceeded"
     LLM_TIMEOUT = "llm_timeout"
     LLM_TEMPERATURE_UNSUPPORTED = "llm_temperature_unsupported"
+    # 长视频分层摘要：多章重试后仍拿不到有效内容，缺口超过阈值（笔记不完整）
+    SUMMARIZE_INCOMPLETE = "summarize_incomplete"
 
     # ---- 系统层 ----
     DISK_IO_ERROR = "disk_io_error"
@@ -216,6 +218,11 @@ class TaskErrorCode(str, enum.Enum):
                 "模型不支持自定义 temperature",
                 "新模型（o1 / o3 / gpt-5）只允许 temperature=1，传 0.7 会报错",
                 "切到支持自定义 temperature 的模型，或去「设置」里把 temperature 留空",
+            ),
+            cls.SUMMARIZE_INCOMPLETE: (
+                "笔记没有生成完整",
+                "长视频分层摘要里有多章在重试后仍拿不到有效内容，缺口超过阈值，为避免你读到残缺笔记已判为失败",
+                "点「重试」只会重跑失败章节（章节卡已保留）；也可以拉长重试或换个更稳的模型",
             ),
             # 系统
             cls.DISK_IO_ERROR: (

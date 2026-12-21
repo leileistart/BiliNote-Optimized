@@ -236,4 +236,6 @@ class PipelineResult:
     failed_chapters: list[int] = field(default_factory=list)
     resumed_chapters: list[int] = field(default_factory=list)
     regenerated_chapters: list[int] = field(default_factory=list)
+    # 未生成完整章节的可读说明（含时间范围与原因），供前端提示「本篇有 N 章未生成完整」
+    warnings: list[str] = field(default_factory=list)
     llm_calls: int = 0

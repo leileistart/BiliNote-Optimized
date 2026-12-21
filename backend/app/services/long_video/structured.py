@@ -14,8 +14,6 @@ from typing import Any, Iterable, Optional
 from app.services.long_video.text_utils import (
     clean_inline,
     dedupe_preserve,
-    extract_number_facts,
-    extract_terms,
     sanitize_model_timestamps,
     split_sentences,
     truncate,
@@ -337,30 +335,32 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
     )
 
 
-def fallback_card(outline: ChapterOutline, chapter_text: str, error: Optional[str] = None) -> ChapterCard:
-    """章节生成失败时，用转写原文构造可用的兜底卡（明确标记 failed）。"""
-    sentences = [item for item in split_sentences(chapter_text) if len(clean_inline(item)) >= 6]
-    points = _sanitize_list(sentences[:4])
-    if not points and outline.gist:
-        points = [sanitize_model_timestamps(outline.gist)]
-    evidence = _sanitize_list([item for item in sentences if re.search(r"\d", item)][:3])
-    numbers = extract_number_facts(chapter_text)
-    conclusion = sanitize_model_timestamps(sentences[-1]) if sentences else sanitize_model_timestamps(outline.gist)
-    terms = [{"term": term, "meaning": ""} for term in (outline.terms or extract_terms(chapter_text))]
+def failed_card(
+    outline: ChapterOutline,
+    error: Optional[str] = None,
+    source_chars: int = 0,
+) -> ChapterCard:
+    """章节摘要重试仍失败：不再用转写摘录冒充整章，正文会明确标注失败。
 
+    空卡是刻意的：调用方（assembler）看到 status != "ok" 会写「本章摘要生成失败」，
+    而不是把一百多字的兜底句当成整章内容。
+    """
+    detail = (error or "未知原因").strip()
+    if source_chars:
+        detail = f"{detail}（原文约 {source_chars} 字）"
     return ChapterCard(
         index=outline.index,
         title=outline.title,
         start=outline.start,
         end=outline.end,
-        points=points or ["（本章缺少可用转写文本，仅保留章节位置）"],
-        evidence=evidence,
-        conclusion=conclusion,
+        points=[],
+        evidence=[],
+        conclusion="",
         open_questions=[],
-        terms=terms,
-        numbers=numbers,
+        terms=[],
+        numbers=[],
         status="failed",
-        error=error,
+        error=detail,
     )
 
 

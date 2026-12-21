@@ -109,12 +109,11 @@ def make_segments(duration: float = 1800, count: int = 60, split_at: int | None 
 
 
 class FakeLLM:
-    """按提示词类型返回结构化 JSON；可配置某章首次失败。"""
+    """按提示词类型返回结构化 JSON；可配置某些章持续失败。"""
 
     def __init__(self, fail_cards: set[int] | None = None):
         self.model_name = "mock-model"
         self.fail_cards = set(fail_cards or ())
-        self.failed_once: set[int] = set()
         self.calls: list[tuple[str, int]] = []
         self.models: list[str | None] = []
         self.prompt_texts: list[str] = []
@@ -136,15 +135,21 @@ class FakeLLM:
         if "请输出以下 JSON 结构" in text:
             index = int(re.search(r"章节序号：(\d+)", text).group(1))
             self.calls.append(("card", index))
-            if index in self.fail_cards and index not in self.failed_once:
-                self.failed_once.add(index)
+            if index in self.fail_cards:
                 raise RuntimeError(f"mock card failure {index}")
             return json.dumps(
                 {
-                    "points": [f"第{index}章论点一", f"第{index}章论点二"],
-                    "evidence": [f"第{index}章支撑例子", "实验中提升 12%"],
-                    "conclusion": f"第{index}章结论",
-                    "open_questions": [f"第{index}章待确认问题"],
+                    "points": [
+                        f"第{index}章论点一：Transformer 架构的取舍",
+                        f"第{index}章论点二：训练数据预处理",
+                        f"第{index}章论点三：推理成本核算",
+                    ],
+                    "evidence": [
+                        f"第{index}章支撑例子：实验中提升 12% 的效率",
+                        "对照实验里错误率下降 3%",
+                    ],
+                    "conclusion": f"第{index}章结论：该方案在当前数据规模下成立",
+                    "open_questions": [f"第{index}章待确认问题：样本更大时是否仍成立"],
                     "terms": [{"term": f"Term{index}", "meaning": f"术语 {index}"}],
                     "numbers": [{"value": f"{index * 10}%", "context": f"第{index}章数据"}],
                 },
@@ -386,6 +391,8 @@ class TestPipeline(unittest.TestCase):
             rerun_failed=True,
             note_style_type=note_style_type,
             note_depth=note_depth,
+            # 离线测试不等退避时间
+            retry_backoff=0,
         )
         return pipeline.run(FakeTranscript(segments), duration=2400), store
 
@@ -399,10 +406,18 @@ class TestPipeline(unittest.TestCase):
             self.assertTrue(store.path("note.md").exists())
             self.assertTrue(store.path("qa.json").exists())
             self.assertFalse(first.coverage["passed"])
+            self.assertTrue(first.warnings)
+            self.assertIn("本章摘要生成失败", first.markdown)
 
             first_card_calls = [call for call in fake.calls if call[0] == "card"]
-            self.assertEqual(sorted(index for _kind, index in first_card_calls), list(range(1, len(first.cards) + 1)))
+            # 第 2 章：首次 + 2 次重试 = 3 次；其余章节各 1 次
+            self.assertEqual(sorted({index for _kind, index in first_card_calls}), list(range(1, len(first.cards) + 1)))
+            self.assertEqual(
+                sum(1 for _kind, index in first_card_calls if index == 2), 3
+            )
 
+            # 模型恢复后重跑：只重跑失败章节，其余复用已成功产物
+            fake.fail_cards.clear()
             fake.calls.clear()
             second, _store = self._run(tmp_dir, "standard", fake)
 
