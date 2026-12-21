@@ -51,6 +51,11 @@ if not os.path.exists(out_dir):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # uvicorn 的 logging 配置在 import 之后才生效，这里再装一次脱敏过滤器（幂等），
+    # 保证它新建的 handler 也不会把 API Key / token 明文写进日志。
+    from app.utils.log_redaction import install_log_redaction
+    install_log_redaction()
+
     # 启动序列拆成 6 步、每步独立日志 + 异常时打明确的 [startup N/6 FAILED] 标记。
     # 目的：用户 docker logs 一眼能看出后端死在哪一步，避免「容器一直重启但看不出原因」。
     try:
