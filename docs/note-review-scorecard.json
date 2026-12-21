@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "rubric": "docs/note-review-rubric.md",
-  "updated_at": null,
+  "updated_at": "2026-12-21",
   "scale": {
     "dimension_min": 1,
     "dimension_max": 5,
@@ -221,6 +221,91 @@
         "vs_best_baseline_percent": 5
       },
       "top_fix_this_round": "把无法并入的寒暄段降级为章前编者注（不进编号章序列），而不是单列一章"
+    },
+    {
+      "round_id": "R2",
+      "reviewed_at": "2026-12-21",
+      "git_ref": null,
+      "prompt_version": "prompt-v3 (R1 五条改动后)",
+      "reviewer": "独立评委（按 rubric v1.0）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round2-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "title": "软件工厂：触发器、循环与信任",
+        "template": "general-xl",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "char_count": 14071
+      },
+      "companion_files": [
+        "verbatim.md（27,424 汉字 / 208 段 / 压缩比 0.898 / 8-gram 0.822）",
+        "round2-producer-notes.md（不参与打分）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 1.0,
+        "Dmin_chars_per_min": 100,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 23,
+        "E_misquotes": 0,
+        "M_table_term_defects": 0,
+        "hollow_chapters": 0,
+        "timestamp_drift_over_30s": 0,
+        "near_duplicate_paragraphs": 0,
+        "intra_chapter_restatements": 2,
+        "narrative_attribution_errors": 2
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 4,
+          "evidence": "14/14 编号章 ≥100 字/分（最低 §7 100，最高 §1 131），空洞章 0；开场改为不占编号的编者注",
+          "evidence_ref": "general-xl.md 14 个 *Content-[…]* 区间 + 第 20 行编者注"
+        },
+        "D2_structure": {
+          "score": 5,
+          "evidence": "14/14 主题化标题，无首句截取：「把审查移向确定性验证」「产品优先于工厂的落地顺序」",
+          "evidence_ref": "general-xl.md 全部章标题"
+        },
+        "D3_readability": {
+          "score": 4,
+          "evidence": "R1 三处重复已清零（LCS 0 对）；新出 §11 第 4/5 段同义复述 2 处（牙线→刷牙、第一批视频）",
+          "evidence_ref": "general-xl.md §11"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "23 条引文逐字 23/23，E=0；时间码 23/23 误差 ≤1 秒（R1 有 1 条差 59 秒）",
+          "evidence_ref": "general-xl.md 全部引文行"
+        },
+        "D5_integrity": {
+          "score": 4,
+          "evidence": "Laura→0、双 10% 加限定语；新出 2 处叙述层不实（§6「从最接近你痛点的那个开始」、「两年不刷牙」）",
+          "evidence_ref": "general-xl.md §6 第 113 行、§11 第 200 行"
+        }
+      },
+      "weighted_total": 4.4,
+      "percent": 88,
+      "redlines_hit": [],
+      "redline_details": [],
+      "verdict": "pass_excellent",
+      "verdict_note": "0 红线、总分 4.40 ≥3.75、每维 ≥4，同时达优秀档（4.25 且每维 ≥4）。相较 R1 仅 D1 跨档（3→4），其余改善均停在档内。",
+      "delta_vs_baseline": {
+        "vs_average_total": 1.86,
+        "vs_average_percent": 37,
+        "vs_best_baseline_total": 0.5,
+        "vs_best_baseline_percent": 10
+      },
+      "delta_vs_previous": {
+        "weighted_total": 0.25,
+        "percent": 5,
+        "dimensions_changed": {
+          "D1": 1
+        }
+      },
+      "answers": {
+        "Q1_hollow_chapter": "按 R4 口径真消除（编号章 14/14 ≥100 字/分，空章退出序列）；按覆盖口径未消除，2.28 分钟仍无内容，只是被显式标注。判定依赖“编者注不算章”这一未写入 rubric 的约定。",
+        "Q2_verbatim": "从二次改写进步到口语清理稿：重合度 8-gram 0.822 / 保留率 0.898，第一人称落实（我 727、主持人 0、他说 1），开场与鸡饭保留；但不是逐字稿——说话人合并成一人独白、1 处故障段整段压缩为「（调试屏幕共享。）」。",
+        "Q3_which_gains_real": "真涨仅 D1（+1 档，空洞章 1→0）；时间码、去重、名称、清单化均为质量实涨但卡在档内，分数不动；「最低密度 27→89」「字数 10068→9890」属口径变化或分子分母效应，不产生分数。"
+      },
+      "top_fix_this_round": "说话人分离/最小标记——两份产物在双人对谈上的失真同源于此"
     }
   ],
   "round_template": {
