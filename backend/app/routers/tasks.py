@@ -257,4 +257,10 @@ def _schedule_retry(background_tasks: BackgroundTasks, task_id: str, params: dic
         params.get("note_type"),
         params.get("note_style_type"),
         params.get("note_depth"),
+        # 单任务转写策略：从快照回放，保证重试与首次提交用同一套引擎/模型/设备/语言
+        bool(params.get("force_cpu", False)),
+        params.get("transcriber_type"),
+        params.get("whisper_model_size"),
+        params.get("whisper_device"),
+        params.get("language"),
     )

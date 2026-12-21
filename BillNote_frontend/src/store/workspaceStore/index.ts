@@ -3,6 +3,7 @@ import { get as idbGet, set as idbSet } from 'idb-keyval'
 import toast from 'react-hot-toast'
 import { workspaceApi, isUnsupportedError } from '@/services/workspace'
 import { generateNote } from '@/services/note'
+import type { TranscribeOptionsValue } from '@/components/TranscribeOptions'
 import { useModelStore } from '@/store/modelStore'
 import { useTaskStore } from '@/store/taskStore'
 import {
@@ -124,7 +125,11 @@ interface WorkspaceState {
   refreshTasks: (patch?: Partial<TaskListQuery>) => Promise<void>
   refreshDocuments: (patch?: Partial<DocumentListQuery>) => Promise<void>
   refreshActiveTasks: () => Promise<void>
-  submitToInbox: (payload: { videoUrl: string; platform: string }) => Promise<string>
+  submitToInbox: (payload: {
+    videoUrl: string
+    platform: string
+    transcribe?: TranscribeOptionsValue
+  }) => Promise<string>
   cancelTask: (taskId: string) => Promise<void>
   retryTask: (taskId: string) => Promise<void>
   removeTask: (taskId: string) => Promise<void>
@@ -341,7 +346,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     }
   },
 
-  submitToInbox: async ({ videoUrl, platform }) => {
+  submitToInbox: async ({ videoUrl, platform, transcribe }) => {
     if (useModelStore.getState().modelList.length === 0) {
       await useModelStore.getState().loadEnabledModels()
     }
@@ -359,6 +364,11 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       note_depth: 'brief',
       format: ['toc', 'summary'],
       grid_size: [],
+      // 与生成页同一套字段：空字符串 / auto 由后端按全局配置处理
+      transcriber_type: transcribe?.transcriber_type || undefined,
+      whisper_model_size: transcribe?.whisper_model_size || undefined,
+      whisper_device: transcribe?.whisper_device || 'auto',
+      language: transcribe?.language || 'auto',
     })
     const taskId = result?.task_id
     if (!taskId) throw new Error('后端未返回任务 id，请稍后重试')

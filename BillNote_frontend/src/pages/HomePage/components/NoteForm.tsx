@@ -54,6 +54,10 @@ import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { detectPlatform, extractFirstUrl } from '@/utils'
 import UploadField from '@/pages/HomePage/components/UploadField.tsx'
+import TranscribeOptions, {
+  DEFAULT_TRANSCRIBE_OPTIONS,
+  type TranscribeOptionsValue,
+} from '@/components/TranscribeOptions'
 
 /* -------------------- 校验 Schema -------------------- */
 const formSchema = z
@@ -78,6 +82,11 @@ const formSchema = z
       .tuple([z.coerce.number().min(1).max(10), z.coerce.number().min(1).max(10)])
       .default([2, 2])
       .optional(),
+    /** 单任务转写策略：空 = 跟随全局「音频转写配置」 */
+    transcriber_type: z.string().optional(),
+    whisper_model_size: z.string().optional(),
+    whisper_device: z.enum(['auto', 'cpu', 'cuda']).optional(),
+    language: z.string().optional(),
   })
   .superRefine(({ video_url, platform }, ctx) => {
     if (platform === 'local') {
@@ -119,6 +128,7 @@ const makeDefaultValues = (modelName = ''): NoteFormValues => ({
   link: false,
   video_understanding: false,
   extras: '',
+  ...DEFAULT_TRANSCRIBE_OPTIONS,
 })
 
 const platformName = (value: string) =>
@@ -274,6 +284,16 @@ const NoteForm = () => {
   const noteDepthValue =
     (useWatch({ control: form.control, name: 'note_depth' }) as NoteDepth) || 'standard'
   const modelValue = useWatch({ control: form.control, name: 'model_name' })
+  const transcribeTypeValue = useWatch({ control: form.control, name: 'transcriber_type' })
+  const whisperModelSizeValue = useWatch({ control: form.control, name: 'whisper_model_size' })
+  const whisperDeviceValue = useWatch({ control: form.control, name: 'whisper_device' })
+  const languageValue = useWatch({ control: form.control, name: 'language' })
+  const transcribeValue: TranscribeOptionsValue = {
+    transcriber_type: transcribeTypeValue || '',
+    whisper_model_size: whisperModelSizeValue || '',
+    whisper_device: (whisperDeviceValue as TranscribeOptionsValue['whisper_device']) || 'auto',
+    language: languageValue || 'auto',
+  }
 
   // 自动推荐只基于标题/分享文案给类型，不给深度打分
   const recommendation = useMemo(
@@ -1112,6 +1132,20 @@ const NoteForm = () => {
                         />
                       </div>
                     )}
+
+                    {/* 转写策略：与工作台共用同一个组件，选项/默认值保持一致 */}
+                    <div className="border-t border-border pt-3">
+                      <TranscribeOptions
+                        value={transcribeValue}
+                        disabled={!!currentTaskId}
+                        onChange={next => {
+                          form.setValue('transcriber_type', next.transcriber_type)
+                          form.setValue('whisper_model_size', next.whisper_model_size)
+                          form.setValue('whisper_device', next.whisper_device)
+                          form.setValue('language', next.language)
+                        }}
+                      />
+                    </div>
 
                     {/* 备注 */}
                     <FormField

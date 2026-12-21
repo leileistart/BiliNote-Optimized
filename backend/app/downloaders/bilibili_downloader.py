@@ -2,13 +2,13 @@ import os
 import json
 import tempfile
 from abc import ABC
-from typing import Union, Optional, List
+from typing import Union, Optional, List, Any
 
 import yt_dlp
 
 from app.downloaders.base import Downloader, DownloadQuality, QUALITY_MAP
 from app.downloaders.bilibili_dm_patch import apply_bilibili_dm_img_patch
-from app.downloaders.bilibili_subtitle import BilibiliSubtitleFetcher
+from app.downloaders.bilibili_subtitle import BilibiliSubtitleFetcher, build_segments
 from app.models.notes_model import AudioDownloadResult
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.utils.path_helper import get_data_dir
@@ -176,11 +176,17 @@ class BilibiliDownloader(Downloader, ABC):
         :param langs: 优先语言列表
         :return: TranscriptResult 或 None
         """
-        # 1) 优先走 B 站官方 player API（直拉，无需下视频；AI 字幕需 SESSDATA cookie）
+        # 1) 优先走 B 站官方 player API（直拉，无需下视频；人工/AI 字幕都需要 SESSDATA）
+        fetcher = BilibiliSubtitleFetcher()
         try:
-            result = BilibiliSubtitleFetcher().fetch_subtitles(video_url)
+            result = fetcher.fetch_subtitles(video_url)
             if result and result.segments:
                 return result
+            logger.info(
+                "player API 未拿到字幕（%s：%s），回退 yt-dlp",
+                fetcher.last_reason_code or "unknown",
+                fetcher.last_reason or "未返回原因",
+            )
         except Exception as e:
             logger.warning(f"player API 直拉字幕异常，回退到 yt-dlp: {e}")
 
@@ -198,6 +204,8 @@ class BilibiliDownloader(Downloader, ABC):
 
         ydl_opts = {
             'writesubtitles': True,
+            # yt-dlp 的 --write-auto-subs 等价项：B 站 AI 字幕（ai-zh）在部分版本里
+            # 被归类为自动字幕，必须同时打开才会落盘。
             'writeautomaticsub': True,
             'subtitleslangs': langs,
             'subtitlesformat': 'srt/json3/best',  # 支持多种格式
@@ -216,9 +224,9 @@ class BilibiliDownloader(Downloader, ABC):
                 info = ydl.extract_info(video_url, download=True)
 
                 # 查找下载的字幕文件
-                subtitles = info.get('requested_subtitles') or {}
+                subtitles = info.get('requested_subtitles') or info.get('subtitles') or {}
                 if not subtitles:
-                    logger.info(f"B站视频 {video_id} 没有可用字幕")
+                    logger.info(f"B站视频 {video_id} 没有可用字幕（yt-dlp 未返回任何轨）")
                     return None
 
                 # 按优先级查找字幕
@@ -245,7 +253,7 @@ class BilibiliDownloader(Downloader, ABC):
                 # 检查是否有内嵌数据（yt-dlp 有时直接返回字幕内容）
                 if 'data' in sub_info and sub_info['data']:
                     logger.info(f"直接从返回数据解析字幕: {detected_lang}")
-                    return self._parse_srt_content(sub_info['data'], detected_lang)
+                    return self._parse_bilibili_json_data(sub_info['data'], detected_lang)
 
                 # 查找字幕文件
                 ext = sub_info.get('ext', 'srt')
@@ -256,8 +264,8 @@ class BilibiliDownloader(Downloader, ABC):
                     return None
 
                 # 根据格式解析字幕文件
-                if ext == 'json3':
-                    return self._parse_json3_subtitle(subtitle_file, detected_lang)
+                if ext in ('json', 'json3'):
+                    return self._parse_bilibili_json_file(subtitle_file, detected_lang)
                 else:
                     with open(subtitle_file, 'r', encoding='utf-8') as f:
                         return self._parse_srt_content(f.read(), detected_lang)
@@ -265,6 +273,35 @@ class BilibiliDownloader(Downloader, ABC):
         except Exception as e:
             logger.warning(f"获取B站字幕失败: {e}")
             return None
+
+    def _parse_bilibili_json_data(self, data: Any, language: str) -> Optional[TranscriptResult]:
+        """解析 B 站字幕 JSON（body 数组：from/to/content），人工与 AI 通用。"""
+        segments = build_segments(data)
+        if not segments:
+            return None
+        full_text = ' '.join(seg.text for seg in segments)
+        logger.info(f"成功解析B站JSON字幕，共 {len(segments)} 段")
+        return TranscriptResult(
+            language=language,
+            full_text=full_text,
+            segments=segments,
+            raw={'source': 'bilibili_subtitle', 'format': 'json3'},
+        )
+
+    def _parse_bilibili_json_file(self, subtitle_file: str, language: str) -> Optional[TranscriptResult]:
+        try:
+            with open(subtitle_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception as e:
+            logger.warning(f"解析字幕文件失败: {e}")
+            return None
+        # yt-dlp 也可能写成 json3（events/tStartMs），两种都兼容
+        if isinstance(data, dict) and data.get('events'):
+            return self._parse_json3_subtitle(subtitle_file, language)
+        result = self._parse_bilibili_json_data(data, language)
+        if result is not None:
+            result.raw = {'source': 'bilibili_subtitle', 'file': subtitle_file}
+        return result
 
     def _parse_srt_content(self, srt_content: str, language: str) -> Optional[TranscriptResult]:
         """

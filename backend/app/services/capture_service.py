@@ -445,4 +445,8 @@ def _enqueue_note(background_tasks, task_id: str, url: str, platform: str, param
         params.get("note_style_type"),
         params.get("note_depth"),
         False,                     # force_cpu
+        params.get("transcriber_type"),
+        params.get("whisper_model_size"),
+        params.get("whisper_device"),
+        params.get("language"),
     )
