@@ -136,16 +136,20 @@ class WhisperTranscriber(Transcriber):
                 shutil.rmtree(path, ignore_errors=True)
 
     @timeit
-    def transcript(self, file_path: str, on_progress=None) -> TranscriptResult:
+    def transcript(self, file_path: str, on_progress=None, language: Optional[str] = None) -> TranscriptResult:
         """转写音频，支持进度回调。
 
         :param file_path: 音频文件路径
         :param on_progress: 可选回调，签名 (percent: int, current_sec: float, total_sec: float)
                             percent 为 0-100 的整数。仅在百分比变化时调用，避免刷屏。
+        :param language: 可选语言（zh / en / ja ...）；None / auto 交给模型自动识别。
         """
         try:
 
-            segments_raw, info = self.model.transcribe(file_path)
+            transcribe_kwargs = {}
+            if language and str(language).strip().lower() not in ("auto", "none"):
+                transcribe_kwargs["language"] = str(language).strip()
+            segments_raw, info = self.model.transcribe(file_path, **transcribe_kwargs)
             duration = getattr(info, "duration", 0) or 0
 
             segments = []

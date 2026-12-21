@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
   Inbox as InboxIcon,
   Link2,
   Loader2,
@@ -28,6 +29,10 @@ import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { videoPlatforms } from '@/constant/note'
 import { PageShell, PlatformBadge, ProgressBar, SectionTitle } from './components/shared'
+import TranscribeOptions, {
+  DEFAULT_TRANSCRIBE_OPTIONS,
+  type TranscribeOptionsValue,
+} from '@/components/TranscribeOptions'
 
 type ComposerMode = 'link' | 'upload'
 
@@ -39,6 +44,9 @@ const InboxPage: FC = () => {
   const [submitting, setSubmitting] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [lastTaskId, setLastTaskId] = useState<string | null>(null)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  // 与生成页共用 DEFAULT_TRANSCRIBE_OPTIONS：默认跟随全局，不会静默改写用户设置
+  const [transcribe, setTranscribe] = useState<TranscribeOptionsValue>(DEFAULT_TRANSCRIBE_OPTIONS)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const tasks = useWorkspaceStore(state => state.tasks)
@@ -129,7 +137,7 @@ const InboxPage: FC = () => {
     }
     setSubmitting(true)
     try {
-      const taskId = await submitToInbox({ videoUrl: value, platform })
+      const taskId = await submitToInbox({ videoUrl: value, platform, transcribe })
       setLastTaskId(taskId)
       setUrl('')
       await refreshTasks({ page: 1 })
@@ -147,6 +155,19 @@ const InboxPage: FC = () => {
       setSubmitting(false)
     }
   }
+
+  const transcribeSummary = [
+    transcribe.transcriber_type || '跟随全局引擎',
+    transcribe.whisper_model_size || null,
+    transcribe.whisper_device === 'cuda'
+      ? 'GPU'
+      : transcribe.whisper_device === 'cpu'
+        ? 'CPU'
+        : null,
+    transcribe.language !== 'auto' ? transcribe.language : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <PageShell
@@ -263,10 +284,37 @@ const InboxPage: FC = () => {
             </div>
           )}
 
+          {/* 高级选项：转写策略与生成页共用同一个组件，不再只有「默认」一项 */}
+          <div className="border-input mt-3 overflow-hidden rounded-lg border">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(v => !v)}
+              aria-expanded={showAdvanced}
+              aria-controls="workbench-advanced-options"
+              className="hover:bg-accent/60 flex w-full items-center justify-between gap-2 px-3 py-2 text-left focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:outline-none"
+            >
+              <span className="text-sm font-medium">高级选项</span>
+              <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                {showAdvanced ? '收起' : `转写：${transcribeSummary}`}
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
+                />
+              </span>
+            </button>
+            {showAdvanced && (
+              <div
+                id="workbench-advanced-options"
+                className="border-border border-t px-3 py-3"
+              >
+                <TranscribeOptions value={transcribe} onChange={setTranscribe} />
+              </div>
+            )}
+          </div>
+
           <div className="mt-4 flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-muted-foreground space-y-0.5 text-xs">
               <p>
-                默认策略：精简笔记 · 中等质量转写
+                默认策略：精简笔记 · 转写 {transcribeSummary}
                 {defaultModel ? ` · 模型 ${defaultModel.model_name}` : ''}
               </p>
               {defaultModel ? (

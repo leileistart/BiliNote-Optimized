@@ -288,13 +288,42 @@ class NoteGenerator:
     以及将任务信息写入状态文件与数据库等功能。
     """
 
-    def __init__(self, force_cpu: bool = False):
+    def __init__(
+        self,
+        force_cpu: bool = False,
+        transcriber_type: Optional[str] = None,
+        whisper_model_size: Optional[str] = None,
+        whisper_device: Optional[str] = None,
+        language: Optional[str] = None,
+    ):
         from app.services.transcriber_config_manager import TranscriberConfigManager
         config_manager = TranscriberConfigManager()
-        self.model_size: str = config_manager.get_whisper_model_size()
-        self.device: Optional[str] = None
+        cfg_type = config_manager.get_transcriber_type()
+        cfg_size = config_manager.get_whisper_model_size()
+
+        # 单任务覆盖：工作台/生成页可以按任务指定引擎、模型档位与设备。
+        # 空值表示跟随全局「音频转写配置」。
+        override_type = str(transcriber_type or "").strip()
+        override_size = str(whisper_model_size or "").strip()
+        override_device = str(whisper_device or "").strip().lower()
+        self.transcriber_type: str = override_type or cfg_type
+        self.model_size: str = override_size or cfg_size
+        # auto 等价于「跟随全局 / WHISPER_DEVICE 环境变量」，只有明确选 cpu/cuda 才算覆盖，
+        # 否则默认提交的 auto 会把用户环境里的 CPU 策略顶掉。
+        self.device: Optional[str] = (
+            override_device if override_device in ("cpu", "cuda") else None
+        )
+        self.language: Optional[str] = (
+            None
+            if str(language or "").strip().lower() in ("", "auto")
+            else str(language).strip()
+        )
         self.force_cpu: bool = bool(force_cpu)
-        self.transcriber_type: str = config_manager.get_transcriber_type()
+        # 有任务级覆盖时不走全局单例缓存：单例可能已按旧模型/设备初始化，
+        # 直接复用会让 UI 上的选择静默失效。
+        self._has_task_overrides: bool = bool(
+            override_type or override_size or self.device
+        )
         self.transcriber: Transcriber = self._init_transcriber()
         self.video_path: Optional[Path] = None
         self.video_img_urls=[]
@@ -603,16 +632,24 @@ class NoteGenerator:
             raise Exception(f"不支持的转写器：{self.transcriber_type}")
 
         logger.info(f"使用转写器：{self.transcriber_type}（模型 {self.model_size}）")
-        # 「用 CPU 继续」：跳过单例缓存，单独建一个 CPU 实例。
-        # 单例缓存里的实例可能已经按 GPU 初始化（或反过来），复用它会让按钮失效。
-        if self.force_cpu and self.transcriber_type == "fast-whisper":
+        # 「用 CPU 继续」或任务级覆盖：跳过单例缓存，单独建实例。
+        # 单例缓存里的实例可能已经按别的模型/设备初始化，复用它会让选择失效。
+        if self.transcriber_type == "fast-whisper" and (
+            self.force_cpu or getattr(self, "_has_task_overrides", False)
+        ):
             from app.transcriber.whisper import WhisperTranscriber
 
-            logger.info("失败重试指定 CPU：创建独立 WhisperTranscriber(device=cpu)")
-            return WhisperTranscriber(model_size=self.model_size, device="cpu")
+            device = "cpu" if self.force_cpu else getattr(self, "device", None)
+            logger.info(f"按任务参数创建独立 WhisperTranscriber（model={self.model_size}, device={device or 'auto'}）")
+            return WhisperTranscriber(model_size=self.model_size, device=device)
         # 必须把设置页保存的模型大小传下去：此前只传类型，环境变量 / 默认 'base'
         # 会盖掉用户选择，导致「设置页选了 tiny / base，实际加载的是另一个」。
-        return get_transcriber(transcriber_type=self.transcriber_type, model_size=self.model_size)
+        kwargs = {"transcriber_type": self.transcriber_type, "model_size": self.model_size}
+        device = getattr(self, "device", None)
+        # 在线引擎没有 GPU/CPU 概念，只在本地 whisper 上传 device。
+        if self.transcriber_type == "fast-whisper" and device:
+            kwargs["device"] = device
+        return get_transcriber(**kwargs)
 
     def _get_gpt(self, model_name: Optional[str], provider_id: Optional[str]) -> GPT:
         """
@@ -1290,12 +1327,20 @@ class NoteGenerator:
                         sub="TRANSCRIBING", message=msg, progress=pct,
                     )
 
+            language = getattr(self, "language", None)
+            call_kwargs = {"file_path": audio_file}
+            if language:
+                call_kwargs["language"] = language
             try:
-                transcript = self.transcriber.transcript(file_path=audio_file, on_progress=_on_progress)
+                transcript = self.transcriber.transcript(on_progress=_on_progress, **call_kwargs)
             except TypeError:
-                # 该转写器（bcut / groq / kuaishou 等）不支持进度回调，退回普通调用
-                logger.info("当前转写器不支持进度回调，使用普通调用")
-                transcript = self.transcriber.transcript(file_path=audio_file)
+                # 该转写器（bcut / groq / kuaishou 等）不支持进度回调 / language，
+                # 逐级退回普通调用，避免把「不支持参数」误判成转写失败。
+                logger.info("当前转写器不支持进度回调或语言参数，使用普通调用")
+                try:
+                    transcript = self.transcriber.transcript(**call_kwargs)
+                except TypeError:
+                    transcript = self.transcriber.transcript(file_path=audio_file)
 
             transcript_cache_file.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=2), encoding="utf-8")
             logger.info(f"转写并缓存成功 ({transcript_cache_file})")

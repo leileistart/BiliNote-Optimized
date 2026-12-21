@@ -24,6 +24,14 @@ export const generateNote = async (data: {
   force_cpu?: boolean
   /** 失败卡重试：从头重来（后端会清掉音频 / 转写 / 草稿缓存） */
   fresh?: boolean
+  /** 单任务转写引擎；空 / 不传 = 跟随全局「音频转写配置」 */
+  transcriber_type?: string
+  /** 单任务 whisper 模型档位（tiny/base/small/medium/large...） */
+  whisper_model_size?: string
+  /** 单任务转写设备：auto（默认）/ cpu / cuda */
+  whisper_device?: 'auto' | 'cpu' | 'cuda'
+  /** 转写语言：auto（默认）/ zh / en / ja ... */
+  language?: string
 }) => {
   try {
     const response = await request.post('/generate_note', data, { suppressToast: true })

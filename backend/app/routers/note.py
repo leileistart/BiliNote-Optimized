@@ -77,6 +77,56 @@ class VideoRequest(BaseModel):
     force_cpu: Optional[bool] = False
     # 失败卡重试：从头重来（清掉音频 / 转写 / 草稿缓存后重新跑一遍）
     fresh: Optional[bool] = False
+    # 单任务转写策略（工作台 / 生成页的高级选项）。留空表示跟随全局「音频转写配置」。
+    #   transcriber_type: fast-whisper / mlx-whisper / bcut / kuaishou / groq
+    #   whisper_model_size: tiny / base / small / medium / large / large-v3 ...
+    #   whisper_device: auto（默认）/ cpu / cuda（仅本地 whisper 生效）
+    #   language: auto（默认）/ zh / en / ja ...（仅本地 whisper 生效）
+    transcriber_type: Optional[str] = None
+    whisper_model_size: Optional[str] = None
+    whisper_device: Optional[str] = None
+    language: Optional[str] = None
+
+    @field_validator("transcriber_type")
+    def validate_transcriber_type(cls, v):
+        if v is None:
+            return None
+        value = str(v).strip().lower()
+        if not value:
+            return None
+        allowed = {"fast-whisper", "mlx-whisper", "bcut", "kuaishou", "groq"}
+        if value not in allowed:
+            raise ValueError(f"不支持的转写引擎：{v}（可选：{', '.join(sorted(allowed))}）")
+        return value
+
+    @field_validator("whisper_model_size")
+    def validate_whisper_model_size(cls, v):
+        if v is None:
+            return None
+        value = str(v).strip()
+        return value or None
+
+    @field_validator("whisper_device")
+    def validate_whisper_device(cls, v):
+        if v is None:
+            return None
+        value = str(v).strip().lower()
+        if not value:
+            return None
+        if value not in ("auto", "cpu", "cuda"):
+            raise ValueError("whisper_device 只支持 auto / cpu / cuda")
+        return value
+
+    @field_validator("language")
+    def validate_language(cls, v):
+        if v is None:
+            return None
+        value = str(v).strip()
+        if not value or value.lower() == "auto":
+            return None
+        if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", value):
+            raise ValueError(f"不支持的语言代码：{v}（例如 zh / en / ja / zh-CN）")
+        return value
 
     @field_validator("note_type")
     def validate_note_type(cls, v):
@@ -221,6 +271,11 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
         "video_understanding": bool(data.video_understanding),
         "video_interval": data.video_interval or 0,
         "grid_size": list(data.grid_size or []),
+        # 单任务转写策略：重试（/api/tasks/{id}/retry）直接回放这份快照
+        "transcriber_type": data.transcriber_type,
+        "whisper_model_size": data.whisper_model_size,
+        "whisper_device": data.whisper_device,
+        "language": data.language,
     }
 
 
@@ -263,7 +318,8 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                   _format: list = None, style: str = None, extras: str = None, video_understanding: bool = False,
                   video_interval=0, grid_size=[], quality_tier: str = None,
                   note_type: str = None, note_style_type: str = None, note_depth: str = None,
-                  force_cpu: bool = False
+                  force_cpu: bool = False, transcriber_type: str = None,
+                  whisper_model_size: str = None, whisper_device: str = None, language: str = None
                   ):
 
     if not model_name or not provider_id:
@@ -288,9 +344,20 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
         task_dao.claim_run(task_id, run_token)
 
         def _execute_note_task():
-            # force_cpu 只走「用 CPU 继续」这条重试路径；普通任务保持原有构造方式，
-            # 避免影响既有调用方与单测里的 NoteGenerator 替身。
-            generator = NoteGenerator(force_cpu=True) if force_cpu else NoteGenerator()
+            # force_cpu / 单任务转写策略：只在有值时传构造参数，
+            # 普通任务保持零参构造，兼容既有调用方与单测里的 NoteGenerator 替身。
+            generator_kwargs = {}
+            if force_cpu:
+                generator_kwargs["force_cpu"] = True
+            if transcriber_type:
+                generator_kwargs["transcriber_type"] = transcriber_type
+            if whisper_model_size:
+                generator_kwargs["whisper_model_size"] = whisper_model_size
+            if whisper_device:
+                generator_kwargs["whisper_device"] = whisper_device
+            if language:
+                generator_kwargs["language"] = language
+            generator = NoteGenerator(**generator_kwargs) if generator_kwargs else NoteGenerator()
             return generator.generate(
                 video_url=video_url,
                 platform=platform,
@@ -493,7 +560,10 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
         # 客户端已抓好字幕（prefetched_transcript）则不需要转写，跳过检查。
         if not data.prefetched_transcript:
             from app.services.transcriber_config_manager import TranscriberConfigManager
-            readiness = TranscriberConfigManager().is_model_ready()
+            readiness = TranscriberConfigManager().is_model_ready(
+                transcriber_type=data.transcriber_type,
+                model_size=data.whisper_model_size,
+            )
             if not readiness["ready"]:
                 logger.warning(f"拒绝 generate_note：{readiness['reason']}")
                 return R.error(
@@ -587,7 +657,8 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
                                   data.screenshot, data.model_name, data.provider_id, data.format, data.style,
                                   data.extras, data.video_understanding, data.video_interval, data.grid_size,
                                   data.quality_tier, data.note_type, data.note_style_type, data.note_depth,
-                                  bool(data.force_cpu))
+                                  bool(data.force_cpu), data.transcriber_type, data.whisper_model_size,
+                                  data.whisper_device, data.language)
         return R.success({"task_id": task_id})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
