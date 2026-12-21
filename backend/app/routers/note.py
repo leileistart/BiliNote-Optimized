@@ -385,7 +385,19 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
         logger.info(f"Note generated: {task_id}")
         if not note or not note.markdown:
             logger.warning(f"任务 {task_id} 执行失败，跳过保存")
-            # 兜底：异常路径通常已由 NoteGenerator 标记 FAILED，这里覆盖空结果的情况
+            # 兜底：异常路径通常已由 NoteGenerator 标记 FAILED，这里覆盖空结果的情况。
+            # 但「长视频缺口超阈值」这类已经写明 code + 原因的失败不要被通用文案盖掉。
+            existing_status: dict = {}
+            try:
+                with open(os.path.join(NOTE_OUTPUT_DIR, f"{task_id}.status.json"), "r", encoding="utf-8") as sf:
+                    loaded = json.load(sf)
+                    if isinstance(loaded, dict):
+                        existing_status = loaded
+            except Exception:
+                existing_status = {}
+            if existing_status.get("status") == TaskStatus.FAILED.value and existing_status.get("code"):
+                logger.info(f"任务 {task_id} 已有结构化失败原因，保留原状态")
+                return
             try:
                 task_dao.sync_task_status(
                     task_id, TaskStatus.FAILED, message="任务未产出笔记内容", run_id=run_token
@@ -677,6 +689,8 @@ def _task_payload(status_content: dict, task_id: str, status: str) -> dict:
         "progress": status_content.get("progress"),
         "message": status_content.get("message", ""),
         "events": status_content.get("events", []),
+        # 降级说明：如「本篇共 15 章，其中 2 章未生成完整（13%）」
+        "warnings": status_content.get("warnings") or [],
         "updated_at": status_content.get("updated_at"),
         # 心跳：最近一次有进展的时间。前端可用它区分「还在跑」和「长时间无进展」
         "last_progress_at": status_content.get("last_progress_at") or status_content.get("updated_at"),

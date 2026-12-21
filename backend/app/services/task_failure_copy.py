@@ -76,6 +76,7 @@ _CODE_TO_PHASE: Dict[str, str] = {
     "llm_quota_exceeded": PHASE_SUMMARIZE,
     "llm_timeout": PHASE_SUMMARIZE,
     "llm_temperature_unsupported": PHASE_SUMMARIZE,
+    "summarize_incomplete": PHASE_SUMMARIZE,
     "disk_io_error": PHASE_SAVE,
     "database_error": PHASE_SAVE,
     "task_interrupted": PHASE_SAVE,

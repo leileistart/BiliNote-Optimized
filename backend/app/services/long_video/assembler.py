@@ -276,6 +276,24 @@ def _card_body(card: ChapterCard) -> str:
     return "\n\n".join(parts)
 
 
+def _failure_notice(chapter, card: ChapterCard, include_content_markers: bool) -> str:
+    """章节摘要重试仍失败时的显式占位，绝不拿兜底句冒充整章内容。"""
+    if include_content_markers:
+        # 组装后由 replace_content_markers 换成「原片 @ mm:ss」可点击链接
+        watch = _content_marker(chapter.start)
+    else:
+        watch = f"[{format_timestamp(chapter.start)}]"
+    lines = [
+        "> **本章摘要生成失败**",
+        ">",
+        f"> - 时间范围：[{format_range(chapter.start, chapter.end)}]",
+    ]
+    if card.error:
+        lines.append(f"> - 原因：{sanitize_model_timestamps(card.error)}")
+    lines.append(f"> - 处理：点击 {watch} 回看原片，或稍后只重跑本章")
+    return "\n".join(lines)
+
+
 def build_chapter_block(
     chapter,
     card: Optional[ChapterCard],
@@ -289,8 +307,6 @@ def build_chapter_block(
             title=chapter.title,
             start=chapter.start,
             end=chapter.end,
-            points=[chapter.gist] if chapter.gist else [],
-            conclusion=chapter.gist,
             status="failed",
             error="missing card",
         )
@@ -303,8 +319,9 @@ def build_chapter_block(
         heading += f" {_content_marker(chapter.start)}"
     parts = [heading]
 
-    if card.status == "failed":
-        parts.append("> 注意：本章要点卡生成失败，以下为转写摘录，可稍后只重跑该章节。")
+    if card.status != "ok":
+        parts.append(_failure_notice(chapter, card, include_content_markers))
+        return "\n\n".join(part for part in parts if part) + "\n\n"
 
     cleaned_body = _strip_headings(body)
     if cleaned_body:
@@ -459,9 +476,11 @@ def _questions_block(title: str, plan: OutlinePlan, cards: list[ChapterCard]) ->
                 f"- {cleaned}（第 {chapter.index} 章 · [{format_range(chapter.start, chapter.end)}]）"
             )
     failed = [card for card in cards if card.status != "ok"]
+    labels = _chapter_label_map(plan)
     for card in failed:
+        label = labels.get(card.index, f"第 {card.index} 章")
         question_lines.append(
-            f"- 第 {card.index} 章的要点卡生成失败，当前仅使用转写摘录，建议只重跑该章节。"
+            f"- {label} 的摘要生成失败，正文对应位置已标注「本章摘要生成失败」，可回看原片或只重跑该章节。"
         )
     if len(question_lines) == 1:
         question_lines.append("- 暂无；建议结合原片核对关键数据与结论。")

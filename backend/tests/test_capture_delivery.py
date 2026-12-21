@@ -310,7 +310,8 @@ def test_mask_query_token():
     text = 'GET /api/capture?token=blc_secretvalue&x=1 HTTP/1.1'
     masked = mask_query_token(text)
     assert "blc_secretvalue" not in masked
-    assert "token=***" in masked
+    # 统一打码成「前 4 位 + ***」，便于定位是哪枚令牌
+    assert "token=blc_***" in masked
     assert "x=1" in masked
 
 
@@ -327,7 +328,7 @@ def test_access_log_filter_redacts_token():
     SecretRedactingFilter().filter(record)
     rendered = record.getMessage()
     assert "blc_leaked" not in rendered
-    assert "token=***" in rendered
+    assert "token=blc_***" in rendered
 
 
 # ---------------- 投递页 ----------------

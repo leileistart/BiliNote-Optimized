@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import time
 from typing import Any, Callable, Optional
 
 from app.gpt.note_style import resolve_note_style
@@ -43,9 +44,9 @@ from app.services.long_video.prompts import (
 from app.services.long_video.quality import QualityProfile
 from app.services.long_video.structured import (
     StructuredOutputError,
-    fallback_card,
     fallback_compose,
     fallback_threads,
+    failed_card,
     merge_cards,
     parse_chapter_card,
     parse_compose,
@@ -66,6 +67,7 @@ from app.services.long_video.types import (
     PipelineResult,
     Thread,
 )
+from app.services.long_video.validation import validate_chapter_card
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -106,6 +108,9 @@ class LongVideoNotePipeline:
         include_content_markers: bool = False,
         note_style_type: Optional[str] = None,
         note_depth: Optional[str] = None,
+        card_retries: int = 2,
+        retry_backoff: float = 1.0,
+        sleep: Optional[Callable[[float], None]] = None,
         on_chunk: Optional[Callable[[str], None]] = None,
         on_stage: Optional[Callable[[str, str, Optional[int]], None]] = None,
     ):
@@ -120,10 +125,20 @@ class LongVideoNotePipeline:
         self.force = bool(force)
         self.rerun_failed = bool(rerun_failed)
         self.include_content_markers = bool(include_content_markers)
+        # 单章输出校验失败后的重试次数与指数退避基数（测试可传 0 关掉等待）
+        self.card_retries = max(0, int(card_retries))
+        self.retry_backoff = max(0.0, float(retry_backoff))
+        self._sleep = sleep or time.sleep
         self.on_chunk = on_chunk
         self.on_stage = on_stage
         self.llm_calls = 0
         self.call_log: list[str] = []
+        # 走了确定性兜底的阶段（主线 / 成稿文案），用于 warnings 里说明降级
+        self._fallback_stages: list[str] = []
+
+    def _record_fallback(self, stage: str) -> None:
+        if stage not in self._fallback_stages:
+            self._fallback_stages.append(stage)
 
     # ---------------- 主流程 ----------------
 
@@ -156,9 +171,11 @@ class LongVideoNotePipeline:
 
         self.store.ensure_bodies_signature(signature)
         markdown = self._assemble_and_stream(plan, cards, threads, compose, signature)
+        warnings = self._degradation_warnings(plan, cards)
 
         self._stage(STAGE_QA, "校验覆盖率、类型骨架与时间戳回填", 96)
         qa = self._build_qa(plan, cards, threads, markdown, failed, resumed, regenerated)
+        qa["warnings"] = list(warnings)
         self.store.save_qa(qa)
         self.store.save_note(markdown)
         self.store.update_manifest(
@@ -172,6 +189,7 @@ class LongVideoNotePipeline:
             quality_label=self.profile.label,
             chapter_count=len(plan.chapters),
             failed_chapters=failed,
+            warnings=warnings,
             llm_calls=self.llm_calls,
             call_log=self.call_log,
             artifacts_dir=str(self.store.root),
@@ -189,6 +207,7 @@ class LongVideoNotePipeline:
             failed_chapters=failed,
             resumed_chapters=resumed,
             regenerated_chapters=regenerated,
+            warnings=warnings,
             llm_calls=self.llm_calls,
         )
 
@@ -267,7 +286,7 @@ class LongVideoNotePipeline:
                 cards.append(existing)
                 resumed.append(chapter.index)
                 failed.append(chapter.index)
-                self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章兜底要点卡", 5 + int(55 * position / total))
+                self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章失败标记", 5 + int(55 * position / total))
                 continue
 
             chapter_text = self._chapter_text(chapter, segments)
@@ -277,8 +296,11 @@ class LongVideoNotePipeline:
                 card = self._generate_card(chapter, chapter_text)
                 regenerated.append(chapter.index)
             except Exception as exc:  # 单章失败不阻断整条流水线
-                logger.warning(f"[long_video] 第 {chapter.index} 章要点卡生成失败：{exc}")
-                card = fallback_card(chapter, chapter_text, str(exc))
+                logger.error(
+                    f"[long_video] 第 {chapter.index} 章摘要生成失败"
+                    f"（已重试 {self.card_retries} 次，原文 {len(chapter_text)} 字）：{exc}"
+                )
+                card = failed_card(chapter, str(exc), source_chars=len(chapter_text))
                 failed.append(chapter.index)
 
             self.store.save_card(card)
@@ -287,7 +309,11 @@ class LongVideoNotePipeline:
             if card.status == "ok":
                 self._stage(STAGE_CARDS, f"第 {chapter.index}/{len(plan.chapters)} 章要点卡完成：{card.title}", progress)
             else:
-                self._stage(STAGE_CARDS, f"第 {chapter.index} 章要点生成失败，已使用转写兜底", progress)
+                self._stage(
+                    STAGE_CARDS,
+                    f"第 {chapter.index} 章摘要生成失败（已重试 {self.card_retries} 次），正文将标注",
+                    progress,
+                )
 
         return cards, failed, resumed, regenerated
 
@@ -305,6 +331,40 @@ class LongVideoNotePipeline:
         return "\n".join(_seg_text(segment).strip() for segment in selected if _seg_text(segment).strip())
 
     def _generate_card(self, chapter, chapter_text: str) -> ChapterCard:
+        """生成单章要点卡：输出不合格就重试，重试仍失败则抛错交给上层显式标注。
+
+        真实机器上出现过模型单次返回空 / 极短 / 跑题，旧逻辑一次为空就降级成
+        一百多字的转写摘录，导致整章内容丢失且任务仍是成功。这里必须校验 + 重试。
+        """
+        attempts = self.card_retries + 1
+        last_reason = "章节要点卡生成失败"
+        for attempt in range(1, attempts + 1):
+            try:
+                card = self._generate_card_once(chapter, chapter_text)
+                issues = validate_chapter_card(card, chapter, chapter_text)
+                if not issues:
+                    return card
+                last_reason = "；".join(issues)
+                logger.warning(
+                    f"[long_video] 第 {chapter.index} 章要点卡未通过校验"
+                    f"（第 {attempt}/{attempts} 次）：{last_reason}"
+                )
+            except Exception as exc:
+                last_reason = str(exc) or exc.__class__.__name__
+                logger.warning(
+                    f"[long_video] 第 {chapter.index} 章要点卡生成异常"
+                    f"（第 {attempt}/{attempts} 次）：{last_reason}"
+                )
+            if attempt < attempts and self.retry_backoff > 0:
+                delay = self.retry_backoff * (2 ** (attempt - 1))
+                self._stage(
+                    STAGE_CARDS,
+                    f"第 {chapter.index} 章摘要无效，{delay:.0f} 秒后第 {attempt + 1} 次重试",
+                )
+                self._sleep(delay)
+        raise StructuredOutputError(f"连续 {attempts} 次未取得有效章节摘要：{last_reason}")
+
+    def _generate_card_once(self, chapter, chapter_text: str) -> ChapterCard:
         def builder(part_text: str, *_args, **_kwargs) -> list[dict[str, str]]:
             return card_messages(self.title, chapter, part_text, self.profile)
 
@@ -324,6 +384,8 @@ class LongVideoNotePipeline:
         cached = None if self.force else self.store.load_threads(signature)
         if cached is not None:
             if cached["status"] == "ok" or not self.rerun_failed:
+                if cached["status"] != "ok":
+                    self._record_fallback("全局主线归并")
                 return cached["threads"]
 
         if not cards:
@@ -341,6 +403,7 @@ class LongVideoNotePipeline:
             logger.warning(f"[long_video] 全局主线归并失败，使用确定性兜底：{exc}")
             threads = fallback_threads(cards)
             status = "fallback"
+            self._record_fallback("全局主线归并")
 
         self.store.save_threads(threads, signature, status=status)
         return threads
@@ -362,6 +425,8 @@ class LongVideoNotePipeline:
         if cached is not None and cached["status"] == "ok":
             return cached["composition"]
         if cached is not None and cached["status"] != "ok" and not self.rerun_failed:
+            if cached["status"] == "fallback":
+                self._record_fallback("成稿全局文案")
             return cached["composition"]
 
         try:
@@ -376,6 +441,7 @@ class LongVideoNotePipeline:
             logger.warning(f"[long_video] 成稿文案生成失败，使用确定性兜底：{exc}")
             compose = fallback_compose(cards, threads)
             status = "fallback"
+            self._record_fallback("成稿全局文案")
 
         self.store.save_composition(compose, compose_key, status=status)
         return compose
@@ -471,6 +537,27 @@ class LongVideoNotePipeline:
 
     # ---------------- 阶段 6：质量校验 ----------------
 
+    def _degradation_warnings(self, plan: OutlinePlan, cards: list[ChapterCard]) -> list[str]:
+        """把「哪些环节降级了」整理成给用户看的 warnings。"""
+        warnings = [
+            f"{stage}生成失败，已用确定性兜底（内容会偏简）" for stage in self._fallback_stages
+        ]
+        failed_cards = [card for card in cards if card.status != "ok"]
+        if not failed_cards:
+            return warnings
+        total = max(1, len(plan.chapters))
+        ratio = len(failed_cards) / total
+        warnings.extend(
+            f"第 {card.index} 章 [{format_range(card.start, card.end)}] 摘要生成失败："
+            f"{card.error or '未知原因'}"
+            for card in failed_cards
+        )
+        warnings.append(
+            f"本篇共 {total} 章，其中 {len(failed_cards)} 章未生成完整（{ratio:.0%}），"
+            "正文对应位置已标注「本章摘要生成失败」"
+        )
+        return warnings
+
     def _build_qa(
         self,
         plan: OutlinePlan,
@@ -489,6 +576,7 @@ class LongVideoNotePipeline:
         )
         ok_cards = sum(1 for card in cards if card.status == "ok")
         threads_ok = len(cards) < 3 or 3 <= len(threads) <= 7
+        total_chapters = max(1, len(plan.chapters))
         passed = (
             outline_report["valid"]
             and not missing
@@ -509,6 +597,7 @@ class LongVideoNotePipeline:
                 "expected": len(plan.chapters),
                 "ok": ok_cards,
                 "failed": failed,
+                "failed_ratio": round(len(failed) / total_chapters, 4),
                 "resumed": resumed,
                 "regenerated": regenerated,
             },

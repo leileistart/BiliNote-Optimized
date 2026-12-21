@@ -72,6 +72,10 @@ IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL", "/static/screenshots")
 # 想更护盘就调大（如 5），想更频繁就调小（如 1）。
 STREAM_FLUSH_SECONDS = float(os.getenv("STREAM_FLUSH_SECONDS", "2"))
 
+# 长视频章节摘要失败比例超过该阈值时，任务不能判 SUCCESS：
+# 缺口太大意味着笔记不可信，宁可显式失败（笔记草稿与章节卡仍保留，可只重跑失败章节）。
+LONG_VIDEO_FAILED_CHAPTER_RATIO = float(os.getenv("LONG_VIDEO_FAILED_CHAPTER_RATIO", "0.3"))
+
 # 图文笔记：模型偶尔仍会输出时间戳 / 截图标记，这里统一清掉
 # （图文没有时间轴，截图标记也没有对应视频帧）。
 _CONTENT_MARKER_RE = re.compile(
@@ -90,6 +94,13 @@ logger.setLevel(logging.INFO)
 def _now_iso() -> str:
     """返回本地时区的 ISO8601 时间戳（前端 JS Date 可解析）。"""
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def should_fail_for_degradation(degradation: Optional[dict]) -> bool:
+    """长视频章节缺口超过阈值才判失败；少量缺失只挂 warnings 保持成功。"""
+    if not degradation:
+        return False
+    return float(degradation.get("failed_ratio") or 0.0) > LONG_VIDEO_FAILED_CHAPTER_RATIO
 
 
 def _supports_skip_download(downloader) -> bool:
@@ -330,6 +341,8 @@ class NoteGenerator:
         # 当前执行实例 token / task_id：用于状态写入的旧实例防护与截图目录隔离
         self._run_token: Optional[str] = None
         self._task_id: Optional[str] = None
+        # 长视频分层摘要的降级信息（失败章节 / warnings / 失败比例）
+        self._long_video_degradation: Optional[dict] = None
         logger.info("NoteGenerator 初始化完成")
 
 
@@ -387,6 +400,7 @@ class NoteGenerator:
 
         self._run_token = run_token
         self._task_id = task_id
+        self._long_video_degradation = None
 
         try:
             logger.info(f"开始生成笔记 (task_id={task_id})")
@@ -594,9 +608,30 @@ class NoteGenerator:
                     message=f"写入数据库失败，但笔记文件已保存：{e}",
                 )
 
-            # 6. 完成
+            # 6. 完成：长视频若有章节没生成完整，先看缺口比例再决定终态
+            degradation = self._long_video_degradation or {}
+            warnings = list(degradation.get("warnings") or [])
+            failed_ratio = float(degradation.get("failed_ratio") or 0.0)
+            if should_fail_for_degradation(degradation):
+                message = (
+                    f"{len(degradation.get('failed_chapters') or [])}/"
+                    f"{degradation.get('total_chapters')} 章摘要未生成完整"
+                    f"（{failed_ratio:.0%}，阈值 {LONG_VIDEO_FAILED_CHAPTER_RATIO:.0%}），"
+                    "笔记不完整，已判为失败；章节卡已保留，可只重跑失败章节"
+                )
+                logger.error(f"长视频摘要缺口超阈值 (task_id={task_id})：{message}")
+                self._update_status(
+                    task_id, TaskStatus.FAILED,
+                    message=message,
+                    code=TaskErrorCode.SUMMARIZE_INCOMPLETE,
+                    warnings=warnings,
+                )
+                TaskEventBus.finish(task_id, TaskStatus.FAILED.value)
+                return None
+
             self._update_status(task_id, TaskStatus.SUCCESS, sub="SAVING_DONE",
-                                message="笔记生成成功", media_type=audio_meta.media_type)
+                                message="笔记生成成功", media_type=audio_meta.media_type,
+                                warnings=warnings or None)
             # 通知 SSE 订阅方：任务结束，可以关闭连接去拉最终结果了
             TaskEventBus.finish(task_id, TaskStatus.SUCCESS.value)
             logger.info(f"笔记生成成功 (task_id={task_id})")
@@ -705,6 +740,7 @@ class NoteGenerator:
         progress: Optional[int] = None,
         append_event: bool = True,
         media_type: Optional[str] = None,
+        warnings: Optional[List[str]] = None,
     ):
         """创建或更新 {task_id}.status.json。
 
@@ -714,6 +750,7 @@ class NoteGenerator:
         - progress: 0-100，当前大状态内的进度（可空）
         - code / title / detail / suggestion: 错误码 + 三段友好文案（仅失败时存在）
         - message: 原始 str(exc)，保留供调试
+        - warnings: 降级说明（如「本篇有 2 章未生成完整」），成功 / 部分成功时也会带
         - events: 事件追加流（最多保留最近 200 条），前端渲染实时日志面板
         - updated_at: ISO 时间戳
         - last_progress_at: 最近一次有进展的时间（心跳），用于区分「还在跑」与「无进展」
@@ -767,6 +804,16 @@ class NoteGenerator:
             data["progress"] = max(0, min(100, int(progress)))
         if message:
             data["message"] = message
+        if warnings is not None:
+            data["warnings"] = list(warnings)
+        elif status_file.exists():
+            # 保留已写入的降级说明（后续状态更新没有显式传时不要丢）
+            try:
+                previous = json.loads(status_file.read_text(encoding="utf-8"))
+                if previous.get("warnings"):
+                    data["warnings"] = previous["warnings"]
+            except Exception:
+                pass
         if code is not None:
             data["code"] = code.value
             title, detail, suggestion = TaskErrorCode.description(code)
@@ -1649,15 +1696,45 @@ class NoteGenerator:
             ),
         )
         result = pipeline.run(transcript=transcript, duration=float(audio_meta.duration or 0))
+        total_chapters = max(1, len(result.outline.chapters))
+        failed_ratio = len(result.failed_chapters) / total_chapters
+        self._long_video_degradation = (
+            {
+                "warnings": list(result.warnings),
+                "failed_chapters": list(result.failed_chapters),
+                "total_chapters": total_chapters,
+                "failed_ratio": failed_ratio,
+            }
+            if result.warnings
+            else None
+        )
         logger.info(
             f"长视频分层摘要完成 (task_id={task_id}, tier={profile.tier.value}, "
             f"章节={len(result.outline.chapters)}, 失败章节={result.failed_chapters}, "
             f"LLM 调用={result.llm_calls}, artifacts={result.artifacts_dir})"
         )
-        if result.failed_chapters:
+        if result.warnings:
+            # 不能静默：日志、任务事件、状态文件三处都要能看到缺口
             logger.warning(
-                f"长视频分层摘要存在失败章节 (task_id={task_id})：{result.failed_chapters}，"
-                "重试同一 task_id 将只重跑这些章节"
+                f"长视频分层摘要存在降级 (task_id={task_id})："
+                f"失败章节={result.failed_chapters}（{failed_ratio:.0%}）"
+            )
+            for warning in result.warnings:
+                logger.warning(f"[long_video] {warning}")
+            if result.failed_chapters:
+                message = (
+                    f"本篇有 {len(result.failed_chapters)} 章未生成完整"
+                    f"（第 {'、'.join(str(index) for index in result.failed_chapters)} 章），"
+                    "正文对应位置已标注「本章摘要生成失败」，可回看原片或只重跑失败章节"
+                )
+                sub = "CHAPTERS_INCOMPLETE"
+            else:
+                message = "；".join(result.warnings)
+                sub = "NOTE_DEGRADED"
+            self._emit_event(
+                task_id, "warning", TaskStatus.SUMMARIZING.value,
+                sub=sub,
+                message=message,
             )
         return result.markdown
 
