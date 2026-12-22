@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.0",
-  "rubric": "docs/note-review-rubric.md",
-  "updated_at": "2026-12-21",
+  "schema_version": "1.1",
+  "rubric": "docs/note-review-rubric.md (v1.1)",
+  "updated_at": "2026-12-22",
   "scale": {
     "dimension_min": 1,
     "dimension_max": 5,
@@ -10,18 +10,47 @@
     "percent_formula": "weighted_total * 20"
   },
   "weights": {
-    "D1_coverage": 0.25,
-    "D2_structure": 0.25,
-    "D3_readability": 0.2,
+    "D1_coverage": 0.2,
+    "D2_structure": 0.2,
+    "D3_readability": 0.15,
     "D4_fidelity": 0.15,
-    "D5_integrity": 0.15
+    "D5_integrity": 0.15,
+    "D6_verbatim": 0.15
   },
   "thresholds": {
-    "pass_weighted_total": 3.75,
-    "pass_min_each_dimension": 3,
-    "excellent_weighted_total": 4.25,
-    "excellent_min_each_dimension": 4,
-    "redline_rule": "命中任一红线即不合格，不论总分"
+    "pass_summary_S": 3.75,
+    "pass_summary_min_each_D1_D5": 3,
+    "pass_verbatim_V": 3.5,
+    "excellent_summary_S": 4.25,
+    "excellent_verbatim_V": 4,
+    "excellent_min_each_d1_d5": 4,
+    "redline_rule": "命中任一红线即不合格，不论总分",
+    "combos": [
+      {
+        "summary": "pass",
+        "verbatim": "pass",
+        "verdict": "pass",
+        "handling": "整包可交付"
+      },
+      {
+        "summary": "pass",
+        "verbatim": "fail",
+        "verdict": "pass_summary_only",
+        "handling": "总结可交付；原文必须改名为“书面整理稿/口语清理稿”并声明口径，或回退重做；仍以“原文/逐字稿”名义交付则命中 R7 判不合格"
+      },
+      {
+        "summary": "fail",
+        "verbatim": "pass",
+        "verdict": "fail",
+        "handling": "总结打回重写；原文可单独交付但页首须标“整理稿，未附总结”；不得整包交付"
+      },
+      {
+        "summary": "fail",
+        "verbatim": "fail",
+        "verdict": "fail",
+        "handling": "整包打回"
+      }
+    ]
   },
   "redlines": [
     {
@@ -42,7 +71,7 @@
     {
       "id": "R4",
       "name": "章节被占位或碎片顶替",
-      "test": "单章 <60 字/分钟，或含“要点卡生成失败/转写摘录”，或论点仅为转写首句分行"
+      "test": "单章 <60 字/分钟，或含占位文案，或论点仅为转写首句分行；合规“章前编者注”不计章（四条件见 rubric §4.1）"
     },
     {
       "id": "R5",
@@ -53,6 +82,11 @@
       "id": "R6",
       "name": "表格硬填",
       "test": "术语表/数字表出现非术语或非数字行、列数残缺、以分号堆关键词"
+    },
+    {
+      "id": "R7",
+      "name": "原文伪造定位",
+      "test": "verbatim 以“原文/逐字稿/听写稿”命名或声明，但 g<0.80、或整篇第三人称转述、或 rho<0.75、或未交付却在总结中引用“原文如此”"
     }
   ],
   "baseline": {
@@ -75,7 +109,13 @@
           "R2",
           "R5"
         ],
-        "verdict": "fail"
+        "verdict": "fail",
+        "D6": 1,
+        "S": 2.06,
+        "T_v1_1": 1.9,
+        "percent_v1_1": 38,
+        "verdict_v1_1": "fail",
+        "note": "无原文交付"
       },
       {
         "id": "B",
@@ -93,7 +133,13 @@
           "R2",
           "R4"
         ],
-        "verdict": "fail"
+        "verdict": "fail",
+        "D6": 1,
+        "S": 2.59,
+        "T_v1_1": 2.35,
+        "percent_v1_1": 47,
+        "verdict_v1_1": "fail",
+        "note": "无原文交付"
       },
       {
         "id": "C",
@@ -107,7 +153,13 @@
         "weighted_total": 3.9,
         "percent": 78,
         "redlines_hit": [],
-        "verdict": "pass"
+        "verdict": "pass",
+        "D6": 1,
+        "S": 3.88,
+        "T_v1_1": 3.45,
+        "percent_v1_1": 69,
+        "verdict_v1_1": "pass_summary_only",
+        "note": "S 达标、无原文交付 → 仅总结可交付"
       },
       {
         "id": "D",
@@ -128,7 +180,13 @@
           "R5",
           "R6"
         ],
-        "verdict": "fail"
+        "verdict": "fail",
+        "D6": 1,
+        "S": 1.59,
+        "T_v1_1": 1.5,
+        "percent_v1_1": 30,
+        "verdict_v1_1": "fail",
+        "note": "无原文交付"
       }
     ],
     "dimension_average": {
@@ -139,7 +197,14 @@
       "D5": 2.5
     },
     "average_total": 2.54,
-    "average_percent": 51
+    "average_percent": 51,
+    "v1_1_averages": {
+      "D6": 1.0,
+      "S": 2.53,
+      "T_v1_1": 2.3,
+      "percent_v1_1": 46,
+      "note": "S 与 v1.0 总分（2.54）几乎一致，证明新增维度未使总分口径漂移；T 的下沉来自 D6=1（无原文交付）这一真实缺口"
+    }
   },
   "rounds": [
     {
@@ -220,7 +285,26 @@
         "vs_best_baseline_total": 0.25,
         "vs_best_baseline_percent": 5
       },
-      "top_fix_this_round": "把无法并入的寒暄段降级为章前编者注（不进编号章序列），而不是单列一章"
+      "top_fix_this_round": "把无法并入的寒暄段降级为章前编者注（不进编号章序列），而不是单列一章",
+      "rubric_version": "v1.0",
+      "v1_0_result": {
+        "weighted_total": 4.15,
+        "percent": 83,
+        "redlines_hit": [
+          "R4"
+        ],
+        "verdict": "fail_redline"
+      },
+      "v1_1_recheck": {
+        "D6": 1,
+        "D6_basis": "verbatim 整篇第三人称转述（主持人/他认为 高频），g=0.45、rho=0.74",
+        "S": 4.18,
+        "V": 1,
+        "T": 3.7,
+        "percent": 74,
+        "verdict": "fail",
+        "verdict_note": "R4 仍命中（编号空章不适用编者注条款）+ V 不达标，判决不变"
+      }
     },
     {
       "round_id": "R2",
@@ -305,7 +389,24 @@
         "Q2_verbatim": "从二次改写进步到口语清理稿：重合度 8-gram 0.822 / 保留率 0.898，第一人称落实（我 727、主持人 0、他说 1），开场与鸡饭保留；但不是逐字稿——说话人合并成一人独白、1 处故障段整段压缩为「（调试屏幕共享。）」。",
         "Q3_which_gains_real": "真涨仅 D1（+1 档，空洞章 1→0）；时间码、去重、名称、清单化均为质量实涨但卡在档内，分数不动；「最低密度 27→89」「字数 10068→9890」属口径变化或分子分母效应，不产生分数。"
       },
-      "top_fix_this_round": "说话人分离/最小标记——两份产物在双人对谈上的失真同源于此"
+      "top_fix_this_round": "说话人分离/最小标记——两份产物在双人对谈上的失真同源于此",
+      "rubric_version": "v1.0",
+      "v1_0_result": {
+        "weighted_total": 4.4,
+        "percent": 88,
+        "redlines_hit": [],
+        "verdict": "pass_excellent"
+      },
+      "v1_1_recheck": {
+        "D6": 3,
+        "D6_basis": "rho=0.898、g=0.822、第一人称（我 727/主持人 0/他说 1），但两人对谈被合并为一人且无说话人标记；1 处故障段压缩为“（调试屏幕共享。）”",
+        "S": 4.41,
+        "V": 3,
+        "T": 4.2,
+        "percent": 84,
+        "verdict": "pass_summary_only",
+        "verdict_note": "总结达标、原文 V=3 未达 3.5 → 有条件通过：总结可交付，原文须改名或补说话人标记；补齐后 V=4、T=4.35（87）、达优秀"
+      }
     }
   ],
   "round_template": {
@@ -329,7 +430,12 @@
       "Q_verbatim_quotes": null,
       "E_misquotes": null,
       "M_table_term_defects": null,
-      "hollow_chapters": null
+      "hollow_chapters": null,
+      "rho_retention": null,
+      "g_8gram": null,
+      "third_person_ratio": null,
+      "deleted_segments": null,
+      "speaker_labels": null
     },
     "dimensions": {
       "D1_coverage": {
@@ -356,6 +462,11 @@
         "score": null,
         "evidence": null,
         "evidence_ref": null
+      },
+      "D6_verbatim": {
+        "score": null,
+        "evidence": null,
+        "evidence_ref": null
       }
     },
     "weighted_total": null,
@@ -363,6 +474,25 @@
     "redlines_hit": [],
     "verdict": null,
     "delta_vs_baseline": null,
-    "top_fix_this_round": null
+    "top_fix_this_round": null,
+    "rubric_version": "v1.1",
+    "scores": {
+      "summary_S": null,
+      "verbatim_V": null,
+      "total_T": null,
+      "percent": null,
+      "verdict": null
+    }
+  },
+  "formulas": {
+    "total_T": "0.20*D1+0.20*D2+0.15*D3+0.15*D4+0.15*D5+0.15*D6",
+    "summary_S": "(0.20*D1+0.20*D2+0.15*D3+0.15*D4+0.15*D5)/0.85",
+    "verbatim_V": "D6",
+    "percent": "T*20"
+  },
+  "gates": {
+    "K1": "max(2, duration_min/15) <= chapter_count <= max(8, duration_min/4)；不达标 D2 上限 4",
+    "K2": "duration_min>=30 时单章 >=3 分钟（末章与合规编者注除外）；不达标该章进入空洞章候选复核",
+    "K3": "相邻章正文交集句子 <20%；不达标 D2 上限 4"
   }
 }
