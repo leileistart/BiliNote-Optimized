@@ -448,9 +448,10 @@
       },
       "dimensions": {
         "D1_coverage": {
-          "score": 3,
-          "evidence": "14 章全有连贯正文、空洞章 0；但 Dmin=51.6（§7），11/14 章 <60 字/分，均 57.7",
-          "evidence_ref": "summary.md §7 9.10min/470字、§12 11.50min/596字"
+          "score": 2,
+          "evidence": "14 章全有连贯正文、空洞章 0；但 Dmin=51.6（§7），11/14 章 <60 字/分，均 57.7 ｜【统一口径改判】11/15 章 <60 字/分计为空洞章，D1 由 3 降为 2",
+          "evidence_ref": "summary.md §7 9.10min/470字、§12 11.50min/596字",
+          "score_original": 3
         },
         "D2_structure": {
           "score": 4,
@@ -479,25 +480,26 @@
         }
       },
       "scores": {
-        "summary_S": 3.94,
+        "summary_S": 3.71,
         "verbatim_V": 3.0,
-        "total_T": 3.8,
-        "percent": 76
+        "total_T": 3.6,
+        "percent": 72
       },
-      "weighted_total": 3.8,
-      "percent": 76,
-      "redlines_hit": [],
+      "weighted_total": 3.6,
+      "percent": 72,
+      "redlines_hit": [
+        "R4"
+      ],
       "redline_details": [
         {
           "id": "R4",
-          "literal_hit": true,
-          "literal_basis": "11/14 章 <60 字/分（51.6-59.2）",
-          "ruling": "not_hit",
-          "rationale": "R4 对象为「被占位或碎片顶替」，逐章核过无占位文案/首句分行/整章缺失；同素材 R2 为 100 字/分且 §7 三个成本项一个没少，属「紧」非「空」；按字面判会激励注水到 60 字/分而内容不变"
+          "basis": "11/15 章 <60 字/分（51.6-59.2）",
+          "ruling": "hit",
+          "note": "R6 时统一口径后追认；原判曾按立法意图放行，见 verdict_original"
         }
       ],
-      "verdict": "pass_summary_only",
-      "verdict_note": "S=3.94 ≥3.75 且每维 ≥3（总结合格）；V=3.0 <3.5（原文不合格）→ 有条件通过：总结可交付，原文须改名/声明口径或回退。若按 R4 字面判则改判打回（T 不变）。",
+      "verdict": "fail_redline",
+      "verdict_note": "【统一口径改判】D1 3→2、S 3.94→3.71、T 3.80→3.60，结论由「有条件通过（仅总结）」改为打回（R4）。原判保留于 verdict_original 供审计。",
       "delta_vs_previous": {
         "summary_S": -0.47,
         "verbatim_V": 0.0,
@@ -518,7 +520,147 @@
         "自检 check_note_density 下限 3 字/分，与评分卡 60/90/120 差 20 倍；且 parse_sections/_CONTENT_TS_RE 不兼容 H3 与 H:MM:SS，线上产出会假失败",
         "segment_coverage 把「有括注」当未缺失，2 处实际压缩被判 0 处",
         "v1.1 §8 的 ρ 公式分子分母口径混用（汉字 ÷ 非空白字符），本轮改用汉字/汉字=0.921"
-      ]
+      ],
+      "verdict_original": {
+        "verdict": "pass_summary_only",
+        "summary_S": 3.94,
+        "D1": 3,
+        "note": "按 R4 立法意图放行（裁量），已被 v1.1 统一口径取代"
+      },
+      "v1_1_restated": {
+        "D1": 2,
+        "S": 3.71,
+        "V": 3.0,
+        "T": 3.6,
+        "percent": 72,
+        "verdict": "fail_redline",
+        "reason": "<60 字/分 = 空洞章 = R4 命中，与 R6 同口径；D2-D6 不变"
+      },
+      "scores_original": {
+        "summary_S": 3.94,
+        "verbatim_V": 3.0,
+        "total_T": 3.8,
+        "percent": 76
+      }
+    },
+    {
+      "round_id": "R6",
+      "reviewed_at": "2026-12-22",
+      "rubric_version": "v1.1",
+      "git_ref": null,
+      "prompt_version": "round6 通用笔记·详细档",
+      "reviewer": "独立评委（按 rubric v1.1，R4 统一按条文判定）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round6-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "template": "general-xl / 详细档",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "body_chars": 5223,
+        "chapter_count": 15
+      },
+      "companion_files": [
+        "verbatim.md（19,985 汉字 / 123 话轮 / md5 26d89fe7d6b319a3ceab8b8f12a25ffe）",
+        "self-check.md（仅参考）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 1.0,
+        "Dmin_chars_per_min": 43.2,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 15,
+        "E_misquotes": 0,
+        "M_table_term_defects": 0,
+        "hollow_chapters": 11,
+        "timestamp_drift_over_30s": 0,
+        "near_duplicate_spans": 0,
+        "rho_retention": 0.772,
+        "g_8gram": 0.741,
+        "g_8gram_with_labels": 0.71,
+        "third_person_ratio": 0.0,
+        "deleted_segments": 7,
+        "speaker_labels": "[主持人]60 / [嘉宾]63",
+        "verbatim_md5": "26d89fe7d6b319a3ceab8b8f12a25ffe",
+        "verbatim_similarity_to_previous": 0.846
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 2,
+          "evidence": "15 章 43.2-84.0 字/分，11/15 <60，均 57.8；§12 拆分后 281 字/6.5min 为全篇最低",
+          "evidence_ref": "summary.md §12 158-165 行、§7 103-113 行"
+        },
+        "D2_structure": {
+          "score": 5,
+          "evidence": "T=15/15；§12「工具迷恋与发布阈值」/§13「产品优先的顺序」拆分后标题各自对得上；K1-K3 全过",
+          "evidence_ref": "summary.md 章标题 35-195 行"
+        },
+        "D3_readability": {
+          "score": 5,
+          "evidence": "20 字滑窗重复 0 处（R5 为 1 处），术语表释义已改写去重；M=0；散文连贯无三件套",
+          "evidence_ref": "summary.md 关键数据表 与 §6"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "Q=15、E=0、Ts=0；15/15 时间码偏移 ≤30 秒；新增 69:45 引文逐字命中",
+          "evidence_ref": "summary.md 全部 > 引文行"
+        },
+        "D5_integrity": {
+          "score": 4,
+          "evidence": "7 组数字全部回查成立；GrogBot/GrogBuild 仍不在转写任何变体（已标注）；新增 劳伦 6 次 / Lauren 3 次混用 → N=1",
+          "evidence_ref": "verbatim.md 全文；summary.md 关键数据表"
+        },
+        "D6_verbatim": {
+          "score": 2,
+          "evidence": "标签已加（60/63，抽 20 处 19 自洽）；但删段 7 处（24-27min 覆盖率 0/5、45-48min 0/5），rho 0.772、g 0.741（剥标签），0 处括注声明",
+          "evidence_ref": "verbatim.md；3 分钟窗覆盖对照"
+        }
+      },
+      "scores": {
+        "summary_S": 4.12,
+        "verbatim_V": 2.0,
+        "total_T": 3.8,
+        "percent": 76
+      },
+      "weighted_total": 3.8,
+      "percent": 76,
+      "redlines_hit": [
+        "R4",
+        "R7"
+      ],
+      "redline_details": [
+        {
+          "id": "R4",
+          "basis": "11/15 章 <60 字/分（43.2-59.2）",
+          "ruling": "hit",
+          "note": "统一口径：<60 字/分 即命中，无意图例外；R2 同素材达 100-131 字/分证明门槛可达"
+        },
+        {
+          "id": "R7",
+          "basis": "以 verbatim 命名，剥标签后 g=0.741 <0.80；rho 0.772 未破 0.75，仅 g 条命中",
+          "ruling": "hit",
+          "note": "标签剥离后仍不达标，故非口径造成；另 7 处整段删除、0 处括注声明"
+        }
+      ],
+      "verdict": "fail_redline",
+      "verdict_note": "R4 + R7 双命中 → 打回。S=4.12（结构层已达 5 分档：拆章/去重/Lauren/标签都真做了），V=2（原文删掉 10-14 分钟）。",
+      "delta_vs_previous": {
+        "summary_S": 0.41,
+        "verbatim_V": -1.0,
+        "total_T": 0.0,
+        "percent": 0,
+        "note": "S 上升来自 D2/D3 各 +1 档；V 从 3 掉到 2（R5 原判口径）；T 巧合持平。与 R5 改判后的 S=3.71 相比 S +0.41"
+      },
+      "five_fixes_check": {
+        "1_speaker_labels": "done（60/63，0 空标签行）",
+        "2_split_ch12": "done_but_mechanical（标题对上，但 281 字/6.5min=43.2 字/分，仍含 3 主题）",
+        "3_restore_examples": "not_done（§7 470→470、§11 375→375，正文 +15 字）",
+        "4_lauren": "done（summary 1 次；但 verbatim 劳伦 6 + Lauren 3 混用）",
+        "5_table_dedup": "done（20 字重复 1→0）"
+      },
+      "rules_feedback": {
+        "label_vs_8gram": "标签吃掉 3.1pp（0.710→0.741），属口径问题：比对前应剥离行首标签与括注；但剥后仍 0.741<0.80，缺口的 5.9pp 来自删内容，R7 命中与口径无关。建议 g 分母改为「未被删除窗口」，并单列 label_coverage 作加分项。",
+        "r4_unified": "本轮起 <60 字/分 = R4 命中，取消意图例外；R5 已同步改判为打回（v1_1_restated）",
+        "double_counting": "删段在 rho 与 deleted_segments 已各扣一次，g 再扣属三重计分"
+      }
     }
   ],
   "round_template": {
