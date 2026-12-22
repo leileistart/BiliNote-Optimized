@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书童 Pageboy · 界面信息架构与文案品牌对齐研究</title>
+<style>
+  :root {
+    --paper: #fbfaf7;
+    --card: #ffffff;
+    --ink: #211f1c;
+    --ink-2: #45413b;
+    --muted: #736d65;
+    --line: #e2ddd4;
+    --line-2: #efeae1;
+    --accent: #3c5a51;
+    --accent-soft: #eef2ef;
+    --warn: #8a4b3b;
+    --warn-soft: #f7eeea;
+    --keep: #4a5a6a;
+    --keep-soft: #eef1f4;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.78;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 28px 96px; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 48px; }
+  header.hero { grid-column: 1 / -1; padding: 64px 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 40px; }
+  .kicker { font-size: 12px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif; font-size: 38px; line-height: 1.32; font-weight: 700; margin: 0 0 14px; letter-spacing: .01em; }
+  .sub { font-size: 17px; color: var(--ink-2); max-width: 760px; margin: 0 0 22px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 12.5px; color: var(--muted); }
+  .meta b { color: var(--ink-2); font-weight: 600; }
+  nav.toc { position: sticky; top: 28px; align-self: start; font-size: 13px; padding-top: 6px; }
+  nav.toc .toc-title { font-size: 11px; letter-spacing: .16em; color: var(--muted); margin-bottom: 12px; }
+  nav.toc a { display: block; color: var(--ink-2); text-decoration: none; padding: 5px 0 5px 12px; border-left: 2px solid transparent; }
+  nav.toc a:hover { color: var(--accent); border-left-color: var(--accent); }
+  nav.toc a.sub2 { padding-left: 24px; font-size: 12.5px; color: var(--muted); }
+  main { min-width: 0; }
+  section { margin-bottom: 56px; scroll-margin-top: 24px; }
+  h2 { font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif; font-size: 25px; font-weight: 700; margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  h2 .num { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; margin-right: 10px; }
+  h3 { font-size: 17px; font-weight: 600; margin: 30px 0 10px; color: var(--ink); }
+  h4 { font-size: 14.5px; font-weight: 600; margin: 20px 0 8px; color: var(--ink-2); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 10px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.3px; background: #f1eee7; padding: 1px 5px; border-radius: 3px; color: #4b463f; }
+  a { color: var(--accent); }
+  .lead { font-size: 15.5px; color: var(--ink-2); }
+  .note { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 14px 18px; margin: 18px 0; font-size: 14px; }
+  .note b { color: var(--accent); }
+  .warnbox { background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 14px 18px; margin: 18px 0; font-size: 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 16px 0; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; }
+  .panel h4 { margin-top: 0; }
+  .panel ul { margin: 6px 0 0; padding-left: 18px; }
+  .panel li { font-size: 13.6px; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0 6px; font-size: 13px; line-height: 1.66; background: var(--card); }
+  th, td { text-align: left; vertical-align: top; padding: 9px 11px; border-bottom: 1px solid var(--line-2); }
+  thead th { background: #f3f0e9; font-weight: 600; font-size: 12.3px; color: var(--ink-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:hover { background: #fcfbf8; }
+  td.loc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  td.old { color: var(--ink-2); }
+  td.new { color: var(--ink); }
+  .tag { display: inline-block; font-size: 11px; line-height: 1.5; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: #faf8f4; white-space: nowrap; }
+  .tag.change { color: var(--warn); border-color: #e3c8be; background: #fbf2ee; }
+  .tag.keep { color: var(--keep); border-color: #ccd5de; background: var(--keep-soft); }
+  .tag.del { color: #7a3b3b; border-color: #e0c4c4; background: #f9efef; }
+  .tag.ban { color: #7a3b3b; border-color: #e0c4c4; background: #f9efef; }
+  .tag.s { color: var(--accent); border-color: #bfd0c8; background: #eef2ef; }
+  .tree { background: #f6f3ed; border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.3px; line-height: 1.95; color: var(--ink-2); overflow-x: auto; white-space: pre; }
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+  .flow .step { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; position: relative; }
+  .flow .step .no { font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); letter-spacing: .1em; }
+  .flow .step b { display: block; margin: 4px 0 6px; font-size: 14.5px; }
+  .flow .step span { font-size: 13px; color: var(--muted); }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 14px 0; font-size: 13.4px; }
+  .compare > div { padding: 14px 16px; }
+  .compare .bad { background: #fbf3f0; border-right: 1px solid var(--line); }
+  .compare .good { background: #f2f6f2; }
+  .compare .lbl { font-size: 11px; letter-spacing: .12em; color: var(--muted); margin-bottom: 6px; }
+  .rule { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin: 10px 0; }
+  .rule b { color: var(--accent); }
+  .rule .n { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--muted); margin-right: 8px; }
+  .sig { text-align: right; color: var(--muted); font-size: 12.5px; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sig i { font-style: normal; font-family: "Songti SC", "Noto Serif CJK SC", serif; font-size: 15px; color: var(--ink-2); }
+  @media (max-width: 980px) {
+    .wrap { grid-template-columns: 1fr; gap: 20px; padding: 0 18px 64px; }
+    nav.toc { position: static; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+    nav.toc a { display: inline-block; padding: 4px 10px 4px 0; border-left: 0; }
+    .grid2, .flow, .compare { grid-template-columns: 1fr; }
+    h1 { font-size: 28px; }
+  }
+  @media print {
+    body { background: #fff; font-size: 11pt; }
+    nav.toc { display: none; }
+    .wrap { display: block; max-width: none; padding: 0; }
+    section { page-break-inside: auto; }
+    table { page-break-inside: auto; }
+    tr { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">品牌对齐研究 · 界面信息架构与文案</div>
+  <h1>书童 Pageboy：把「BiliNote 的界面」翻译成「书童的语言」</h1>
+  <p class="sub">基于仓库当前代码逐屏核对，不重做设计、不动代码。结论分五部分：导航与命名词典、逐条文案判定、人格边界规则、与产品事实的对应、按优先级排的改造清单。</p>
+  <div class="meta">
+    <span><b>研究对象</b> BiliNote-Optimized（master · 726cbb6）</span>
+    <span><b>覆盖</b> Web 端 / 浏览器插件 / 设置与关于</span>
+    <span><b>方法</b> 代码内文案盘点 + 后端能力核对</span>
+    <span><b>不含</b> 代码改动、视觉重设计</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="toc-title">目录</div>
+  <a href="#summary">结论摘要</a>
+  <a href="#facts">1 · 事实核对</a>
+  <a href="#facts-ia" class="sub2">1.1 真实的信息架构</a>
+  <a href="#facts-gap" class="sub2">1.2 与题面的五处差异</a>
+  <a href="#facts-clash" class="sub2">1.3 现有术语冲突</a>
+  <a href="#naming">2 · 导航与命名</a>
+  <a href="#naming-dict" class="sub2">2.1 新旧命名词典</a>
+  <a href="#naming-words" class="sub2">2.2 六个待判词</a>
+  <a href="#naming-entry" class="sub2">2.3 两套入口的结论</a>
+  <a href="#copy">3 · 界面文案逐条</a>
+  <a href="#copy-gen" class="sub2">3.1 生成页</a>
+  <a href="#copy-task" class="sub2">3.2 任务进度</a>
+  <a href="#copy-read" class="sub2">3.3 阅读页与四态</a>
+  <a href="#copy-list" class="sub2">3.4 列表空态</a>
+  <a href="#copy-set" class="sub2">3.5 设置页</a>
+  <a href="#copy-about" class="sub2">3.6 关于页</a>
+  <a href="#copy-ext" class="sub2">3.7 插件</a>
+  <a href="#boundary">4 · 人格边界</a>
+  <a href="#boundary-zone" class="sub2">4.1 三区划分</a>
+  <a href="#boundary-rule" class="sub2">4.2 七条判断规则</a>
+  <a href="#boundary-b" class="sub2">4.3 B 端署名</a>
+  <a href="#product">5 · 与功能的对应</a>
+  <a href="#product-first" class="sub2">5.1 首屏先讲什么</a>
+  <a href="#product-order" class="sub2">5.2 功能名怎么排</a>
+  <a href="#product-risk" class="sub2">5.3 防误读清单</a>
+  <a href="#plan">6 · 改造清单</a>
+  <a href="#accept">7 · 验收标准</a>
+  <a href="#open">8 · 待确认</a>
+</nav>
+
+<main>
+
+<section id="summary">
+  <h2><span class="num">00</span>结论摘要</h2>
+  <ol>
+    <li><b>先纠正题面的一个前提。</b>代码里没有「工作台 / 经典页面」两套入口，也没有「任务坞 / 简报 / 知识库 / 笔记库」这四个页面。真实结构是<b>一个三栏工作区</b>（输入表单 / 列表 / 预览）+ 独立设置区。所以本次不是「统一两套体系」，而是<b>给一套体系定名</b>，并明确不引入第二套。</li>
+    <li><b>命名只做一件事：把「过程词」换成「物件词」。</b>用户只认三样东西——视频、笔记、原文。步骤条与按钮里的「转写 / 总结 / 下载音频」都是过程词，出现在用户不需要知道过程的层级。</li>
+    <li><b>「生成历史」是本轮最该改的一个词。</b>它同时装着排队中、失败、已完成三种任务，既不「历史」也不全是「笔记」。定名为<b>「任务」</b>；「笔记库」作为只含成功产物的独立视图，留到 P2 再做。</li>
+    <li><b>「原文」与「转写」必须二选一。</b>同一个面板，按钮叫「原文参照」，标题叫「转写结果」，空态叫「暂无转写内容」。统一为<b>「原文」</b>；「转写」只保留在设置页的引擎语境。</li>
+    <li><b>「简报」「任务坞」「知识库」三个词应当禁用。</b>它们在后端没有对应能力：RAG 只索引单条任务的笔记与原文，没有跨笔记知识库；也没有「简报」产出。用这三个词会构成能力承诺。</li>
+    <li><b>现有文案的禁区集中在四处：</b>关于页（销售腔 + 客服腔最重）、404（卖萌）、任务失败块与插件提示的 emoji（客服腔）、表单提示里的「提示：」与「建议自行测试」（老师腔 + 推责）。</li>
+    <li><b>书童的口吻只该出现在三个时刻：</b>用户还没开始、系统正在等、事情刚做完。用户一旦在解决问题（报错、权限、花钱、删数据），人格立刻退场，只留事实与数字。</li>
+    <li><b>首屏顺序：事实 → 范围 → 品牌句。</b>先讲「贴链接，生成带时间戳和截图的 Markdown 笔记」，再列平台，最后才允许出现一次 slogan。品牌句不得占据首屏主体，否则会被读成阅读器或儿童产品。</li>
+  </ol>
+</section>
+
+<section id="facts">
+  <h2><span class="num">01</span>事实核对</h2>
+  <p class="lead">先把代码里真实存在的结构与叫法列清楚。后面所有命名结论都以这张图为基准，不凭印象改。</p>
+
+  <h3 id="facts-ia">1.1 真实的信息架构</h3>
+  <div class="tree">Web 端（React 19 · 端口 3015）
+└─ /  ………………………………… 单页三栏工作区
+   ├─ 左栏  NoteForm …………… 平台 / 链接 / 模型 / 风格 / 视频理解 / 格式 / 备注
+   ├─ 中栏  NoteHistory ……… 列表（排队中 · 失败 · 已完成混排，可搜可删可重试）
+   └─ 右栏  MarkdownViewer … 四态容器
+        ├─ idle     未选任务
+        ├─ loading  五步进度 + 实时日志 + 流式预览
+        ├─ success  顶部工具栏：版本 / 导图 / 复制 / 导出 / 原文 / 问答
+        └─ failed   错误块 + 重试 + 日志
+└─ /settings …………………………… 独立两栏设置区
+   ├─ 模型供应商（路由 model）
+   ├─ 音频转写配置
+   ├─ 下载配置（cookie / 代理 / 画质）
+   ├─ 部署监控（后端 / CUDA / Whisper / FFmpeg）
+   └─ 关于（当前是一整页营销落地页）
+└─ /onboarding …………………… 仅桌面端首启四步
+
+浏览器插件（Vue 3 · MV3）
+├─ popup …………… 当前标签页识别 + 画质/风格/输出形式 + 生成 + 最近任务
+├─ sidepanel ……… Markdown / 思维导图 / AI 问答 三切换 + 历史
+├─ options ………… 通用 / 模型供应商 / 音频转写配置 / 下载配置 / 部署监控
+├─ content script … 视频页右下角悬浮按钮
+└─ 右键菜单 ……… 「用 BiliNote 总结此视频」</div>
+  <p>关键事实：<b>没有独立路由的「阅读页」</b>，阅读态是右栏的一个状态；<b>没有「笔记库」</b>，列表就是任务历史；<b>没有页面级一级导航</b>，只有设置区内的一级菜单。</p>
+
+  <h3 id="facts-gap">1.2 与题面的五处差异</h3>
+  <table>
+    <thead><tr><th>题面提到的</th><th>代码里的实际情况</th><th>处理</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>「工作台 / 经典页面」两套入口</td>
+        <td>不存在。全仓库搜索「工作台」「经典」零命中；只有左栏 tooltip 的<b>「收起工作区 / 展开工作区」</b>（<code>HomeLayout.tsx:80</code>、<code>:119</code>）用了「工作区」这个词。</td>
+        <td>不引入双入口；把「工作区」这个残留词改掉即可。</td>
+      </tr>
+      <tr>
+        <td>「任务坞」</td>
+        <td>无此页面，也无此概念。最接近的是中栏任务列表。</td>
+        <td>禁用；该列表定名「任务」。</td>
+      </tr>
+      <tr>
+        <td>「简报」</td>
+        <td>无任何对应功能。后端只有「转写 → LLM 生成 Markdown」一条链路（<code>app/services/note.py</code>），没有摘要/简报类产出。</td>
+        <td>禁用，避免承诺不存在的能力。</td>
+      </tr>
+      <tr>
+        <td>「知识库」</td>
+        <td>无跨笔记检索。问答的索引范围是<b>单条任务</b>的笔记 + 原文（<code>app/services/chat_service.py</code>），入口是阅读页的「AI 问答」。</td>
+        <td>禁用；功能名用「问答」。</td>
+      </tr>
+      <tr>
+        <td>「笔记库」</td>
+        <td>无独立页面。中栏列表同时包含未完成与失败项。</td>
+        <td>短期把列表改名「任务」；「笔记库」作为 P2 新视图（只含成功笔记）。</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="warnbox"><b>结论：</b>题面里的四个新词（工作台、任务坞、简报、知识库）不是「现有叫法」，而是待评估的新命名。研究结果是<b>一个都不采纳</b>——它们要么指错对象，要么指向不存在的能力。这不是保守，是避免让用户学会一套只有内部人懂的词。</div>
+
+  <h3 id="facts-clash">1.3 现有术语的五组冲突</h3>
+  <table>
+    <thead><tr><th>冲突</th><th>证据</th><th>后果</th></tr></thead>
+    <tbody>
+      <tr><td>原文 / 转写 / 原文参照，三名一物</td><td><code>MarkdownHeader.tsx:184</code>「原文参照」；<code>transcriptViewer.tsx:53</code>「转写结果」；<code>:55</code>「暂无转写内容」</td><td>用户点「原文参照」，打开的却是「转写结果」，会怀疑不是同一份内容</td></tr>
+      <tr><td>模型设置 / 模型供应商</td><td>侧栏菜单 <code>Menu.tsx:14</code>「AI 模型设置」，页面内容却是「模型供应商列表」（<code>Provider.tsx:26</code>），错误文案也写「设置 → 模型供应商」（<code>error_code.py:124</code>）</td><td>同一件事三个名字，排障时找不到入口</td></tr>
+      <tr><td>笔记格式 / 输出形式</td><td>Web <code>NoteForm.tsx:544</code>「笔记格式」；插件 <code>Popup.vue:187</code>「输出形式」；插件通用页还写着「输出形式（与 web 端 NoteForm 对齐）」</td><td>后者是开发注释泄漏到界面，用户看到「NoteForm」不知所措</td></tr>
+      <tr><td>生成历史，同屏两处</td><td><code>HomeLayout.tsx:138</code> 与 <code>History.tsx:14</code> 各有一个同名标题</td><td>视觉重复，且都没说清这一栏装的是什么</td></tr>
+      <tr><td>设置 / 全局配置</td><td>入口 tooltip <code>HomeLayout.tsx:92</code>「全局配置」，落地页标题 <code>Menu.tsx:59</code>「设置」</td><td>轻，但属于同一类命名漂移</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="naming">
+  <h2><span class="num">02</span>导航与命名</h2>
+  <p class="lead">命名系统只立三条规矩，然后逐个词判。不新造概念、不把功能名换成书房隐喻——那是让人误读成阅读器的最快路径。</p>
+
+  <h3>命名三原则</h3>
+  <div class="grid2">
+    <div class="panel">
+      <h4>一物一名</h4>
+      <ul>
+        <li>同一个东西，Web、插件、设置里只能有一个名字。</li>
+        <li>用户可见层禁止同义词并存（原文/转写就是反例）。</li>
+        <li>内部实现词（转写、索引、embedding）只在设置与日志出现。</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4>用物件命名，不用过程命名</h4>
+      <ul>
+        <li>物件：视频、笔记、原文、导图、问答、任务。</li>
+        <li>过程词（解析、下载、转写、总结）只允许出现在进度与日志。</li>
+        <li>隐喻词（书、书架、书房、陪读）只在空态与关于页出现，且一句为限。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:0">
+    <h4>数字优先于形容词</h4>
+    <ul>
+      <li>能写「4 个平台」「120 条原文」「已等待 2 分 05 秒」，就不写「多平台」「大量」「稍等片刻」。</li>
+      <li>版本、模型名、端口、路径一律原样呈现，不翻译、不美化。</li>
+    </ul>
+  </div>
+
+  <h3 id="naming-dict">2.1 新旧命名词典</h3>
+  <p>「判定」列：<span class="tag change">改</span> 需要替换；<span class="tag keep">不改</span> 保留；<span class="tag del">删</span> 删除该处；<span class="tag ban">禁</span> 不采用该词。</p>
+  <table>
+    <thead>
+      <tr><th>现名 / 候选</th><th>定名</th><th>判定</th><th>为什么</th><th>位置</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>BiliNote（界面所有可见处）</td><td>书童</td><td><span class="tag change">改</span></td><td>改名主体；英文 Pageboy 只作副名与署名，不进按钮与标题栏主位。代码标识符、包名、URL、localStorage key 全部不动。</td><td class="loc">HomeLayout:65 等 12 处</td></tr>
+      <tr><td>工作区（收起/展开）</td><td>输入栏</td><td><span class="tag change">改</span></td><td>「工作区」暗示这里是个多模块工作台，实际只是一栏输入表单；也容易被误当成产品主概念。</td><td class="loc">HomeLayout:80, 119</td></tr>
+      <tr><td>生成历史</td><td>任务</td><td><span class="tag change">改</span></td><td>列表里混着排队、失败、已完成。「历史」不准确，「笔记」会撒谎（失败项没有笔记）。</td><td class="loc">HomeLayout:138 · History:14</td></tr>
+      <tr><td>生成历史（第二个同名标题）</td><td>—</td><td><span class="tag del">删</span></td><td>同屏两个同名标题，删掉内层那个，只留栏头。</td><td class="loc">History:14</td></tr>
+      <tr><td>笔记</td><td>笔记</td><td><span class="tag keep">不改</span></td><td>产物唯一正确叫法，且与品牌意象天然一致。</td><td class="loc">全局</td></tr>
+      <tr><td>原文参照</td><td>原文</td><td><span class="tag change">改</span></td><td>「参照」是动作，用户要的是那份材料本身。</td><td class="loc">MarkdownHeader:184</td></tr>
+      <tr><td>转写结果</td><td>原文</td><td><span class="tag change">改</span></td><td>转写是手段。用户不关心这份文字是平台字幕还是语音转出来的。</td><td class="loc">transcriptViewer:53</td></tr>
+      <tr><td>暂无转写内容</td><td>这条视频没有可用的原文</td><td><span class="tag change">改</span></td><td>说清对象（这条视频）与结论（没有原文），而不是报一个内部字段为空。</td><td class="loc">transcriptViewer:55</td></tr>
+      <tr><td>音频转写配置</td><td>音频转写配置</td><td><span class="tag keep">不改</span></td><td>设置页属工程语境，且后端错误文案已引用全名；改它要连带动 <code>error_code.py</code>，收益不抵成本。</td><td class="loc">Menu:19</td></tr>
+      <tr><td>转写文字（步骤条）</td><td>准备原文</td><td><span class="tag change">改</span></td><td>有平台字幕时根本不转写；步骤名不能与事实不符。</td><td class="loc">TaskProgress:10</td></tr>
+      <tr><td>下载音频（步骤条）</td><td>获取音频</td><td><span class="tag change">改</span></td><td>本地视频不上传不下载，走的是本地文件。</td><td class="loc">TaskProgress:9</td></tr>
+      <tr><td>总结内容（步骤条）</td><td>生成笔记</td><td><span class="tag change">改</span></td><td>用户等的是笔记这个物件，不是「总结」这个动作。</td><td class="loc">TaskProgress:11</td></tr>
+      <tr><td>保存完成（步骤条）</td><td>保存</td><td><span class="tag change">改</span></td><td>「完成」是状态，混进步骤里会让五步看起来像六步。</td><td class="loc">TaskProgress:12</td></tr>
+      <tr><td>AI 模型设置</td><td>模型供应商</td><td><span class="tag change">改</span></td><td>与页面内容、错误文案、插件 options 三处对齐；「AI」在这套语言里不是卖点。</td><td class="loc">Menu:14</td></tr>
+      <tr><td>全局配置（tooltip）</td><td>设置</td><td><span class="tag change">改</span></td><td>一个东西两个名字，且「全局」是系统词。</td><td class="loc">HomeLayout:92</td></tr>
+      <tr><td>全局配置与模型设置（副标题）</td><td>模型、转写、下载与运行状态</td><td><span class="tag change">改</span></td><td>名词列举即内容地图，不用形容词。</td><td class="loc">Menu:60</td></tr>
+      <tr><td>笔记格式</td><td>笔记内容</td><td><span class="tag change">改</span></td><td>这些勾选项决定「笔记里包含什么」，不是文件格式。</td><td class="loc">NoteForm:544</td></tr>
+      <tr><td>输出形式</td><td>笔记内容</td><td><span class="tag change">改</span></td><td>同上；顺带去掉「与 web 端 NoteForm 对齐」这句开发注释。</td><td class="loc">Popup:187 · General:145</td></tr>
+      <tr><td>AI总结（勾选项）</td><td>要点总结</td><td><span class="tag change">改</span></td><td>「AI」不该出现在选项里；「总结」单独一个词又与步骤名撞车。</td><td class="loc">constant/note.ts:14</td></tr>
+      <tr><td>思维导图 / markdown</td><td>导图 / 笔记</td><td><span class="tag change">改</span></td><td>同一按钮两种语言、两种大小写；「markdown」是文件格式，不是视图名。</td><td class="loc">MarkdownHeader:143</td></tr>
+      <tr><td>AI 问答</td><td>问答</td><td><span class="tag change">改</span></td><td>功能名保持安静；「基于笔记和原文回答」放在 tooltip 里说一次。</td><td class="loc">MarkdownHeader:201 · Sidepanel:238</td></tr>
+      <tr><td>导出 Markdown</td><td>导出</td><td><span class="tag change">改</span></td><td>文件名已经是 .md，按钮不必解释格式；格式说明放 tooltip。</td><td class="loc">MarkdownHeader:166</td></tr>
+      <tr><td>版本（a1b2c3）</td><td>第 3 版 · 09-12 14:30</td><td><span class="tag change">改</span></td><td>截断的 UUID 对用户无意义，还会让人以为是文件校验码。</td><td class="loc">MarkdownHeader:99, 109</td></tr>
+      <tr><td>创建时间:</td><td>生成于</td><td><span class="tag change">改</span></td><td>与「生成」动作同词；去掉半角冒号。</td><td class="loc">MarkdownHeader:125</td></tr>
+      <tr><td>备注</td><td>补充要求</td><td><span class="tag change">改</span></td><td>「备注」是表单语，且没说明它会进提示词。</td><td class="loc">NoteForm:559</td></tr>
+      <tr><td>采样间隔</td><td>抽帧间隔</td><td><span class="tag change">改</span></td><td>插件已经叫「抽帧间隔」，Web 端不该另起一套算法词。</td><td class="loc">NoteForm:496</td></tr>
+      <tr><td>拼图尺寸（列 × 行）</td><td>拼图 列 × 行</td><td><span class="tag change">改</span></td><td>去掉括号解释，保留结构本身。</td><td class="loc">NoteForm:508</td></tr>
+      <tr><td>部署监控</td><td>部署监控</td><td><span class="tag keep">不改</span></td><td>工程语境，正确且克制；这里不需要书童说话。</td><td class="loc">Menu:39</td></tr>
+      <tr><td>下载配置</td><td>下载配置</td><td><span class="tag keep">不改</span></td><td>内容含 cookie、代理、画质，范围大于「下载」二字，保持全称更准确。</td><td class="loc">Menu:26</td></tr>
+      <tr><td>任务坞</td><td>—</td><td><span class="tag ban">禁</span></td><td>「坞」是隐喻，与「任务」拼接后既不像品牌也不像术语；且没有对应容器。</td><td class="loc">—</td></tr>
+      <tr><td>简报</td><td>—</td><td><span class="tag ban">禁</span></td><td>后端没有该产出；若指「要点总结」，就用现有的「要点总结」。</td><td class="loc">—</td></tr>
+      <tr><td>知识库</td><td>—</td><td><span class="tag ban">禁</span></td><td>问答只索引单条任务，没有跨笔记库检索。用这个词等于承诺一个不存在的功能。</td><td class="loc">—</td></tr>
+      <tr><td>工作台 / 经典页面</td><td>—</td><td><span class="tag ban">禁</span></td><td>只有一个入口；双入口会让用户以为两个地方能做不同的事。</td><td class="loc">—</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="naming-words">2.2 六个待判词，逐个说清</h3>
+  <table>
+    <thead><tr><th>词</th><th>结论</th><th>判断依据</th></tr></thead>
+    <tbody>
+      <tr><td>笔记</td><td>保留，且扩大为唯一产物名</td><td>它同时满足品牌意象与产品事实。注意不要再造「读书笔记」「速记」等变体。</td></tr>
+      <tr><td>原文</td><td>采用，替代「转写结果 / 原文参照」</td><td>原文在事实上有两种来源（平台字幕、语音转写），「原文」是唯一能同时覆盖两者的词。</td></tr>
+      <tr><td>转写</td><td>收窄到设置页与日志</td><td>用户层不需要知道手段；设置页要选引擎，必须保留这个技术名词。</td></tr>
+      <tr><td>知识库</td><td>不采用</td><td>没有跨笔记检索；RAG 的检索范围就是当前这一篇。若未来做跨笔记检索，再叫「笔记库检索」，不叫知识库。</td></tr>
+      <tr><td>简报</td><td>不采用</td><td>没有该能力。用户想要的是「这篇讲了什么」，那是笔记的第一节，不是一个新物件。</td></tr>
+      <tr><td>任务坞</td><td>不采用</td><td>「任务」本身已经是工程词，再加隐喻后缀只会让两层语言互相抵消。</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="naming-entry">2.3 两套入口的结论：不合并，也不引入</h3>
+  <div class="note">
+    <b>结论：</b>当前只有一套入口，问题不在「两套怎么统一」，而在<b>同一套里还有五个词没统一</b>（原文/转写、模型设置/模型供应商、笔记格式/输出形式、生成历史重复、设置/全局配置）。把力气放在这五处，比设计第二套导航收益高得多。
+  </div>
+  <p>如果后续确实要加「笔记库」，正确形态是<b>中栏列表的筛选视图</b>，而不是新的顶级入口：</p>
+  <ul>
+    <li>列表顶部加「全部 / 进行中 / 已完成」三段筛选，默认「全部」。</li>
+    <li>「已完成」即笔记库；搜索框改为搜笔记标题与正文首段。</li>
+    <li>不新增左侧一级导航——三栏结构是这个产品最值钱的部分，不应为命名让路。</li>
+  </ul>
+</section>
+
+<section id="copy">
+  <h2><span class="num">03</span>界面文案逐条</h2>
+  <p class="lead">下表是逐行核对结果。判定只有三种：改写、保留、删除。「禁区」列标出这条文案踩了六条中的哪一条；空白表示无明显冲突。位置列的文件名与行号可直接对照代码。</p>
+
+  <h3 id="copy-gen">3.1 生成页（左栏表单）</h3>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">NoteForm:260</td><td class="old">生成笔记 / 重新生成 / 正在生成…</td><td><span class="tag keep">保留</span></td><td class="new">三项都准确，不改。这是全站最该保持中性的按钮。</td><td></td></tr>
+      <tr><td class="loc">NoteForm:276</td><td class="old">新建笔记</td><td><span class="tag keep">保留</span></td><td class="new">行为是「退出当前任务、清空选择」，标签可接受。不要改成「另起一页」——会强化阅读器暗示。</td><td></td></tr>
+      <tr><td class="loc">NoteForm:292</td><td class="old">视频链接 · tip「支持 B 站、YouTube 等平台」</td><td><span class="tag change">改写</span></td><td class="new">tip 改为「B 站、YouTube、抖音、快手，或本地视频」。枚举完，不用「等」。</td><td></td></tr>
+      <tr><td class="loc">NoteForm:338</td><td class="old">请输入视频网站链接</td><td><span class="tag change">改写</span></td><td class="new">粘贴视频链接</td><td>客服腔</td></tr>
+      <tr><td class="loc">NoteForm:335</td><td class="old">请输入本地视频路径</td><td><span class="tag change">改写</span></td><td class="new">「上传本地视频」+ 副行「拖拽或点击选择文件」。当前下方已有上传框，输入框写「路径」与实际交互不符。</td><td></td></tr>
+      <tr><td class="loc">NoteForm:376</td><td class="old">上传中，请稍候…</td><td><span class="tag change">改写</span></td><td class="new">上传中…（有进度就显示百分比）</td><td>客服腔</td></tr>
+      <tr><td class="loc">NoteForm:378</td><td class="old">上传成功！</td><td><span class="tag change">改写</span></td><td class="new">已上传</td><td>客服腔</td></tr>
+      <tr><td class="loc">NoteForm:381-382</td><td class="old">拖拽文件到这里上传 / 或点击选择文件</td><td><span class="tag change">改写</span></td><td class="new">把视频拖进来，或点击选择</td><td></td></tr>
+      <tr><td class="loc">NoteForm:402</td><td class="old">不同模型效果不同，建议自行测试</td><td><span class="tag change">改写</span></td><td class="new">同一篇视频，不同模型的详略与用词不同</td><td>装专家</td></tr>
+      <tr><td class="loc">NoteForm:432</td><td class="old">请先添加模型</td><td><span class="tag change">改写</span></td><td class="new">添加模型（按钮动作化；旁边保留小字「还没有可用的模型」）</td><td>客服腔</td></tr>
+      <tr><td class="loc">NoteForm:445</td><td class="old">笔记风格 · tip「选择生成笔记的呈现风格」</td><td><span class="tag del">删</span></td><td class="new">标题自明，tip 删除。</td><td></td></tr>
+      <tr><td class="loc">NoteForm:470</td><td class="old">视频理解 · tip「将视频截图发给多模态模型辅助分析」</td><td><span class="tag change">改写</span></td><td class="new">按固定间隔抽帧，连同字幕一起交给视觉模型</td><td></td></tr>
+      <tr><td class="loc">NoteForm:496</td><td class="old">采样间隔（秒）</td><td><span class="tag change">改写</span></td><td class="new">抽帧间隔（秒）</td><td></td></tr>
+      <tr><td class="loc">NoteForm:508</td><td class="old">拼图尺寸（列 × 行）</td><td><span class="tag change">改写</span></td><td class="new">拼图　列 × 行</td><td></td></tr>
+      <tr><td class="loc">NoteForm:531-535</td><td class="old">提示：视频理解功能必须使用多模态模型。</td><td><span class="tag change">改写</span></td><td class="new">仅视觉模型可用；文字模型会忽略截图。</td><td>老师腔</td></tr>
+      <tr><td class="loc">NoteForm:544</td><td class="old">笔记格式 · tip「选择要包含的笔记元素」</td><td><span class="tag change">改写</span></td><td class="new">笔记内容（勾选项保持：目录 / 原片跳转 / 原片截图 / 要点总结）</td><td></td></tr>
+      <tr><td class="loc">NoteForm:559</td><td class="old">备注 · tip「可在 Prompt 结尾附加自定义说明」</td><td><span class="tag change">改写</span></td><td class="new">补充要求　·　追加到提示词末尾，可留空</td><td>装专家</td></tr>
+      <tr><td class="loc">NoteForm:565</td><td class="old">笔记需要罗列出 xxx 关键点…</td><td><span class="tag change">改写</span></td><td class="new">例如：只保留代码部分；保留所有专业术语原文</td><td></td></tr>
+      <tr><td class="loc">HomeLayout:80,119</td><td class="old">收起工作区 / 展开工作区</td><td><span class="tag change">改写</span></td><td class="new">收起 / 展开</td><td></td></tr>
+      <tr><td class="loc">HomeLayout:92</td><td class="old">全局配置</td><td><span class="tag change">改写</span></td><td class="new">设置</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="copy-task">3.2 任务进度</h3>
+  <p>这一块是全站文案质量最高的部分：有五步进度、有「现在在干嘛」、有「已等待 2 分 05 秒」、有折叠日志，符合「用数字代替形容词」。主要问题是步骤名与事实不符，以及 emoji。</p>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">TaskProgress:8-12</td><td class="old">解析链接 / 下载音频 / 转写文字 / 总结内容 / 保存完成</td><td><span class="tag change">改写</span></td><td class="new">解析链接 / 获取音频 / 准备原文 / 生成笔记 / 保存</td><td></td></tr>
+      <tr><td class="loc">TaskProgress:93-99</td><td class="old">任务排队中，马上开始… / 正在解析视频链接… / 正在下载音频… / 正在转录音频… / 正在总结内容… / 正在保存笔记…</td><td><span class="tag change">改写</span></td><td class="new">排队中，前面还有 2 个；解析链接；获取音频；准备原文（字幕或转写）；生成笔记；保存</td><td>客服腔</td></tr>
+      <tr><td class="loc">TaskProgress:132</td><td class="old">已等待 2 分 05 秒</td><td><span class="tag keep">保留</span></td><td class="new">保留。这是「数字代替形容词」的正面例子。</td><td></td></tr>
+      <tr><td class="loc">TaskProgress:143</td><td class="old">笔记正在生成，实时预览</td><td><span class="tag keep">保留</span></td><td class="new">事实陈述，不改。</td><td></td></tr>
+      <tr><td class="loc">TaskProgress:168</td><td class="old">❌</td><td><span class="tag del">删</span></td><td class="new">去掉，或换成中性的实心圆点。红色边框已经承担了警示。</td><td>客服腔</td></tr>
+      <tr><td class="loc">TaskProgress:171</td><td class="old">笔记生成失败</td><td><span class="tag keep">保留</span></td><td class="new">中性、准确，保留。</td><td></td></tr>
+      <tr><td class="loc">TaskProgress:176</td><td class="old">👉 {建议}</td><td><span class="tag change">改写</span></td><td class="new">下一步：{建议}</td><td>客服腔</td></tr>
+      <tr><td class="loc">TaskProgress:182</td><td class="old">🔄 重试</td><td><span class="tag change">改写</span></td><td class="new">重试</td><td>客服腔</td></tr>
+      <tr><td class="loc">TaskProgress:193</td><td class="old">执行日志 (12)</td><td><span class="tag keep">保留</span></td><td class="new">保留带数字的写法。</td><td></td></tr>
+      <tr><td class="loc">TaskProgress:200</td><td class="old">还没有日志…</td><td><span class="tag change">改写</span></td><td class="new">暂无日志</td><td>客服腔</td></tr>
+      <tr><td class="loc">taskStore:220,238</td><td class="old">任务不存在 / 转写模型尚未下载，请先去「设置 → 音频转写配置」页下载</td><td><span class="tag keep">保留</span></td><td class="new">保留。第二句给出了准确路径，属于中性指引的正确写法。</td><td></td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>与后端对齐：</b>步骤名与「正在…」文案有两份来源——前端 <code>TaskProgress.tsx</code> 的兜底表，以及后端 <code>note.py</code> 推送的事件 <code>message</code>。改步骤名必须同批改后端事件文案，否则用户会同时看到「准备原文」和「正在转录音频」。这是 P0 项里唯一需要跨工作区的改动。</div>
+
+  <h3 id="copy-read">3.3 阅读页：四态、总结／原文切换、失败重试</h3>
+  <p>先明确对象：没有独立阅读页。右栏是一个四态容器（<code>Home.tsx:7</code> 定义 <code>idle | loading | success | failed</code>），「笔记 / 原文 / 导图 / 问答」是成功态里的视图与面板。</p>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">MarkdownViewer:421-428（idle）</td><td class="old">输入视频链接并点击"生成笔记" / 支持哔哩哔哩、YouTube 、抖音等视频平台</td><td><span class="tag change">改写</span></td><td class="new">主行：贴一个视频链接，生成带时间戳和截图的 Markdown 笔记<br>次行：B 站 · YouTube · 抖音 · 快手 · 本地视频<br>品牌行（仅此一处）：「把看不完的，交给书童。」<br>同时把 Idle 动画缩到辅助尺寸，不要占据首屏主体。</td><td>客服腔</td></tr>
+      <tr><td class="loc">MarkdownViewer:516-524（成功但内容为空）</td><td class="old">输入视频链接并点击"生成笔记"按钮 / 支持哔哩哔哩、YouTube等视频网站</td><td><span class="tag del">删</span></td><td class="new">与 idle 态重复，合并为一处空态组件。这是结构问题，不只是文案。</td><td></td></tr>
+      <tr><td class="loc">MarkdownViewer:365</td><td class="old">已复制到剪贴板</td><td><span class="tag change">改写</span></td><td class="new">已复制</td><td></td></tr>
+      <tr><td class="loc">MarkdownViewer:143</td><td class="old">未找到对应章节</td><td><span class="tag keep">保留</span></td><td class="new">准确，保留。</td><td></td></tr>
+      <tr><td class="loc">MarkdownViewer:410-417（loading）</td><td class="old">整屏只显示 TaskProgress</td><td><span class="tag keep">保留</span></td><td class="new">结构合理，不改。</td><td></td></tr>
+      <tr><td class="loc">MarkdownViewer:431-440（failed）</td><td class="old">Error 动画 + TaskProgress</td><td><span class="tag change">改写</span></td><td class="new">首行固定为「这次没有生成笔记」，下接后端三段文案（标题／原因／下一步），再下是「重试」与「查看日志」。失败态禁止任何比喻与人格。</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:143</td><td class="old">思维导图 / markdown</td><td><span class="tag change">改写</span></td><td class="new">视图切换改为分段控件：笔记 | 导图</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:154</td><td class="old">复制 / 已复制</td><td><span class="tag keep">保留</span></td><td class="new">不改。</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:166-169</td><td class="old">导出 Markdown / 下载为 Markdown 文件</td><td><span class="tag change">改写</span></td><td class="new">导出（tooltip：保存为 .md 文件）</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:184-187</td><td class="old">原文参照</td><td><span class="tag change">改写</span></td><td class="new">原文（tooltip：这条视频的字幕或转写文字）</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:201-204</td><td class="old">AI 问答 / 基于笔记内容的 AI 问答</td><td><span class="tag change">改写</span></td><td class="new">问答（tooltip：基于这篇笔记和原文回答）</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:99,109</td><td class="old">版本（a1b2c3）</td><td><span class="tag change">改写</span></td><td class="new">第 3 版 · 09-12 14:30</td><td></td></tr>
+      <tr><td class="loc">MarkdownHeader:125</td><td class="old">创建时间: 2026-09-12 14:30</td><td><span class="tag change">改写</span></td><td class="new">生成于 09-12 14:30</td><td></td></tr>
+      <tr><td class="loc">transcriptViewer:53</td><td class="old">转写结果</td><td><span class="tag change">改写</span></td><td class="new">原文</td><td></td></tr>
+      <tr><td class="loc">transcriptViewer:55</td><td class="old">暂无转写内容</td><td><span class="tag change">改写</span></td><td class="new">这条视频没有可用的原文</td><td></td></tr>
+      <tr><td class="loc">transcriptViewer:109-110</td><td class="old">共 120 条片段 / 总时长: 43:12</td><td><span class="tag keep">保留</span></td><td class="new">保留数字；「总时长:」改为全角冒号或直接空格，与全站统一。</td><td></td></tr>
+      <tr><td class="loc">VideoBanner:80</td><td class="old">原视频</td><td><span class="tag keep">保留</span></td><td class="new">保留；与「原文」不冲突（一个是视频，一个是文字）。</td><td></td></tr>
+      <tr><td class="loc">ChatPanel:156</td><td class="old">思考中...</td><td><span class="tag change">改写</span></td><td class="new">思考中…（中文省略号，且不要拟人化成「书童在想」）</td><td></td></tr>
+      <tr><td class="loc">ChatPanel:202-203</td><td class="old">正在索引笔记内容... / 首次使用需下载 Embedding 模型（约 80MB），请耐心等待</td><td><span class="tag change">改写</span></td><td class="new">正在准备问答（首次需下载模型，约 80MB）</td><td>客服腔</td></tr>
+      <tr><td class="loc">ChatPanel:211-227</td><td class="old">索引失败，请重试 / 重新索引</td><td><span class="tag change">改写</span></td><td class="new">问答没有准备好（附原因）；按钮「重新准备」</td><td>客服腔</td></tr>
+      <tr><td class="loc">ChatPanel:268-270</td><td class="old">针对笔记内容提问 / 例如：这个视频的核心观点是什么？</td><td><span class="tag keep">保留</span></td><td class="new">保留示例句，示例比说明有效。可再补一条带时间点的示例。</td><td></td></tr>
+      <tr><td class="loc">ChatPanel:289</td><td class="old">输入你的问题...</td><td><span class="tag change">改写</span></td><td class="new">问这篇笔记</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="copy-list">3.4 列表：空态、状态与删除</h3>
+  <p>「笔记库」当前不存在，实际是任务列表 + 右栏四态。下表按「列表层 + 条目层」给结论。</p>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">HomeLayout:138 · History:14</td><td class="old">生成历史 ×2</td><td><span class="tag change">改写</span></td><td class="new">栏头统一为「任务」；删掉内层的重复标题。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:59</td><td class="old">暂无记录</td><td><span class="tag change">改写</span></td><td class="new">还没有任务。<br>贴一个视频链接开始。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:52,71</td><td class="old">搜索笔记标题...</td><td><span class="tag change">改写</span></td><td class="new">搜索标题（省略号统一为中文 …）</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:119</td><td class="old">未命名笔记</td><td><span class="tag change">改写</span></td><td class="new">未命名</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:131-134</td><td class="old">已完成</td><td><span class="tag keep">保留</span></td><td class="new">保留。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:136-142</td><td class="old">等待中（实际覆盖排队、解析、下载、转写、总结全部进行中状态）</td><td><span class="tag change">改写</span></td><td class="new">进行中。当前标签与事实不符：一个正在转写的任务会显示「等待中」。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:143-145</td><td class="old">失败</td><td><span class="tag keep">保留</span></td><td class="new">保留。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:172-192</td><td class="old">删除（无确认，直接调用后端删除）</td><td><span class="tag change">改写</span></td><td class="new">二次确认：「删除这条任务？笔记与本地缓存会一并删除。」——数据删除属红区，必须说清范围，禁用比喻。</td><td></td></tr>
+      <tr><td class="loc">NoteHistory:166-168</td><td class="old">重试</td><td><span class="tag keep">保留</span></td><td class="new">保留。</td><td></td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>四态与列表的对应关系（供开发实现时对照）：</b><br>
+    列表空 → 右栏 idle（首屏三段式文案）；列表有进行中 → 右栏 loading（五步 + 已等待）；列表选中成功项 → success（工具栏 + 笔记正文）；列表选中失败项 → failed（三段错误文案 + 重试）。四态文案互不复用，避免像现在这样两处空态写同一句话。</div>
+
+  <h3 id="copy-set">3.5 设置页</h3>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">Menu:59-60</td><td class="old">设置 / 全局配置与模型设置</td><td><span class="tag change">改写</span></td><td class="new">设置 / 模型、转写、下载与运行状态</td><td></td></tr>
+      <tr><td class="loc">Menu:14</td><td class="old">AI 模型设置</td><td><span class="tag change">改写</span></td><td class="new">模型供应商</td><td></td></tr>
+      <tr><td class="loc">Menu:19</td><td class="old">音频转写配置</td><td><span class="tag keep">保留</span></td><td class="new">保留全名，与错误文案里的路径一致。</td><td></td></tr>
+      <tr><td class="loc">Menu:26</td><td class="old">下载配置</td><td><span class="tag keep">保留</span></td><td class="new">保留。</td><td></td></tr>
+      <tr><td class="loc">Menu:39</td><td class="old">部署监控</td><td><span class="tag keep">保留</span></td><td class="new">保留，工程口吻正确。</td><td></td></tr>
+      <tr><td class="loc">transcriber:214-217</td><td class="old">音频转写配置 / 选择视频音频转写为文字所使用的引擎，保存后对新任务立即生效</td><td><span class="tag change">改写</span></td><td class="new">把视频里的声音转成文字，用哪个引擎。保存后对新任务生效。</td><td></td></tr>
+      <tr><td class="loc">transcriber:230,247,268</td><td class="old">转写器类型 / Whisper 模型大小 / 模型越大精度越高，但速度更慢、占用更多显存</td><td><span class="tag keep">保留</span></td><td class="new">「转写器类型」可简化为「引擎」；后两句是事实陈述，保留。</td><td></td></tr>
+      <tr><td class="loc">transcriber:126-128</td><td class="old">首次转写时会下载该模型（~1.5GB）…推荐改用 Groq / 必剪 / 快手 等在线引擎…继续保存吗？</td><td><span class="tag keep">保留</span></td><td class="new">保留。有体积数字、有可选路径、可退出——这是全站最符合品牌的一份确认文案。</td><td></td></tr>
+      <tr><td class="loc">transcriber:206</td><td class="old">无法加载配置</td><td><span class="tag change">改写</span></td><td class="new">读不到转写配置（附后端地址与重试）</td><td></td></tr>
+      <tr><td class="loc">Monitor:65-67</td><td class="old">部署监控 / 实时监控系统各组件运行状态</td><td><span class="tag change">改写</span></td><td class="new">后端、GPU、转写模型与 FFmpeg 的当前状态（去「实时监控」这种系统词）</td><td></td></tr>
+      <tr><td class="loc">Monitor:162,203,236-239</td><td class="old">CUDA 不可用，将使用 CPU 模式 / 未下载（首次转写会触发下载）/ 请安装 FFmpeg 并添加到系统 PATH</td><td><span class="tag keep">保留</span></td><td class="new">全部保留：事实 + 后果 + 动作，零修饰。</td><td></td></tr>
+      <tr><td class="loc">Provider:23,26</td><td class="old">添加模型供应商 / 模型供应商列表</td><td><span class="tag keep">保留</span></td><td class="new">保留，仅需菜单改名对齐。</td><td></td></tr>
+      <tr><td class="loc">BackendInitDialog:65-149</td><td class="old">后端启动失败 / 后端正在初始化中… / 首次启动可能需要 10-30 秒解压依赖</td><td><span class="tag keep">保留</span></td><td class="new">保留。有秒数、有常见原因清单、可复制日志——工程口吻的正确示范。</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="copy-about">3.6 关于页（问题最集中）</h3>
+  <p>当前「关于」是一整页营销落地页：emoji 标题、九宫格卖点、截图轮播、安装教程、公众号与<b>付费搭建服务</b>。它同时踩了销售腔、客服腔、装专家三条，且与「不说教」直接冲突。</p>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">about:35,38</td><td class="old">BiliNote v1.x ／ AI 视频笔记生成工具 让 AI 为你的视频做笔记</td><td><span class="tag change">改写</span></td><td class="new">书童 Pageboy v1.x<br>把看不完的，交给书童。<br>贴视频链接，生成带时间戳与截图的 Markdown 笔记。</td><td>销售腔</td></tr>
+      <tr><td class="loc">about:73,85,110,128,234</td><td class="old">✨ 项目简介 ／ 🔧 功能特性 ／ 📸 截图预览 ／ 🚀 快速开始 ／ 📜 License</td><td><span class="tag change">改写</span></td><td class="new">项目简介 / 功能 / 截图 / 安装 / 许可（去 emoji，去「快速开始」的速度暗示）</td><td>客服腔</td></tr>
+      <tr><td class="loc">about:76-79</td><td class="old">自动提取内容并生成结构清晰、重点明确的 Markdown 格式笔记</td><td><span class="tag change">改写</span></td><td class="new">贴链接，取字幕或转写，交给模型写成 Markdown；截图与时间戳可选。</td><td>销售腔</td></tr>
+      <tr><td class="loc">about:88-96</td><td class="old">多平台支持 / 智能截图 / 多模态视频理解 / 自定义 GPT 配置 …</td><td><span class="tag change">改写</span></td><td class="new">保留九项能力，但全部去形容词：智能截图→截图；多平台支持→B 站 / YouTube / 抖音 / 快手 / 本地视频。</td><td>销售腔</td></tr>
+      <tr><td class="loc">about:214-227</td><td class="old">BiliNote AI笔记系统一对一搭建服务 ／ 专人一对一远程协助，从部署到上手全程陪跑</td><td><span class="tag del">删</span></td><td class="new">从产品内页移除。这是销售内容，不是产品说明；留在「关于」会让整个产品读起来像广告。若为收入来源，迁到独立官网页面。</td><td>销售腔</td></tr>
+      <tr><td class="loc">about:240</td><td class="old">💬 你的支持与反馈是我持续优化的动力！欢迎 PR、提 issue、Star ⭐️</td><td><span class="tag change">改写</span></td><td class="new">问题与建议：GitHub Issues。许可证：MIT。</td><td>客服腔 · 装可怜</td></tr>
+      <tr><td class="loc">about:9-12,16-21</td><td class="old">二维码与截图走 GitHub raw 外链</td><td><span class="tag keep">保留</span></td><td class="new">文案无关，结构上建议把营销物料与产品内页解耦，见改造清单 P2。</td><td></td></tr>
+      <tr><td class="loc">about:49-68</td><td class="old">体验 BiliNote / GitHub 仓库 / 下载桌面版</td><td><span class="tag keep">保留</span></td><td class="new">保留，动作清晰。仅替换产品名。</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="copy-ext">3.7 插件</h3>
+  <h4>popup</h4>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">Popup:154</td><td class="old">BiliNote</td><td><span class="tag change">改写</span></td><td class="new">书童</td><td></td></tr>
+      <tr><td class="loc">Popup:165</td><td class="old">当前页面不是 BiliNote 支持的视频链接（Bilibili / YouTube / Douyin / Kuaishou）</td><td><span class="tag change">改写</span></td><td class="new">这个页面没有可识别的视频。支持 B 站、YouTube、抖音、快手。</td><td></td></tr>
+      <tr><td class="loc">Popup:39</td><td class="old">当前页面不是支持的视频链接</td><td><span class="tag change">改写</span></td><td class="new">同上，统一一句话，两处不要两种说法。</td><td></td></tr>
+      <tr><td class="loc">Popup:43</td><td class="old">请先去设置页选择供应商和模型</td><td><span class="tag change">改写</span></td><td class="new">先在设置里选一个模型</td><td>客服腔</td></tr>
+      <tr><td class="loc">Popup:171-176</td><td class="old">快速 / 中等 / 高质</td><td><span class="tag change">改写</span></td><td class="new">快速 32k / 中等 64k / 高质 128k（用 title 显示码率，选项文字保持短）</td><td></td></tr>
+      <tr><td class="loc">Popup:187</td><td class="old">输出形式</td><td><span class="tag change">改写</span></td><td class="new">笔记内容</td><td></td></tr>
+      <tr><td class="loc">Popup:203</td><td class="old">额外提示词（追加到 prompt 末尾）</td><td><span class="tag change">改写</span></td><td class="new">补充要求（追加到提示词末尾）</td><td>装专家</td></tr>
+      <tr><td class="loc">Popup:208</td><td class="old">例如：重点关注游戏开发部分；保留所有专业术语原文</td><td><span class="tag keep">保留</span></td><td class="new">正面例子：具体、可执行、无形容词。</td><td></td></tr>
+      <tr><td class="loc">Popup:213</td><td class="old">启用视频理解（抽帧拼图喂视觉模型）</td><td><span class="tag change">改写</span></td><td class="new">视频理解（抽帧拼图，需要视觉模型）</td><td></td></tr>
+      <tr><td class="loc">Popup:244</td><td class="old">⚠ 需要选择视觉模型（GPT-4o / Gemini / Claude 等），文字模型会忽略图片</td><td><span class="tag change">改写</span></td><td class="new">需要视觉模型（如 GPT-4o / Gemini / Claude）；文字模型会忽略图片。</td><td>客服腔</td></tr>
+      <tr><td class="loc">Popup:252-255</td><td class="old">⚠ 未选择供应商/模型，去设置</td><td><span class="tag change">改写</span></td><td class="new">还没有选模型。去设置</td><td>客服腔</td></tr>
+      <tr><td class="loc">Popup:259-260</td><td class="old">生成笔记 / 提交中…</td><td><span class="tag keep">保留</span></td><td class="new">保留。</td><td></td></tr>
+      <tr><td class="loc">Popup:278</td><td class="old">（未取到标题）</td><td><span class="tag keep">保留</span></td><td class="new">中性，保留。</td><td></td></tr>
+      <tr><td class="loc">Popup:293,300</td><td class="old">在侧边栏查看笔记 / 思维导图 / AI 问答 ／ 在侧边栏看进度</td><td><span class="tag change">改写</span></td><td class="new">在侧边栏看笔记 ／ 在侧边栏看进度</td><td></td></tr>
+      <tr><td class="loc">Popup:305</td><td class="old">最近任务（3）</td><td><span class="tag keep">保留</span></td><td class="new">保留数字。</td><td></td></tr>
+      <tr><td class="loc">Popup:318</td><td class="old">状态列直接渲染 t.status（PENDING / SUMMARIZING …）</td><td><span class="tag change">改写</span></td><td class="new">用中文状态：排队 / 进行中 / 已完成 / 失败。原始枚举不该出现在用户界面。</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h4>sidepanel 与 options</h4>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">Sidepanel:139</td><td class="old">BiliNote</td><td><span class="tag change">改写</span></td><td class="new">书童</td><td></td></tr>
+      <tr><td class="loc">Sidepanel:181-182</td><td class="old">还没有任务。在视频页点悬浮按钮、在 popup 提交，或右键菜单选「用 BiliNote 总结」。</td><td><span class="tag change">改写</span></td><td class="new">还没有任务。<br>在视频页点右下角按钮，或在这里提交。</td><td>老师腔 · 客服腔</td></tr>
+      <tr><td class="loc">Sidepanel:228-238</td><td class="old">Markdown / 思维导图 / AI 问答</td><td><span class="tag change">改写</span></td><td class="new">笔记 / 导图 / 问答</td><td></td></tr>
+      <tr><td class="loc">Sidepanel:285-287</td><td class="old">任务失败（直接显示 message）</td><td><span class="tag change">改写</span></td><td class="new">失败原因 + 下一步，与 Web 端错误三段保持一致。</td><td></td></tr>
+      <tr><td class="loc">Options:10-14</td><td class="old">⚙️ 通用 ／ 🧠 模型供应商 ／ 🎙️ 音频转写配置 ／ 🍪 下载配置 ／ 📊 部署监控</td><td><span class="tag change">改写</span></td><td class="new">去 emoji，保留文字；图标交由统一的线性图标库。</td><td>卖萌</td></tr>
+      <tr><td class="loc">Options:26</td><td class="old">浏览器插件设置</td><td><span class="tag change">改写</span></td><td class="new">插件设置</td><td></td></tr>
+      <tr><td class="loc">General:98</td><td class="old">默认 http://localhost:8483 — 需要在该地址先跑起 BiliNote 后端</td><td><span class="tag change">改写</span></td><td class="new">默认 http://localhost:8483，需要先启动书童后端。</td><td></td></tr>
+      <tr><td class="loc">General:145</td><td class="old">输出形式（与 web 端 NoteForm 对齐）</td><td><span class="tag change">改写</span></td><td class="new">笔记内容（删掉括号里的开发注释）</td><td>装专家</td></tr>
+      <tr><td class="loc">contentScripts/App.vue:11,55</td><td class="old">用 BiliNote 总结这个B站视频 ／ 按钮文字 BiliNote</td><td><span class="tag change">改写</span></td><td class="new">用书童读这个视频 ／ 书童</td><td></td></tr>
+      <tr><td class="loc">contentScripts/App.vue:26-27</td><td class="old">已开始生成笔记，可在侧边栏 / popup 查看进度 ／ 提交失败，请打开设置检查后端与供应商</td><td><span class="tag change">改写</span></td><td class="new">已开始，进度在侧边栏 ／ 提交失败：{具体原因}</td><td>客服腔</td></tr>
+      <tr><td class="loc">background/main.ts:152</td><td class="old">用 BiliNote 总结此视频</td><td><span class="tag change">改写</span></td><td class="new">用书童读此视频</td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h4>其他必改的零散处</h4>
+  <table>
+    <thead><tr><th>位置</th><th>现文案</th><th>判定</th><th>建议</th><th>禁区</th></tr></thead>
+    <tbody>
+      <tr><td class="loc">NotFoundPage:12</td><td class="old">你好像走丢了哦！～～</td><td><span class="tag change">改写</span></td><td class="new">这个地址没有页面。<br>检查链接，或回到首页。</td><td>卖萌</td></tr>
+      <tr><td class="loc">index.html:7</td><td class="old">BiliNote - 强大的AI视频笔记神器</td><td><span class="tag change">改写</span></td><td class="new">书童 Pageboy — 视频笔记</td><td>销售腔</td></tr>
+      <tr><td class="loc">RootLayout:10-11</td><td class="old">BiliNote - 视频笔记生成器 / 通过视频链接结合大模型自动生成对应的笔记</td><td><span class="tag change">改写</span></td><td class="new">书童 Pageboy — 视频笔记 / 贴视频链接，生成 Markdown 笔记</td><td></td></tr>
+      <tr><td class="loc">Onboarding:229-230</td><td class="old">欢迎使用 BiliNote / 几步配置后就可以开始把视频转笔记。</td><td><span class="tag change">改写</span></td><td class="new">书童 Pageboy / 先配好模型与转写，之后贴链接就能生成笔记。</td><td></td></tr>
+      <tr><td class="loc">Onboarding:254-255</td><td class="old">✗ 暂时连不上后端。可能正在初始化（首次启动会下载依赖），等 1-2 分钟再试。</td><td><span class="tag change">改写</span></td><td class="new">连不上后端。首次启动需要初始化，1-2 分钟后再试。</td><td></td></tr>
+      <tr><td class="loc">Onboarding:311</td><td class="old">注册 https://groq.com/ 拿免费 key</td><td><span class="tag change">改写</span></td><td class="new">在 groq.com 注册后可用免费额度</td><td></td></tr>
+      <tr><td class="loc">StartupBanner:38-44,71-74</td><td class="old">检测到可能导致后端启动失败的安装路径 / 后端进程已退出，退出码：x</td><td><span class="tag keep">保留</span></td><td class="new">保留。技术事实 + 可执行建议，正是红区该有的样子。</td><td></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="boundary">
+  <h2><span class="num">04</span>人格边界</h2>
+  <p class="lead">书童不是一层皮肤，是一种「什么时候闭嘴」的纪律。人格只属于用户没有在解决问题的时刻。</p>
+
+  <h3 id="boundary-zone">4.1 三区划分</h3>
+  <div class="grid2">
+    <div class="panel">
+      <h4>绿区 · 可以说书童的话</h4>
+      <ul>
+        <li>空态：没有任务、没有笔记、没有原文、没有问答记录</li>
+        <li>等待：首次启动、下载模型、准备问答</li>
+        <li>完成：笔记生成、导出成功</li>
+        <li>关于页的自我介绍</li>
+        <li>插件的首次使用提示（最多一句，只指一个入口）</li>
+      </ul>
+      <p style="font-size:13px;color:var(--muted);margin:8px 0 0">约束：一句为限，30 字以内，且后面必须跟一个事实（平台、秒数、条数、路径）。</p>
+    </div>
+    <div class="panel">
+      <h4>红区 · 必须中性，人格退场</h4>
+      <ul>
+        <li>错误：标题、原因、下一步、错误码</li>
+        <li>权限：cookie、本地文件路径、host 权限、摄像头麦克风</li>
+        <li>计费：token、额度、费用、模型限流</li>
+        <li>数据：删除、覆盖、清空、导出失败</li>
+        <li>安全与隐私：密钥、日志上传</li>
+        <li>部署与版本：端口、依赖、退出码、更新日志</li>
+        <li>许可与第三方接口条款</li>
+      </ul>
+      <p style="font-size:13px;color:var(--muted);margin:8px 0 0">这些位置的人格不是「温度」，是干扰。</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h4>黄区 · 用中性短句，可带一个事实</h4>
+    <ul>
+      <li>表单 tip（如「仅视觉模型可用；文字模型会忽略截图」）——不带比喻</li>
+      <li>设置页说明（如「保存后对新任务生效」）</li>
+      <li>引导去配置（如「先在设置里选一个模型」）——给动作，不给情绪</li>
+    </ul>
+  </div>
+
+  <h3 id="boundary-rule">4.2 七条判断规则</h3>
+  <div class="rule"><span class="n">R1</span><b>有后果就中性。</b>会丢数据、花钱、授权、失败不可逆的地方，只写事实与动作。判据：这句话如果被截图发到群里，会不会让人以为我们在开玩笑。</div>
+  <div class="rule"><span class="n">R2</span><b>要被复制的信息原样保留。</b>错误码、端口、路径、模型名、命令，不加修饰、不翻译、不括注比喻。用户要拿去搜索或报 issue。</div>
+  <div class="rule"><span class="n">R3</span><b>只在用户没有求助时说话。</b>空态、等待、完成可以说一句；一旦进入错误、权限、计费，人格立即退场，且不道歉、不卖惨。</div>
+  <div class="rule"><span class="n">R4</span><b>一句原则。</b>品牌句不超过一句、不超过 30 字，且同一屏只出现一次。首屏已有事实句时，品牌句降为副行。</div>
+  <div class="rule"><span class="n">R5</span><b>不评价用户。</b>不出现「读得慢」「拖延」「坚持」「加油」「你真棒」。书童的设定就是「不评价你读得慢」，这句话必须落到文案里。</div>
+  <div class="rule"><span class="n">R6</span><b>不承诺能力。</b>不写「智能」「强大」「一键」「秒级」「神器」「全自动」。改成数字：4 个平台、120 条原文、2 分 05 秒。</div>
+  <div class="rule"><span class="n">R7</span><b>不装熟人。</b>不用「哦 / 啦 / 呀 / ～～ / 小伙伴 / 宝子」，不用 emoji 承担语气，不用感叹号表达热情。</div>
+
+  <h4>同一句话的两种写法</h4>
+  <div class="compare">
+    <div class="bad">
+      <div class="lbl">不可以</div>
+      抱歉，笔记生成失败了哦～可能是网络问题，请稍后再试，感谢你的耐心等待！
+    </div>
+    <div class="good">
+      <div class="lbl">可以</div>
+      这次没有生成笔记：LLM 响应超时。<br>重试一次，或换一个输入更短的视频。
+    </div>
+  </div>
+  <div class="compare">
+    <div class="bad">
+      <div class="lbl">不可以</div>
+      书童正在努力为你阅读这本书，马上就好啦！
+    </div>
+    <div class="good">
+      <div class="lbl">可以</div>
+      正在准备原文：已识别 120 条片段，已等待 2 分 05 秒。
+    </div>
+  </div>
+  <div class="compare">
+    <div class="bad">
+      <div class="lbl">不可以</div>
+      你的支持与反馈是我持续优化的动力！欢迎 Star ⭐️
+    </div>
+    <div class="good">
+      <div class="lbl">可以</div>
+      问题与建议：GitHub Issues。许可证：MIT。
+    </div>
+  </div>
+
+  <h3 id="boundary-b">4.3 B 端署名与工程口吻</h3>
+  <p>署名只用在一处语境：正式对外材料与产品内「关于」的落款。C 端主界面不署名，避免像客服签名。</p>
+  <table>
+    <thead><tr><th>场景</th><th>署名</th><th>语气</th><th>示例</th></tr></thead>
+    <tbody>
+      <tr><td>C 端主界面（工作区、阅读页、插件 popup）</td><td>不署名</td><td>书童口吻仅在空态/等待/完成出现一次</td><td>还没有任务。贴一个视频链接开始。</td></tr>
+      <tr><td>产品内「关于」页底部</td><td>书童 Pageboy</td><td>陈述 + 事实</td><td>书童 Pageboy v1.4.2 · MIT License · GitHub</td></tr>
+      <tr><td>插件 options 底部</td><td>书童 Pageboy</td><td>陈述 + 版本</td><td>书童 Pageboy · 插件 0.1.0</td></tr>
+      <tr><td>B 端方案、部署文档、发布说明</td><td>书童 Pageboy（团队版）</td><td>工程口吻：版本、端口、依赖、落盘位置、接口兼容性、SLA。禁用比喻与人格。</td><td>书童 Pageboy（团队版）v1.4.2；后端 FastAPI :8483；笔记落盘 backend/notes，可通过卷挂载迁移；LLM 供应商由「模型供应商」页写入 SQLite。</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>B 端改写示例：</b>「书童会安静地把笔记摊在桌上，不打扰你」→「任务完成后写入 SQLite，并在任务列表置顶；并发上限 3，超出排队。」同一件事，团队版读者要的是后者。</div>
+</section>
+
+<section id="product">
+  <h2><span class="num">05</span>与功能的对应</h2>
+  <p class="lead">书童是个比喻。比喻一旦盖过事实，产品就会被读成阅读器、儿童识字工具或「AI 神器」。约束很简单：每一屏至少出现一个不可伪造的产品事实。</p>
+
+  <h3 id="product-first">5.1 首屏先讲什么</h3>
+  <p>现状（<code>MarkdownViewer.tsx:421-428</code>）已经有一句功能说明，方向是对的；问题是它和右下角空态重复、带客服腔，且被大尺寸 Lottie 挤压。建议固定为三段，顺序不可调换：</p>
+  <div class="flow">
+    <div class="step"><div class="no">第一行 · 事实</div><b>贴一个视频链接，生成带时间戳和截图的 Markdown 笔记。</b><span>说清输入、输出、可验证的特征。这一行决定用户是否认为这是工具。</span></div>
+    <div class="step"><div class="no">第二行 · 范围</div><b>B 站 · YouTube · 抖音 · 快手 · 本地视频</b><span>枚举代替「多平台」。让平台名承担信任。</span></div>
+    <div class="step"><div class="no">第三行 · 品牌</div><b>把看不完的，交给书童。</b><span>只在这里出现一次。不加解释、不加「我是你的书童」。</span></div>
+  </div>
+  <p>三条硬约束：</p>
+  <ul>
+    <li>品牌句<b>不得出现在事实句之前</b>，否则首屏读起来像宣传页。</li>
+    <li>首屏不出现「阅读」「读书」「书架」「藏书」等词，避免被当成阅读器。</li>
+    <li>首屏至少出现一次「视频」，至少出现一次「笔记」。这两个词是产品身份。</li>
+  </ul>
+
+  <h3 id="product-order">5.2 功能名怎么排</h3>
+  <p>当前工具栏把「视图切换」和「动作」混在一起：导图（视图）、复制（动作）、导出（动作）、原文（视图）、问答（视图）。建议按「左视图、右动作」分组，且视图只有两个：</p>
+  <table>
+    <thead><tr><th>位置</th><th>内容</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>左 · 视图组</td><td>笔记 ｜ 导图　　（版本下拉在最左）</td><td>两个视图对应两份可看的产物，互斥，用分段控件表达</td></tr>
+      <tr><td>右 · 动作组</td><td>原文 · 问答 · 复制 · 导出</td><td>打开面板（原文/问答）在前，一次性动作（复制/导出）在后</td></tr>
+      <tr><td>不出现</td><td>AI 问答、markdown、原文参照、导出 Markdown</td><td>四者都是命名漂移的产物</td></tr>
+    </tbody>
+  </table>
+  <p>设置区菜单顺序也建议按「配置 → 运行 → 关于」排：模型供应商 → 音频转写配置 → 下载配置 → 部署监控 → 关于。当前顺序已符合，无需改结构，只改第一项的名字。</p>
+
+  <h3 id="product-risk">5.3 防误读清单</h3>
+  <div class="grid2">
+    <div class="panel">
+      <h4>别被读成「阅读器」</h4>
+      <ul>
+        <li>不把视频叫「书」，不用书架 / 书房 / 藏书 / 共读</li>
+        <li>品牌句里不出现「读」的宾语是「书」，而是「看不完的」</li>
+        <li>每屏保留「视频 / 链接 / 截图 / 时间戳」中的至少一个</li>
+        <li>空态不放大插画，不写「开始你的阅读之旅」</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4>别被读成「少儿产品」</h4>
+      <ul>
+        <li>零 emoji、零波浪号、零「哦 / 啦 / 呀」</li>
+        <li>不做吉祥物、不做拟人对话气泡</li>
+        <li>不使用「陪读」「陪你」「慢慢来」</li>
+        <li>空态插画缩到辅助尺寸，不与标题争主位</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4>别被读成「AI 神器」</h4>
+      <ul>
+        <li>不用「强大 / 智能 / 一键 / 秒级 / 极速」</li>
+        <li>能力用数字写：5 个平台、9 种风格、4 类内容</li>
+        <li>模型名照实写：gpt-4o-mini 就是 gpt-4o-mini</li>
+        <li>关于页不放「九宫格卖点 + 客户见证」</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h4>别被读成「客服」</h4>
+      <ul>
+        <li>不道歉、不感谢、不请求耐心</li>
+        <li>不用「请稍候 / 请耐心等待 / 感谢支持」</li>
+        <li>等待必须给量：秒数、条数、百分比</li>
+        <li>错误必须给下一步，而不是安慰</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="plan">
+  <h2><span class="num">06</span>改造清单</h2>
+  <p class="lead">按「会不会让人误解产品」排序，不按改动量排序。工作量以人日估算，含自测，不含跨工作区联调等待。</p>
+
+  <h3>P0 · 事实错误与品牌错误（必须先改）</h3>
+  <table>
+    <thead><tr><th>#</th><th>改什么</th><th>类型</th><th>影响范围</th><th>工作量</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>界面可见的 BiliNote 全部改为「书童」（12 处，不含包名/URL/key）</td><td><span class="tag change">文案</span></td><td>Web 3 处 · 插件 6 处 · 标题 2 处 · 引导 1 处</td><td>0.5 人日</td></tr>
+      <tr><td>2</td><td>关于页去营销化：删「一对一搭建服务」、去 5 处 emoji 标题、改页脚</td><td><span class="tag change">文案 + 结构</span></td><td>SettingPage/about.tsx</td><td>1 人日</td></tr>
+      <tr><td>3</td><td>任务状态「等待中」改为「进行中」（当前与事实不符）</td><td><span class="tag change">文案</span></td><td>NoteHistory.tsx</td><td>0.1 人日</td></tr>
+      <tr><td>4</td><td>步骤条三步改名，并同步后端事件文案</td><td><span class="tag change">文案</span></td><td>TaskProgress.tsx + backend note.py</td><td>0.5 人日（跨工作区，分两个 PR）</td></tr>
+      <tr><td>5</td><td>清 emoji 与客服腔：❌ 👉 🔄 ⚠、请耐心等待、还没…、感叹号</td><td><span class="tag change">文案</span></td><td>TaskProgress · ChatPanel · Popup · Options</td><td>0.3 人日</td></tr>
+      <tr><td>6</td><td>404 页改写（「你好像走丢了哦！～～」）</td><td><span class="tag change">文案</span></td><td>NotFoundPage</td><td>0.1 人日</td></tr>
+      <tr><td>7</td><td>本地视频：路径输入框与拖拽上传交互不一致，文案与结构一起修</td><td><span class="tag change">文案 + 结构</span></td><td>NoteForm.tsx</td><td>0.5 人日</td></tr>
+    </tbody>
+  </table>
+
+  <h3>P1 · 一致性（同一批改完才不别扭）</h3>
+  <table>
+    <thead><tr><th>#</th><th>改什么</th><th>类型</th><th>影响范围</th><th>工作量</th></tr></thead>
+    <tbody>
+      <tr><td>8</td><td>原文 / 转写统一：按钮、面板标题、空态三处</td><td><span class="tag change">文案</span></td><td>MarkdownHeader · transcriptViewer</td><td>0.3 人日</td></tr>
+      <tr><td>9</td><td>「生成历史」改「任务」，删同屏重复标题</td><td><span class="tag change">文案 + 结构</span></td><td>HomeLayout · History</td><td>0.3 人日</td></tr>
+      <tr><td>10</td><td>设置：AI 模型设置→模型供应商；全局配置→设置；副标题改为名词列举</td><td><span class="tag change">文案</span></td><td>Menu · HomeLayout</td><td>0.1 人日</td></tr>
+      <tr><td>11</td><td>笔记格式 / 输出形式→笔记内容；AI总结→要点总结；清掉 NoteForm 字样泄漏</td><td><span class="tag change">文案</span></td><td>NoteForm · constant/note · Popup · General</td><td>0.3 人日</td></tr>
+      <tr><td>12</td><td>阅读页工具栏重排（左视图 / 右动作）+ 版本改为「第 3 版 · 时间」</td><td><span class="tag change">文案 + 结构</span></td><td>MarkdownHeader</td><td>1 人日</td></tr>
+      <tr><td>13</td><td>空态三段式重构，合并两处重复空态，缩小 Lottie</td><td><span class="tag change">文案 + 结构</span></td><td>MarkdownViewer · Home</td><td>0.5 人日</td></tr>
+      <tr><td>14</td><td>删除任务加二次确认，写明删除范围</td><td><span class="tag change">文案 + 结构</span></td><td>NoteHistory</td><td>0.5 人日</td></tr>
+      <tr><td>15</td><td>插件三处文案统一：笔记 / 导图 / 问答；状态枚举改中文；入口说明合一</td><td><span class="tag change">文案</span></td><td>Popup · Sidepanel · Options</td><td>0.5 人日</td></tr>
+      <tr><td>16</td><td>生成页 tip 与占位符全量改写（模型、视频理解、补充要求）</td><td><span class="tag change">文案</span></td><td>NoteForm</td><td>0.3 人日</td></tr>
+    </tbody>
+  </table>
+
+  <h3>P2 · 结构（品牌已经稳住再做）</h3>
+  <table>
+    <thead><tr><th>#</th><th>改什么</th><th>类型</th><th>影响范围</th><th>工作量</th></tr></thead>
+    <tbody>
+      <tr><td>17</td><td>笔记库：列表加「全部 / 进行中 / 已完成」筛选，已完成即笔记库</td><td><span class="tag change">结构</span></td><td>History · NoteHistory</td><td>3 人日</td></tr>
+      <tr><td>18</td><td>生成按钮从表单顶部移到表单底部并固定</td><td><span class="tag change">结构</span></td><td>NoteForm · HomeLayout</td><td>1 人日</td></tr>
+      <tr><td>19</td><td>文案字典落地为常量（单一真相源），避免再次漂移</td><td><span class="tag change">结构</span></td><td>frontend/src/constant · extension/src/logic</td><td>1 人日</td></tr>
+      <tr><td>20</td><td>关于页拆分：产品内「关于」+ 官网营销页；商业服务迁出</td><td><span class="tag change">结构</span></td><td>about.tsx</td><td>1 人日</td></tr>
+      <tr><td>21</td><td>首启引导第 3 步文案与失败恢复（当前是四步向导里最长的一段文字）</td><td><span class="tag change">文案 + 结构</span></td><td>Onboarding</td><td>1 人日</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note"><b>合计：</b>P0 约 3 人日，P1 约 4 人日，P2 约 7 人日。P0 与 P1 建议合成两批发布，避免中间态出现「一半叫任务、一半叫生成历史」。每个 PR 只动一个工作区：Web 端、插件、后端各一个。</div>
+</section>
+
+<section id="accept">
+  <h2><span class="num">07</span>验收标准</h2>
+  <p class="lead">都能用命令或截图核对，不靠主观感受。</p>
+  <table>
+    <thead><tr><th>维度</th><th>验收方式</th><th>通过标准</th></tr></thead>
+    <tbody>
+      <tr><td>术语唯一性</td><td>在三端 grep 关键词：原文 / 转写 / 生成历史 / 输出形式 / 笔记格式 / 模型供应商 / AI 模型设置</td><td>用户可见层每个概念只出现一个名字；「转写」仅出现在设置与日志</td></tr>
+      <tr><td>禁区词扫描</td><td>grep：哦 / 啦 / 呀 / ～～ / 神器 / 强大 / 一键 / 智能 / 请耐心 / 抱歉 / 感谢支持 / 陪你 / 加油 / 你真棒</td><td>命中 0 次（README 与官网物料除外）</td></tr>
+      <tr><td>数字义务</td><td>人工核对等待态与进度态</td><td>每个等待态至少有「秒数 / 百分比 / 条数」之一</td></tr>
+      <tr><td>错误三要素</td><td>构造 5 类错误：链接无效、无字幕、Key 无效、限流、磁盘满</td><td>每条都有「标题 + 原因 + 下一步」，无 emoji、无道歉</td></tr>
+      <tr><td>删除可恢复性</td><td>点击删除</td><td>有二次确认，且写明删除范围</td></tr>
+      <tr><td>首屏身份</td><td>看空态截图</td><td>第一行是事实句；含「视频」与「笔记」；品牌句 ≤ 1 行且在最后</td></tr>
+      <tr><td>B 端署名</td><td>查关于页、插件 options、发布说明</td><td>出现「书童 Pageboy（团队版）」，且同段落无比喻句</td></tr>
+      <tr><td>回归</td><td>三端各 5 条关键路径截图（生成成功、生成失败、原文打开、导图切换、删除）</td><td>文案变更未改变布局断点与按钮位置</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="open">
+  <h2><span class="num">08</span>待确认</h2>
+  <p>以下五项会影响结论，需要产品先定，再进开发：</p>
+  <ol>
+    <li><b>插件商店名是否同步改为「书童」</b>——影响已安装用户的识别与商店搜索，不只是文案。</li>
+    <li><b>标题栏是否保留英文 Pageboy</b>——保留则增加「品牌」感但占位；不保留则英文只出现在关于页与署名。</li>
+    <li><b>笔记库是否本期做</b>——决定中栏叫「任务」（本期不做）还是直接叫「笔记」（本期就分筛选）。本文按「本期不做、先叫任务」给结论。</li>
+    <li><b>「音频转写配置」是否简化为「音频转写」</b>——会牵动后端错误文案与用户已记住的路径，建议不动。</li>
+    <li><b>关于页的「一对一搭建服务」是否为收入来源</b>——若是，应迁到独立商业页而不是删除；若否，直接删。</li>
+  </ol>
+</section>
+
+<div class="sig">
+  <i>把看不完的，交给书童。</i><br>
+  书童 Pageboy · 界面信息架构与文案品牌对齐研究 · 基于 BiliNote-Optimized master 726cbb6
+</div>
+
+</main>
+</div>
+</body>
+</html>
