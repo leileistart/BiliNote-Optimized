@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>书童 Pageboy · 界面方案（可评审稿）</title>
+<style>
+  :root{
+    --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
+    --fg:#23221E; --fg-2:#55524A; --muted:#6E695E;
+    --line:#DCD6C9; --line-2:#CFC8B8;
+    --ink:#26251F; --ink-fg:#FAF8F2;
+    --accent:#A8442A; --accent-soft:#F3E4DC;
+    --info:#3D5A73; --ok:#4F6B4F; --warn:#8A6A2F; --danger:#9C3A32;
+    --r-sm:4px; --r-md:6px; --r-lg:8px;
+    --font-ui:"Inter","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+    --font-serif:"Source Serif 4","Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif;
+    --font-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+    --ease:cubic-bezier(.2,0,0,1);
+  }
+  html.dark{
+    --bg:#141310; --surface:#1C1B17; --surface-2:#232219; --surface-3:#2A2820;
+    --fg:#E9E5DA; --fg-2:#B4AFA2; --muted:#8A8477;
+    --line:#2C2A24; --line-2:#39362D;
+    --ink:#E9E5DA; --ink-fg:#191813;
+    --accent:#C9704F; --accent-soft:#33231C;
+    --info:#7E9BB4; --ok:#8AA183; --warn:#C0A168; --danger:#CE7C72;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:70px}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  a{color:inherit}
+  ::selection{background:var(--accent-soft);color:var(--fg)}
+
+  /* 文档框架 */
+  .doc-top{position:sticky;top:0;z-index:100;height:54px;display:flex;align-items:center;gap:14px;padding:0 24px;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+  .doc-brand{display:flex;align-items:center;gap:7px;text-decoration:none;flex:none}
+  .doc-brand svg{width:18px;height:18px}
+  .doc-brand .zh{font-family:var(--font-serif);font-size:15px;font-weight:600;letter-spacing:.06em}
+  .doc-brand .en{font-size:9.5px;letter-spacing:.1em;color:var(--muted)}
+  .doc-top .tag-doc{font-size:10px;color:var(--muted);border-left:1px solid var(--line);padding-left:14px;letter-spacing:.06em}
+  .doc-top nav{margin-left:auto;display:flex;gap:2px;overflow:auto}
+  .doc-top nav a{text-decoration:none;font-size:11px;color:var(--muted);padding:5px 7px;border-radius:var(--r-sm);white-space:nowrap}
+  .doc-top nav a:hover{background:var(--surface-2);color:var(--fg)}
+  .tbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:10.5px;cursor:pointer;flex:none;margin-left:6px}
+  .tbtn:hover{color:var(--fg);border-color:var(--line-2)}
+  .doc-wrap{max-width:1120px;margin:0 auto;padding:0 32px}
+
+  /* 封面 */
+  .cover{padding:74px 0 46px;border-bottom:1px solid var(--line)}
+  .cover .kick{font-size:10.5px;letter-spacing:.18em;color:var(--muted);margin-bottom:22px}
+  .cover h1{font-family:var(--font-serif);font-size:42px;line-height:1.34;font-weight:600;letter-spacing:.01em;margin:0 0 18px;max-width:760px}
+  .cover .sub{font-family:var(--font-serif);font-size:16.5px;line-height:1.95;color:var(--fg-2);max-width:660px;margin:0}
+  .cover .meta{display:flex;flex-wrap:wrap;gap:0;margin-top:32px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .cover .meta span{padding:0 13px;border-left:1px solid var(--line)}
+  .cover .meta span:first-child{padding-left:0;border:0}
+  .cover .meta b{font-weight:500;color:var(--fg-2)}
+
+  /* 页块 */
+  .doc-sec{padding:52px 0;border-bottom:1px solid var(--line)}
+  .sec-title{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+  .sec-title .no{font-family:var(--font-mono);font-size:10.5px;color:var(--accent)}
+  .sec-title h2{font-family:var(--font-serif);font-size:25px;font-weight:600;letter-spacing:.01em;margin:0}
+  .sec-lead{font-size:12.5px;color:var(--fg-2);line-height:1.95;max-width:760px;margin:10px 0 24px}
+  .sec-lead b{color:var(--fg);font-weight:500}
+  h3{font-family:var(--font-serif);font-size:16px;font-weight:600;margin:30px 0 10px}
+  p{margin:0 0 12px;font-size:12.5px;color:var(--fg-2);line-height:1.95}
+  p b{color:var(--fg);font-weight:500}
+  code{font-family:var(--font-mono);font-size:11px;background:var(--surface-2);border:1px solid var(--line);border-radius:2px;padding:0 4px}
+
+  /* 缩放画框 */
+  .frameWrap{position:relative;width:100%;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg)}
+  .frame{width:1440px;height:900px;transform-origin:top left;overflow:hidden;position:relative;background:var(--bg)}
+  .frame.nrw{width:900px;height:760px}
+  .frame-cap{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 8px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .frame-cap b{color:var(--fg-2);font-weight:500;letter-spacing:.04em}
+
+  /* 标注条 */
+  .anno{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r-lg) var(--r-lg);background:var(--surface);overflow:hidden;margin-top:-1px}
+  .anno div{padding:11px 14px;border-left:1px solid var(--line)}
+  .anno div:first-child{border-left:0}
+  .anno .k{font-size:9.5px;letter-spacing:.1em;margin-bottom:4px}
+  .anno .k.fn{color:var(--muted)}
+  .anno .k.br{color:var(--accent)}
+  .anno p{margin:0;font-size:11px;line-height:1.75;color:var(--fg-2)}
+
+  /* 页面通用（画框内） */
+  .app{height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--fg)}
+  .app *{box-sizing:border-box}
+  .topbar{flex:none;height:56px;display:flex;align-items:center;gap:24px;padding:0 28px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:8px;flex:none}
+  .brand svg{width:20px;height:20px;color:var(--fg)}
+  .wordmark{display:flex;align-items:baseline;gap:7px}
+  .wordmark .zh{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em}
+  .wordmark .en{font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .nav{display:flex;gap:2px}
+  .nav a{font-size:12.5px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:var(--r-sm)}
+  .nav a.on{color:var(--fg);background:var(--surface-2)}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:2px}
+  .ibtn{width:28px;height:28px;display:grid;place-items:center;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}
+  .ibtn:hover{background:var(--surface-2);color:var(--fg)}
+  .app-main{flex:1;overflow:hidden;padding:46px 40px 40px}
+  .col{max-width:860px;margin:0 auto}
+  .app-main.gen{display:flex;flex-direction:column}
+  .gen .col{flex:1;display:flex;flex-direction:column;width:100%}
+  .gen .shelf-head{margin-top:auto}
+  .eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--muted);margin-bottom:12px}
+  .prompt{font-family:var(--font-serif);font-size:31px;line-height:1.4;font-weight:600;letter-spacing:.01em;margin:0 0 20px}
+  .prompt .quiet{color:var(--muted);font-weight:400}
+  .sheet{display:flex;align-items:center;gap:10px;height:64px;padding:0 9px 0 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
+  .platform{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fg-2);border:0;background:none;padding:4px 6px;border-radius:var(--r-sm);cursor:pointer;flex:none}
+  .platform:hover{background:var(--surface-2)}
+  .url{flex:1;min-width:0;border:0;background:none;font-size:14px;outline:none;color:var(--fg)}
+  .go{flex:none;height:42px;padding:0 20px;border:0;border-radius:var(--r-md);background:var(--ink);color:var(--ink-fg);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+  .hintrow{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:10.5px;color:var(--muted)}
+  .hintrow .k{color:var(--fg-2)}
+  .method{display:flex;align-items:center;gap:7px;margin-top:16px;font-size:11.5px;color:var(--muted)}
+  .method .lab{font-size:10px;letter-spacing:.1em}
+  .pill{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 9px;color:var(--fg-2);font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+  .pill:hover{border-color:var(--line-2);color:var(--fg)}
+  .method .edit{margin-left:auto;font-size:11px;color:var(--muted);text-decoration:none;border-bottom:1px solid var(--line-2);padding-bottom:1px}
+
+  .running{margin-top:32px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:16px 18px 14px}
+  .run-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.1em;color:var(--muted)}
+  .run-head .r{letter-spacing:0;font-variant-numeric:tabular-nums}
+  .run-line{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:10px}
+  .run-line .what{font-family:var(--font-serif);font-size:18px;line-height:1.5}
+  .run-line .num{font-size:11px;color:var(--fg-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bar{height:2px;background:var(--surface-3);border-radius:1px;margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;width:58%;background:var(--fg)}
+  .run-foot{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:9px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .run-foot b{color:var(--fg-2);font-weight:500}
+  .steps{display:flex;margin-top:14px}
+  .step{flex:1;position:relative;display:flex;flex-direction:column;gap:7px}
+  .step .rail{position:absolute;left:0;right:0;top:3px;height:1px;background:var(--line)}
+  .step.done .rail,.step.now .rail{background:color-mix(in srgb,var(--fg) 45%,var(--line))}
+  .step .pt{width:7px;height:7px;border-radius:50%;background:var(--surface);border:1px solid var(--line-2);position:relative;z-index:1}
+  .step.done .pt{background:var(--fg);border-color:var(--fg)}
+  .step.now .pt{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .step .nm{font-size:10px;color:var(--muted)}
+  .step.done .nm{color:var(--fg-2)} .step.now .nm{color:var(--fg)}
+
+  /* 书架 */
+  .shelf-head{display:flex;justify-content:space-between;align-items:baseline;margin:34px 0 12px}
+  .shelf-head .l{font-family:var(--font-serif);font-size:18px;font-weight:600;letter-spacing:.02em}
+  .shelf-head .l span{font-family:var(--font-ui);font-size:10px;color:var(--muted);letter-spacing:.04em;margin-left:8px;font-weight:400}
+  .shelf-head a{font-size:11px;color:var(--muted);text-decoration:none}
+  .shelf{display:flex;align-items:flex-end;gap:8px;padding-bottom:7px;border-bottom:1px solid var(--line-2);position:relative}
+  .shelf::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:var(--line);opacity:.6}
+  .spine{position:relative;width:46px;height:146px;border:1px solid var(--line);border-radius:2px 2px 0 0;background:var(--surface);display:flex;justify-content:center;padding:12px 0 7px;cursor:pointer}
+  .spine .v{writing-mode:vertical-rl;text-orientation:mixed;font-family:var(--font-serif);font-size:11px;line-height:1.42;letter-spacing:.06em;color:var(--fg-2);max-height:112px;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent 100%)}
+  .spine .tm{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:8.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .spine .mark{position:absolute;top:0;left:9px;width:3px;height:11px;background:var(--accent)}
+  .spine.new{border-style:dashed;background:none;align-items:center}
+  .spine.new .v{color:var(--muted);font-family:var(--font-ui);font-size:10px;letter-spacing:.1em;max-height:none}
+
+  /* 令牌 */
+  .sw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 6px}
+  .sw{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--surface)}
+  .sw .c{height:52px;border-bottom:1px solid var(--line)}
+  .sw .t{padding:7px 8px 8px}
+  .sw .n{font-size:10.5px;display:flex;justify-content:space-between;gap:4px;color:var(--fg)}
+  .sw .h{font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:2px}
+  .sw .u{font-size:9.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+  table.tok{width:100%;border-collapse:collapse;font-size:11.5px;margin:12px 0 4px}
+  .tok th{font-size:9.5px;font-weight:400;letter-spacing:.08em;color:var(--muted);text-align:left;padding:0 10px 7px 0;border-bottom:1px solid var(--line-2)}
+  .tok td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);color:var(--fg-2);vertical-align:top}
+  .tok td:first-child{color:var(--fg)}
+  .tok .mono{font-family:var(--font-mono);font-size:10px}
+  .tok .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rrow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+  .rbox{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-md);padding:12px 14px}
+  .rbox .shape{height:40px;background:var(--surface-2);border:1px solid var(--line-2);margin-bottom:8px}
+  .rbox .lab{font-size:10px;color:var(--muted)}
+  .rbox .val{font-family:var(--font-mono);font-size:10.5px;color:var(--fg-2)}
+
+  /* 差异表 */
+  .diff td:first-child{white-space:nowrap}
+  .badge{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:2px;border:1px solid var(--line);color:var(--fg-2);background:var(--surface)}
+  .badge.new{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));color:var(--accent)}
+  .badge.reuse{border-color:color-mix(in srgb,var(--ok) 40%,var(--line));color:var(--ok)}
+  .badge.risk{border-color:color-mix(in srgb,var(--warn) 45%,var(--line));color:var(--warn)}
+
+  .note{font-size:10.5px;color:var(--muted);line-height:1.8;margin-top:10px}
+  .note b{color:var(--fg-2);font-weight:500}
+</style>
+</head>
+<body>
+<header class="doc-top">
+  <a class="doc-brand" href="#top">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/>
+      <path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+    </svg>
+    <span class="zh">书童</span><span class="en">Pageboy</span>
+  </a>
+  <span class="tag-doc">界面方案 · 评审稿 r1</span>
+  <nav>
+    <a href="#p-generate">生成</a>
+    <a href="#p-read">阅读</a>
+    <a href="#p-library">笔记库</a>
+    <a href="#p-settings">设置</a>
+    <a href="#p-narrow">窄屏</a>
+    <a href="#p-tokens">关键值</a>
+    <a href="#p-diff">与现状差异</a>
+  </nav>
+  <button class="tbtn" id="themeBtn">
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
+    <span id="themeLabel">夜读</span>
+  </button>
+</header>
+
+<div class="doc-wrap" id="top">
+  <div class="cover">
+    <div class="kick">PAGEBOY · INTERFACE PROPOSAL</div>
+    <h1>让界面重新像一个读书的地方。</h1>
+    <p class="sub">书童不表演“智能”。它把链接接过来，读完，把笔记摊在桌上——所以界面也应该像一张桌子：一个入口、一页笔记、一排书架，没有仪表盘。以下四页可直接评审，桌面按 1440 出图，窄屏在文末。</p>
+    <div class="meta">
+      <span>桌面 <b>1440 × 900</b></span>
+      <span>窄屏 <b>900</b></span>
+      <span>四页 <b>生成 / 阅读 / 笔记库 / 设置</b></span>
+      <span>令牌 <b>色 / 字 / 形</b></span>
+      <span>离线自包含 · 无外链</span>
+    </div>
+  </div>
+<section class="doc-sec" id="p-generate">
+  <div class="sec-title"><span class="no">01</span><h2>生成页：一张桌子，一个入口</h2></div>
+  <p class="sec-lead">原先把 8 个字段摊成一条侧栏，用户第一眼看到的是表单。现在第一眼是一句话和一条输入行——<b>唯一的实心按钮就在输入行右侧</b>。参数收进一行“读法”，看完即走；正在读的任务和最近读过的书留在同一张桌子上，形成“放下—等待—取走”的闭环。</p>
+
+  <div class="frame-cap"><b>生成页 · 桌面 1440</b><span>入口 / 进行中 / 最近</span></div>
+  <div class="frameWrap"><div class="frame" data-w="1440" data-h="900">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+        </div>
+        <nav class="nav"><a href="#" class="on">读</a><a href="#">书架</a><a href="#">设置</a></nav>
+        <div class="top-right">
+          <button class="ibtn" title="深浅色"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+          <button class="ibtn" title="设置"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+
+      <main class="app-main gen">
+        <div class="col">
+          <div class="eyebrow">今天要读什么</div>
+          <h1 class="prompt">把链接放这儿。<span class="quiet">剩下的我来。</span></h1>
+
+          <div class="sheet">
+            <button class="platform">哔哩哔哩 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+            <span style="color:var(--line-2)">·</span>
+            <input class="url" value="https://www.bilibili.com/video/BV1uT4y1P7CX" aria-label="视频链接" />
+            <button class="go">开始读</button>
+          </div>
+          <div class="hintrow"><span class="k">支持</span><span>B 站 · YouTube · 抖音 · 快手 · 本地视频</span><span style="margin-left:auto" class="k">⌘V 粘贴</span></div>
+
+          <div class="method">
+            <span class="lab">读法</span>
+            <button class="pill">精简 · 800 字以内 <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="pill">deepseek-v3 <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="pill">截图 · 时间戳</button>
+            <a class="edit" href="#">改</a>
+          </div>
+
+          <section class="running">
+            <div class="run-head"><span>正在读 · 为什么我们读不完一本书</span><span class="r">第 3 步 / 共 5 步 · 58%</span></div>
+            <div class="run-line"><div class="what">转写第 3 段。</div><div class="num">18:42 / 32:14</div></div>
+            <div class="bar"><i></i></div>
+            <div class="run-foot">
+              <span>已用 <b>1 分 26 秒</b> · 音频 <b>24.8 MB</b> · 预计剩余 <b>1 分 02 秒</b></span>
+              <span>日志 4 条 ⌄</span>
+            </div>
+            <div class="steps">
+              <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">解析链接</span></div>
+              <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">下载音频</span></div>
+              <div class="step now"><span class="rail"></span><span class="pt"></span><span class="nm">转写文字</span></div>
+              <div class="step"><span class="rail"></span><span class="pt"></span><span class="nm">总结内容</span></div>
+              <div class="step"><span class="pt"></span><span class="nm">保存完成</span></div>
+            </div>
+          </section>
+
+          <div class="shelf-head"><div class="l">最近读的<span>十二月 · 12 篇</span></div><a href="#">全部 12 篇</a></div>
+          <div class="shelf">
+            <div class="spine"><span class="v">用十年时间做一把椅子</span><span class="tm">58:02</span></div>
+            <div class="spine"><span class="v">没有商店的街</span><span class="tm">12:40</span></div>
+            <div class="spine"><span class="mark"></span><span class="v">海德格尔《存在与时间》导读</span><span class="tm">1:24</span></div>
+            <div class="spine"><span class="v">一条河的三十年</span><span class="tm">46:22</span></div>
+            <div class="spine"><span class="v">与项飙谈附近的消失</span><span class="tm">1:12</span></div>
+            <div class="spine"><span class="v">家庭录像 1998</span><span class="tm">08:14</span></div>
+            <div class="spine"><span class="v">睡眠讲座</span><span class="tm">52:10</span></div>
+            <div class="spine"><span class="v">整理一间书房</span><span class="tm">18:33</span></div>
+            <div class="spine new"><span class="v">空位</span></div>
+          </div>
+          <div class="note" style="font-size:10.5px;color:var(--muted);margin-top:12px">这排书架还能放 3 本。读完的留在原位，不会消失。</div>
+        </div>
+      </main>
+    </div>
+  </div></div>
+  <div class="anno">
+    <div><div class="k fn">第一眼</div><p>一句“把链接放这儿”，和一条 64px 高的输入纸。没有表单墙。</p></div>
+    <div><div class="k fn">主操作</div><p>输入行右侧唯一的墨色按钮“开始读”。全页只有这一个实心按钮。</p></div>
+    <div><div class="k br">品牌表达</div><p>宋体提问句、纸面输入、横向书脊、朱砂只标正在读的那一步。</p></div>
+    <div><div class="k fn">纯功能</div><p>平台选择、读法参数、进度数字、日志、书架计数。</p></div>
+  </div>
+</section>
+<style>
+  /* 阅读页局部 */
+  .rd{flex:1;min-height:0;display:flex;flex-direction:column}
+  .rd-head{flex:none;padding:24px 40px 16px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+  .crumb{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--muted);margin-bottom:7px}
+  .rd-title{font-family:var(--font-serif);font-size:26px;font-weight:600;line-height:1.4;margin:0;letter-spacing:.01em}
+  .rd-meta{display:flex;margin-top:9px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .rd-meta span{padding:0 10px;border-left:1px solid var(--line)}
+  .rd-meta span:first-child{padding-left:0;border:0}
+  .rd-meta b{font-weight:500;color:var(--fg-2)}
+  .rd-tools{display:flex;align-items:center;gap:10px;flex:none}
+  .seg{display:flex;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--surface)}
+  .seg button{border:0;background:none;padding:6px 11px;font-size:11.5px;color:var(--muted);border-left:1px solid var(--line);cursor:pointer}
+  .seg button:first-child{border-left:0}
+  .seg button.on{background:var(--surface-2);color:var(--fg)}
+  .tb{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 9px;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);font-size:11.5px;cursor:pointer}
+  .tb:hover{background:var(--surface-2);color:var(--fg)}
+  .rd-body{flex:1;display:flex;min-height:0}
+  .note-col{flex:1;min-width:0;padding:32px 40px;overflow:hidden}
+  .note-inner{max-width:660px;margin:0 auto}
+  .note-inner .kicker{font-size:10px;letter-spacing:.14em;color:var(--muted);margin-bottom:12px}
+  .note-inner h2{font-family:var(--font-serif);font-size:19px;font-weight:600;margin:30px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px}
+  .note-inner h2 .n{font-size:10.5px;font-weight:400;color:var(--muted);letter-spacing:.1em;font-variant-numeric:tabular-nums}
+  .note-inner p{font-family:var(--font-serif);font-size:16px;line-height:1.95;margin:0 0 15px;color:var(--fg)}
+  .note-inner p.lede{color:var(--fg-2);font-size:16.5px}
+  .note-inner b{font-weight:600}
+  .cite{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-ui);font-size:10px;color:var(--fg-2);border:1px solid var(--line);background:var(--surface);border-radius:2px;padding:1px 5px;vertical-align:1px;font-variant-numeric:tabular-nums}
+  .cite svg{color:var(--accent)}
+  .note-inner blockquote{margin:22px 0;padding:2px 0 2px 16px;border-left:2px solid var(--line-2);font-family:var(--font-serif);font-size:15px;line-height:1.85;color:var(--fg-2)}
+  .note-inner blockquote .who{display:block;margin-top:6px;font-family:var(--font-ui);font-size:10px;color:var(--muted)}
+  .note-inner table{width:100%;border-collapse:collapse;margin:16px 0;font-size:12px}
+  .note-inner th{font-size:10px;font-weight:400;letter-spacing:.06em;color:var(--muted);text-align:left;padding:0 10px 7px 0;border-bottom:1px solid var(--line-2)}
+  .note-inner td{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);color:var(--fg-2);font-family:var(--font-serif);font-size:14px}
+  .note-inner th:last-child,.note-inner td:last-child{text-align:right;padding-right:0;font-family:var(--font-ui);font-variant-numeric:tabular-nums}
+  .tr-col{width:400px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .tr-head{flex:none;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);font-size:11px;color:var(--fg-2)}
+  .tr-head .n{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tr-list{flex:1;overflow:hidden;padding:6px 8px}
+  .tr-row{display:grid;grid-template-columns:38px 1fr;gap:9px;padding:7px 9px;border-radius:var(--r-sm)}
+  .tr-row.on{background:var(--surface);box-shadow:inset 2px 0 0 var(--accent)}
+  .tr-row .tm{font-family:var(--font-mono);font-size:9.5px;color:var(--muted);padding-top:3px}
+  .tr-row.on .tm{color:var(--accent)}
+  .tr-row .tx{font-size:12px;line-height:1.75;color:var(--fg-2)}
+  .tr-row.on .tx{color:var(--fg)}
+  .tr-row .spk{display:inline-block;font-size:9px;color:var(--muted);border:1px solid var(--line);border-radius:2px;padding:0 3px;margin-right:5px;vertical-align:1px}
+  .tr-foot{flex:none;border-top:1px solid var(--line);padding:8px 16px;font-size:9.5px;color:var(--muted);display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+  .failbox{max-width:760px;margin:0 auto;border:1px solid var(--line);border-left:2px solid var(--danger);border-radius:var(--r-md);background:var(--surface);padding:22px 24px}
+  .failbox .ft{font-family:var(--font-serif);font-size:22px;font-weight:600;margin:0 0 8px}
+  .failbox .fr{font-size:12px;color:var(--fg-2);margin:0 0 4px}
+  .failbox .fs{font-size:11px;color:var(--muted);margin:0 0 16px}
+  .failbox .fa{display:flex;gap:8px;align-items:center}
+  .failbox .fl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-family:var(--font-mono);font-size:9.5px;color:var(--muted);line-height:1.9}
+</style>
+
+<section class="doc-sec" id="p-read">
+  <div class="sec-title"><span class="no">02</span><h2>阅读页：一页笔记，一份原文</h2></div>
+  <p class="sec-lead">阅读页只有一个主角：笔记。默认单栏 660px 版心，宋体 16/1.95，标题不再上色。<b>“总结 / 对照 / 原文”是同一页的三种打开方式</b>，不是三个页面：对照时左侧笔记、右侧原文，中间一条 1px 书脊，点原文片段可以回到对应段落。失败时也不用红框，只把“没读成”说清楚。</p>
+
+  <div class="frame-cap"><b>阅读 · 总结态</b><span>单栏 660 · 宋体正文</span></div>
+  <div class="frameWrap"><div class="frame" data-w="1440" data-h="900">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+        </div>
+        <nav class="nav"><a href="#">读</a><a href="#" class="on">书架</a><a href="#">设置</a></nav>
+        <div class="top-right">
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+      <div class="rd">
+        <div class="rd-head">
+          <div>
+            <div class="crumb">书架 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg> 十二月</div>
+            <h1 class="rd-title">为什么我们读不完一本书</h1>
+            <div class="rd-meta"><span>哔哩哔哩 · <b>慢读实验室</b></span><span>32 分 14 秒</span><span><b>2,846</b> 字</span><span><b>4</b> 个时间点</span><span>12 月 21 日 14:06</span></div>
+          </div>
+          <div class="rd-tools">
+            <div class="seg"><button class="on">总结</button><button>对照</button><button>原文</button></div>
+            <button class="tb">复制</button>
+            <button class="tb">导出</button>
+            <button class="tb">⋯</button>
+          </div>
+        </div>
+        <div class="rd-body">
+          <div class="note-col">
+            <div class="note-inner">
+              <div class="kicker">书童整理 · deepseek-v3 · 精简</div>
+              <p class="lede">这支 32 分钟的视频只回答一个问题：为什么书总是读不完。它的答案不是“你不够自律”，而是一组关于时间、篇幅与注意力的算术。</p>
+              <h2><span class="n">01</span>读不完，不是你慢</h2>
+              <p>视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 <b>6 小时 40 分</b>。这个时长并不离谱，离谱的是我们的预期。<a class="cite"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
+              <blockquote>“一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。”<span class="who">— 视频 07:38，作者引用的编辑手记</span></blockquote>
+              <h2><span class="n">02</span>三个数字</h2>
+              <p>视频用三组数据说明：阅读的瓶颈不在速度，而在切换成本。每被打断一次，重新进入状态平均需要 23 分钟。</p>
+              <table>
+                <thead><tr><th>指标</th><th>数值</th><th>口径</th></tr></thead>
+                <tbody>
+                  <tr><td>人均年阅读量</td><td>4.7 本</td><td>2023 年抽样</td></tr>
+                  <tr><td>单本平均篇幅</td><td>12.0 万字</td><td>非虚构类</td></tr>
+                  <tr><td>一次打断的重入时间</td><td>23 分钟</td><td>实验组均值</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="anno">
+    <div><div class="k fn">第一眼</div><p>标题与第一段。没有工具栏抢视线，没有四层蓝色小标题。</p></div>
+    <div><div class="k fn">主操作</div><p>右上“总结 / 对照 / 原文”切换，和“导出”。其余动作收进 ⋯。</p></div>
+    <div><div class="k br">品牌表达</div><p>宋体、660px 版心、1px 引文线、朱砂时间点、页边留白。</p></div>
+    <div><div class="k fn">纯功能</div><p>元信息、表格、复制、导出、版本与模型信息。</p></div>
+  </div>
+
+  <div class="frame-cap" style="margin-top:34px"><b>阅读 · 对照态</b><span>左 660 笔记 / 右 400 原文 · 书脊 1px</span></div>
+  <div class="frameWrap"><div class="frame" data-w="1440" data-h="900">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+        </div>
+        <nav class="nav"><a href="#">读</a><a href="#" class="on">书架</a><a href="#">设置</a></nav>
+        <div class="top-right">
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+      <div class="rd">
+        <div class="rd-head">
+          <div>
+            <div class="crumb">书架 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg> 十二月</div>
+            <h1 class="rd-title">为什么我们读不完一本书</h1>
+            <div class="rd-meta"><span>哔哩哔哩 · <b>慢读实验室</b></span><span>32 分 14 秒</span><span><b>2,846</b> 字</span><span>原文 <b>214</b> 段</span></div>
+          </div>
+          <div class="rd-tools">
+            <div class="seg"><button>总结</button><button class="on">对照</button><button>原文</button></div>
+            <button class="tb">复制</button>
+            <button class="tb">导出</button>
+            <button class="tb">⋯</button>
+          </div>
+        </div>
+        <div class="rd-body">
+          <div class="note-col" style="padding-right:32px">
+            <div class="note-inner" style="max-width:560px">
+              <div class="kicker">书童整理 · 与右侧原文同步</div>
+              <h2><span class="n">01</span>读不完，不是你慢</h2>
+              <p>视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 <b>6 小时 40 分</b>。</p>
+              <p>这个时长本身并不离谱，离谱的是我们对它的预期——大多数人以为自己缺少的是意志，其实缺的是被完整留出的 6 小时 40 分。<a class="cite"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
+              <blockquote>“一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。”<span class="who">— 视频 07:38</span></blockquote>
+              <h2><span class="n">02</span>三个数字</h2>
+              <p>视频用三组数据说明：阅读的瓶颈不在速度，而在切换成本。每被打断一次，重新进入状态平均需要 23 分钟。</p>
+              <p>作者把阅读分成两件事：把书读完，和把书用上。前者是一次性消耗，后者需要反复回到某几页。</p>
+            </div>
+          </div>
+          <aside class="tr-col">
+            <div class="tr-head"><span>原文</span><span class="n">214 段 · 32 分 14 秒</span></div>
+            <div class="tr-list">
+              <div class="tr-row"><span class="tm">00:00</span><span class="tx">今天想聊一个可能有点扫兴的话题：为什么我们总是读不完一本书。</span></div>
+              <div class="tr-row"><span class="tm">00:14</span><span class="tx">先说结论，不是因为你懒，也不是因为书太厚。</span></div>
+              <div class="tr-row"><span class="tm">00:26</span><span class="tx"><span class="spk">主持</span>那我们先看一组数字。</span></div>
+              <div class="tr-row"><span class="tm">00:41</span><span class="tx">中国人均每年读 4.7 本书。这个数字每年都在被引用，但很少有人算过另一头。</span></div>
+              <div class="tr-row on"><span class="tm">04:12</span><span class="tx">一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。这句话是我从一个编辑的手记里抄来的。</span></div>
+              <div class="tr-row"><span class="tm">04:58</span><span class="tx">所以我们其实要区分两件事：把书读完，和把书用上。</span></div>
+              <div class="tr-row"><span class="tm">05:30</span><span class="tx"><span class="spk">主持</span>“用上”这个说法会不会太功利了？</span></div>
+              <div class="tr-row"><span class="tm">07:38</span><span class="tx">不功利。你翻回去查一个概念，也是用上。阅读本来就允许不完整。</span></div>
+              <div class="tr-row"><span class="tm">09:20</span><span class="tx">第二组数字更关键。一次打断之后，重新进入状态平均需要 23 分钟。</span></div>
+              <div class="tr-row"><span class="tm">09:47</span><span class="tx">也就是说，你晚上读 40 分钟，回两条消息，这 40 分钟基本就没了。</span></div>
+              <div class="tr-row"><span class="tm">11:05</span><span class="tx">这跟自律没关系，这是切换成本。</span></div>
+            </div>
+            <div class="tr-foot"><span>点击片段跳到对应笔记</span><span>58% 已读</span></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="anno">
+    <div><div class="k fn">第一眼</div><p>两栏但不抢：笔记仍是深色正文，原文整体降一档，只把当前段提到墨色。</p></div>
+    <div><div class="k fn">主操作</div><p>“对照”状态本身就是操作；点击右侧片段回到左侧对应段落。</p></div>
+    <div><div class="k br">品牌表达</div><p>中间 1px 书脊、朱砂左标、时间戳等宽数字——像一本摊开的书。</p></div>
+    <div><div class="k fn">纯功能</div><p>段数、时长、已读比例、逐段滚动。</p></div>
+  </div>
+
+  <h3>失败态：说清楚，不吓人</h3>
+  <p>失败不用整块红色。一条 2px 砖红左边线，一句“没读成”，一行原因，两个动作，日志默认折叠。语气仍是不评价、不说教。</p>
+  <div class="frameWrap" style="padding:28px 32px;background:var(--surface-2)"><div style="max-width:760px;margin:0 auto">
+    <div class="failbox">
+      <p class="ft">这次没读成。</p>
+      <p class="fr">转写模型还没下载完：需要 1.4 GB，当前 0.6 GB。</p>
+      <p class="fs">其他文件已就位。下载完成后可以直接重试，不用重新解析链接。</p>
+      <div class="fa">
+        <button class="go" style="height:34px;padding:0 14px;font-size:12px">继续下载</button>
+        <button class="pill" style="padding:5px 11px">换一个转写模型</button>
+        <span style="font-size:10.5px;color:var(--muted);margin-left:auto">任务 14:02:11 起</span>
+      </div>
+      <div class="fl">14:02:11 ✓ 解析完成 · 32 分 14 秒<br />14:02:19 ✓ 音频已下载 · 24.8 MB<br />14:02:21 ◐ 转写模型 0.6 GB / 1.4 GB · 暂停</div>
+    </div>
+  </div></div>
+</section>
+<style>
+  /* 笔记库局部 */
+  .lib-main{flex:1;padding:28px 40px 20px;overflow:hidden}
+  .lib-inner{max-width:1180px;margin:0 auto}
+  .lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+  .lib-title{font-family:var(--font-serif);font-size:28px;font-weight:600;margin:0;letter-spacing:.02em}
+  .lib-stats{display:flex;margin-top:10px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .lib-stats span{padding:0 11px;border-left:1px solid var(--line)}
+  .lib-stats span:first-child{padding-left:0;border:0}
+  .lib-stats b{font-weight:500;color:var(--fg-2)}
+  .lib-tools{display:flex;align-items:center;gap:8px;flex:none}
+  .lsearch{position:relative;width:230px}
+  .lsearch input{width:100%;height:32px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-md);padding:0 10px 0 29px;font-size:11.5px;outline:none}
+  .lsearch svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
+  .lbtn{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--fg-2);font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .lbtn.solid{background:var(--ink);border-color:var(--ink);color:var(--ink-fg)}
+  .filters{display:flex;gap:4px;margin-top:22px}
+  .fchip{border:1px solid transparent;background:none;border-radius:var(--r-sm);padding:4px 8px;font-size:11px;color:var(--muted);cursor:pointer;display:inline-flex;gap:5px}
+  .fchip.on{border-color:var(--line);background:var(--surface);color:var(--fg)}
+  .fchip .n{font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .group{margin-top:20px}
+  .group-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+  .group-head .m{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.04em}
+  .group-head .m span{font-family:var(--font-ui);font-size:10px;font-weight:400;color:var(--muted);margin-left:8px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+  .group-head .sort{font-size:10px;color:var(--muted)}
+  .pulled{width:306px;height:146px;flex:none;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);padding:13px 15px;display:flex;flex-direction:column;justify-content:space-between}
+  .pulled .t{font-family:var(--font-serif);font-size:15.5px;font-weight:600;line-height:1.5}
+  .pulled .m{font-size:10px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .pulled .a{display:flex;gap:7px;align-items:center}
+  .mini{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:none;color:var(--fg-2);font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+  .mini.solid{background:var(--ink);border-color:var(--ink);color:var(--ink-fg)}
+  .mini.icon{width:28px;padding:0;justify-content:center}
+  .shelf{display:flex;align-items:flex-end;gap:8px;padding-bottom:7px;border-bottom:1px solid var(--line-2);position:relative}
+  .shelf::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:var(--line);opacity:.6}
+  .spine{position:relative;width:46px;height:146px;border:1px solid var(--line);border-radius:2px 2px 0 0;background:var(--surface);display:flex;justify-content:center;padding:12px 0 7px;cursor:pointer;transition:transform 160ms var(--ease),background 120ms var(--ease)}
+  .spine:hover{background:var(--surface-2);transform:translateY(-4px)}
+  .spine .v{writing-mode:vertical-rl;text-orientation:mixed;font-family:var(--font-serif);font-size:11px;line-height:1.42;letter-spacing:.06em;color:var(--fg-2);max-height:112px;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(180deg,#000 80%,transparent 100%)}
+  .spine .tm{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:8.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .spine .mark{position:absolute;top:0;left:9px;width:3px;height:11px;background:var(--accent)}
+  .spine.new{border-style:dashed;background:none;align-items:center}
+  .spine.new .v{color:var(--muted);font-family:var(--font-ui);font-size:10px;letter-spacing:.1em;max-height:none}
+  .lib-foot{display:flex;justify-content:space-between;margin-top:10px;font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* 方向对比 */
+  .dirs{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
+  .dir{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:hidden}
+  .dir .top2{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .dir .top2 b{font-family:var(--font-serif);font-size:14px;font-weight:600}
+  .dir .top2 span{font-size:9.5px;color:var(--muted);letter-spacing:.08em}
+  .dir .vis{height:190px;background:var(--bg);padding:16px;overflow:hidden}
+  .dir .sw{font-size:11px;color:var(--fg-2);line-height:1.8;padding:12px 14px;border-top:1px solid var(--line)}
+  .dir .sw em{font-style:normal;color:var(--muted)}
+  .mA .r{display:flex;align-items:center;gap:9px;padding:7px 8px;border-bottom:1px solid var(--line);font-size:10.5px;color:var(--fg-2)}
+  .mA .r .th{width:40px;height:24px;background:var(--surface-3);border:1px solid var(--line);border-radius:2px;flex:none}
+  .mA .r .tx{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mA .r .st{font-size:9px;color:var(--muted)}
+  .mB{display:flex;gap:6px;align-items:flex-end;height:100%}
+  .mB .sp2{width:26px;height:120px;border:1px solid var(--line);background:var(--surface);border-radius:2px 2px 0 0;writing-mode:vertical-rl;font-size:8px;color:var(--muted);padding:6px 0;display:flex;justify-content:center;overflow:hidden}
+  .mB .sp2.hi{width:150px;height:132px;writing-mode:horizontal-tb;padding:10px;display:block;background:var(--surface-2)}
+  .mB .sp2.hi .tt{font-family:var(--font-serif);font-size:11px;color:var(--fg);line-height:1.5}
+  .mB .sp2.hi .mm{font-size:8px;color:var(--muted);margin-top:4px}
+  .verdict{margin-top:14px;font-size:11.5px;color:var(--fg-2);border-left:2px solid var(--accent);padding-left:12px}
+</style>
+
+<section class="doc-sec" id="p-library">
+  <div class="sec-title"><span class="no">03</span><h2>笔记库：像书架，而不是表格</h2></div>
+  <p class="sec-lead">“我读过什么”应该一眼看见，而不是逐行读表头。所以笔记库做成书架：<b>书脊朝外，按月份分层</b>，标题竖排；抽出的一本会亮出标题、字数与动作。代价是扫描长标题变慢——用悬停展开和搜索来补。</p>
+
+  <h3>方向对比：同一页的两种结构</h3>
+  <div class="dirs">
+    <div class="dir">
+      <div class="top2"><b>A · 索引式列表</b><span>TABLE</span></div>
+      <div class="vis">
+        <div class="mA">
+          <div class="r"><span class="th"></span><span class="tx">为什么我们读不完一本书</span><span class="st">32:14</span></div>
+          <div class="r"><span class="th"></span><span class="tx">用十年时间做一把椅子</span><span class="st">58:02</span></div>
+          <div class="r"><span class="th"></span><span class="tx">城市为什么需要一条没有商店的街</span><span class="st">12:40</span></div>
+          <div class="r"><span class="th"></span><span class="tx">海德格尔《存在与时间》导读</span><span class="st">1:24</span></div>
+          <div class="r" style="border-bottom:0"><span class="th"></span><span class="tx">一条河的三十年</span><span class="st">46:22</span></div>
+        </div>
+      </div>
+      <div class="sw"><em>取舍：</em>扫得快、标题全、适合 50 篇以上；但它像后台数据，读完的满足感为零。</div>
+    </div>
+    <div class="dir">
+      <div class="top2"><b>B · 书架</b><span>SHELF</span></div>
+      <div class="vis">
+        <div class="mB">
+          <div class="sp2 hi"><div class="tt">为什么我们读不完一本书</div><div class="mm">32:14 · 2,846 字</div></div>
+          <div class="sp2">用十年时间做一把椅子</div>
+          <div class="sp2">城市为什么需要一条没有商店的街</div>
+          <div class="sp2">海德格尔《存在与时间》</div>
+          <div class="sp2">一条河的三十年</div>
+          <div class="sp2">与项飙谈附近的消失</div>
+        </div>
+      </div>
+      <div class="sw"><em>取舍：</em>有“我的书架”归属感、月份分层天然；竖排标题只露前 12 字，需要悬停/搜索。</div>
+    </div>
+  </div>
+  <p class="verdict">采用 B。列表保留为右上角的“切换成列表”，给 50 篇以上的重度用户；默认永远是书架。</p>
+
+  <div class="frame-cap" style="margin-top:28px"><b>笔记库 · 桌面 1440</b><span>月份分层 · 书脊 + 抽出的一本</span></div>
+  <div class="frameWrap"><div class="frame" data-w="1440" data-h="900">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+        </div>
+        <nav class="nav"><a href="#">读</a><a href="#" class="on">书架</a><a href="#">设置</a></nav>
+        <div class="top-right">
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+
+      <main class="lib-main">
+        <div class="lib-inner">
+        <div class="lib-head">
+          <div>
+            <h1 class="lib-title">书架</h1>
+            <div class="lib-stats"><span><b>18</b> 本</span><span>总时长 <b>10 小时 42 分</b></span><span>共 <b>62,140</b> 字</span><span><b>5</b> 本未读</span></div>
+          </div>
+          <div class="lib-tools">
+            <div class="lsearch">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+              <input placeholder="搜索标题或上传者" />
+            </div>
+            <button class="lbtn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+              列表
+            </button>
+            <button class="lbtn solid">新笔记</button>
+          </div>
+        </div>
+
+        <div class="filters">
+          <button class="fchip on">全部 <span class="n">18</span></button>
+          <button class="fchip">未读 <span class="n">5</span></button>
+          <button class="fchip">有原文 <span class="n">16</span></button>
+          <button class="fchip">失败 <span class="n">1</span></button>
+          <span style="margin-left:auto;font-size:10px;color:var(--muted)">按读完时间倒序</span>
+        </div>
+
+        <div class="group">
+          <div class="group-head"><div class="m">十二月<span>7 本 · 3 小时 06 分</span></div><span class="sort">最近读完在前</span></div>
+          <div class="shelf">
+            <div class="pulled">
+              <div>
+                <div class="t">为什么我们读不完一本书</div>
+                <div class="m">32:14 · 2,846 字 · 4 个时间点<br />今天 14:06 · deepseek-v3</div>
+              </div>
+              <div class="a">
+                <button class="mini solid">打开</button>
+                <button class="mini">原文</button>
+                <button class="mini icon">⋯</button>
+              </div>
+            </div>
+            <div class="spine"><span class="mark"></span><span class="v">用十年做一把椅子</span><span class="tm">58:02</span></div>
+            <div class="spine"><span class="v">没有商店的街</span><span class="tm">12:40</span></div>
+            <div class="spine"><span class="mark"></span><span class="v">海德格尔导读</span><span class="tm">1:24</span></div>
+            <div class="spine"><span class="v">一条河的三十年</span><span class="tm">46:22</span></div>
+            <div class="spine"><span class="v">与项飙谈附近的消失</span><span class="tm">1:12</span></div>
+            <div class="spine"><span class="v">睡眠讲座</span><span class="tm">52:10</span></div>
+            <div class="spine new"><span class="v">空位</span></div>
+          </div>
+          <div class="lib-foot"><span>抽出的一本是当前选中项</span><span>0 篇摘要待补</span></div>
+        </div>
+
+        <div class="group">
+          <div class="group-head"><div class="m">十一月<span>6 本 · 3 小时 41 分</span></div><span class="sort">共 6 本</span></div>
+          <div class="shelf">
+            <div class="spine"><span class="v">家庭录像 1998</span><span class="tm">08:14</span></div>
+            <div class="spine"><span class="v">整理一间书房</span><span class="tm">18:33</span></div>
+            <div class="spine"><span class="v">重读乡土中国</span><span class="tm">1:05</span></div>
+            <div class="spine"><span class="v">慢的十二封信</span><span class="tm">41:20</span></div>
+            <div class="spine"><span class="v">旧书店的三年</span><span class="tm">26:55</span></div>
+            <div class="spine"><span class="v">一次长跑</span><span class="tm">1:12</span></div>
+            <div class="spine new"><span class="v">空位</span></div>
+          </div>
+          <div class="lib-foot"><span>读完 18 本里，有 5 本还没打开过</span><span>滑动查看更多月份</span></div>
+        </div>
+
+        <div class="group">
+          <div class="group-head"><div class="m">十月<span>5 本 · 2 小时 53 分</span></div><span class="sort">共 5 本</span></div>
+          <div class="shelf">
+            <div class="spine"><span class="v">注意力笔记</span><span class="tm">28:40</span></div>
+            <div class="spine"><span class="v">在菜市场里</span><span class="tm">21:15</span></div>
+            <div class="spine"><span class="v">庄子选读</span><span class="tm">1:36</span></div>
+            <div class="spine"><span class="v">胶片摄影入门</span><span class="tm">34:02</span></div>
+            <div class="spine"><span class="v">如何读诗集</span><span class="tm">19:48</span></div>
+          </div>
+          <div class="lib-foot"><span>更早的 12 本已归档</span><span>按月份自动分层</span></div>
+        </div>
+        </div>
+      </main>
+    </div>
+  </div></div>
+  <div class="anno">
+    <div><div class="k fn">第一眼</div><p>“书架”两个字 + 十二月这一层。书目以书脊形态出现，先看形状，再看字。</p></div>
+    <div><div class="k fn">主操作</div><p>右上“新笔记”；单本操作收在抽出的卡片里，不铺在每一行。</p></div>
+    <div><div class="k br">品牌表达</div><p>竖排书脊、月份分层、朱砂书签标未读、抽出书才摊开。</p></div>
+    <div><div class="k fn">纯功能</div><p>搜索、筛选、列表切换、字数与时长、空位提示。</p></div>
+  </div>
+</section>
+<style>
+  /* 设置页局部 */
+  .set-body{flex:1;display:flex;min-height:0}
+  .set-nav{width:262px;flex:none;border-right:1px solid var(--line);padding:22px 10px}
+  .set-title{font-family:var(--font-serif);font-size:22px;font-weight:600;padding:0 10px;letter-spacing:.02em}
+  .set-sub{font-size:10.5px;color:var(--muted);padding:0 10px;margin-top:4px}
+  .mgroup{margin-top:20px}
+  .mgroup .gl{font-size:9px;letter-spacing:.14em;color:var(--muted);padding:0 10px;margin-bottom:5px}
+  .mi{display:flex;align-items:center;gap:9px;height:33px;padding:0 10px;border-radius:var(--r-md);font-size:12.5px;color:var(--fg-2);cursor:pointer}
+  .mi:hover{background:var(--surface-2)}
+  .mi.on{background:var(--surface-2);color:var(--fg);font-weight:500}
+  .mi .ico{width:15px;height:15px;color:var(--muted);display:grid;place-items:center;flex:none}
+  .mi.on .ico{color:var(--accent)}
+  .mi .r{margin-left:auto;font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .set-main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .set-head{padding:20px 26px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex:none}
+  .set-h1{font-family:var(--font-serif);font-size:21px;font-weight:600;margin:0}
+  .set-desc{font-size:10px;color:var(--muted);margin-top:5px}
+  .set-cols{flex:1;display:flex;min-height:0}
+  .plist{width:246px;flex:none;border-right:1px solid var(--line);padding:9px 7px}
+  .prow{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:var(--r-md);border-left:2px solid transparent;cursor:pointer}
+  .prow.on{background:var(--surface);border-left-color:var(--accent)}
+  .mono-b{width:24px;height:24px;flex:none;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);display:grid;place-items:center;font-family:var(--font-serif);font-size:11px;font-weight:600;color:var(--fg-2)}
+  .prow .pn{font-size:11.5px;line-height:1.4}
+  .prow .pm{font-size:9px;color:var(--muted);margin-top:1px;font-variant-numeric:tabular-nums}
+  .sw2{width:26px;height:15px;border-radius:99px;background:var(--surface-3);border:1px solid var(--line-2);position:relative;margin-left:auto;flex:none}
+  .sw2.on{background:var(--ink);border-color:var(--ink)}
+  .sw2::after{content:"";position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:var(--muted)}
+  .sw2.on::after{transform:translateX(11px);background:var(--ink-fg)}
+  .pform{flex:1;min-width:0;padding:16px 24px;overflow:hidden}
+  .pform .ph{display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .pform .ph .n{font-size:13px;font-weight:500}
+  .pform .ph .s{font-size:9.5px;color:var(--muted);margin-top:1px}
+  .ftag{border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));color:var(--accent);border-radius:2px;padding:0 5px;font-size:9px}
+  .frow{display:flex;gap:12px;margin-top:14px}
+  .fld{flex:1;min-width:0}
+  .flabel{font-size:10px;color:var(--fg-2);margin-bottom:5px;display:flex;justify-content:space-between}
+  .flabel .h{color:var(--muted)}
+  .finput{width:100%;height:32px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:0 9px;font-size:11.5px;display:flex;align-items:center}
+  .finput.mono{font-family:var(--font-mono);font-size:10px;letter-spacing:.02em}
+  .fhint{font-size:9px;color:var(--muted);margin-top:5px;line-height:1.7}
+  .savebar{display:flex;align-items:center;justify-content:space-between;padding:11px 24px;border-top:1px solid var(--line);flex:none}
+  .testline{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .testline .d{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+
+  /* 窄屏样张 */
+  .nrw{background:var(--bg)}
+  .nrw .topbar{height:52px;padding:0 16px;gap:12px}
+  .nrw .nav{display:none}
+  .nrw .wordmark .en{display:none}
+  .nrw .app-main{padding:26px 20px 20px}
+  .nrw .prompt{font-size:25px;margin-bottom:16px}
+  .nrw .sheet{height:auto;flex-wrap:wrap;padding:10px;gap:8px}
+  .nrw .url{flex:1 1 100%;order:3;height:34px;border-top:1px solid var(--line);padding-top:7px}
+  .nrw .go{order:2;margin-left:auto;height:36px;padding:0 16px}
+  .nrw .method .edit{margin-left:0}
+  .nrw .shelf{overflow:hidden}
+  .nrw .spine{width:34px;height:126px}
+  .nrw .spine .v{font-size:10.5px;max-height:88px}
+  .nrw .rd-head{padding:18px 20px 12px;display:block}
+  .nrw .rd-title{font-size:22px}
+  .nrw .rd-tools{margin-top:12px;justify-content:space-between}
+  .nrw .note-col{padding:20px}
+  .nrw .note-inner{margin:0}
+  .nrw .note-inner p{font-size:15px}
+  .orig-tab{position:absolute;right:0;top:210px;width:30px;height:112px;border:1px solid var(--line);border-right:0;border-radius:var(--r-md) 0 0 var(--r-md);background:var(--surface);display:flex;align-items:center;justify-content:center}
+  .orig-tab span{writing-mode:vertical-rl;font-size:10px;letter-spacing:.12em;color:var(--fg-2)}
+  .orig-tab b{color:var(--accent);font-weight:500}
+</style>
+
+<section class="doc-sec" id="p-settings">
+  <div class="sec-title"><span class="no">04</span><h2>设置页：工程口吻，安静排布</h2></div>
+  <p class="sec-lead">设置页不需要“品牌感”，需要可信。沿用两栏：左侧分类，右侧当前项；表单一列排到底，底部固定一条保存栏。<b>开关改成墨色</b>，不再用品牌蓝；密钥、并发、超时这些工程字段保留密度，不加解释性插画。</p>
+
+  <div class="frame-cap"><b>设置 · 模型供应商 · 桌面 1440</b><span>左分类 / 中列表 / 右表单</span></div>
+  <div class="frameWrap"><div class="frame" data-w="1440" data-h="900">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+        </div>
+        <nav class="nav"><a href="#">读</a><a href="#">书架</a><a href="#" class="on">设置</a></nav>
+        <div class="top-right">
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+          <button class="ibtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+
+      <div class="set-body">
+        <aside class="set-nav">
+          <div class="set-title">设置</div>
+          <div class="set-sub">配置只存在这台机器上。</div>
+          <div class="mgroup">
+            <div class="gl">读法</div>
+            <div class="mi on"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M9.5 15.5h5"/></svg></span>AI 模型<span class="r">3 / 5</span></div>
+            <div class="mi"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span>音频转写<span class="r">medium</span></div>
+            <div class="mi"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 3.5-3.5M12 14 8.5 10.5"/><path d="M5 16v2.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>下载</div>
+            <div class="mi"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z"/></svg></span>知识库<span class="r">128 段</span></div>
+          </div>
+          <div class="mgroup">
+            <div class="gl">系统</div>
+            <div class="mi"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 18V9M9 18V5M14 18v-6M19 18v-9"/></svg></span>部署监控</div>
+            <div class="mi"><span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></svg></span>关于</div>
+          </div>
+          <div style="position:absolute;left:20px;right:20px;bottom:16px;font-size:9px;color:var(--muted);line-height:1.8">书童 Pageboy 0.9.2 · MIT<br />本地服务 127.0.0.1:8483 · 正常</div>
+        </aside>
+
+        <section class="set-main">
+          <div class="set-head">
+            <div>
+              <h1 class="set-h1">模型供应商</h1>
+              <div class="set-desc">已启用 3 个，共 5 个。密钥只写入本机 SQLite，不上传。</div>
+            </div>
+            <div style="display:flex;gap:7px">
+              <button class="lbtn">导入配置</button>
+              <button class="lbtn solid">添加供应商</button>
+            </div>
+          </div>
+
+          <div class="set-cols">
+            <div class="plist">
+              <div class="prow on"><span class="mono-b">D</span><div><div class="pn">DeepSeek</div><div class="pm">2 个模型 · 默认</div></div><span class="sw2 on"></span></div>
+              <div class="prow"><span class="mono-b">O</span><div><div class="pn">OpenAI</div><div class="pm">3 个模型</div></div><span class="sw2 on"></span></div>
+              <div class="prow"><span class="mono-b">Q</span><div><div class="pn">阿里云百炼</div><div class="pm">1 个模型</div></div><span class="sw2 on"></span></div>
+              <div class="prow"><span class="mono-b">L</span><div><div class="pn">本地 Ollama</div><div class="pm">2 个模型</div></div><span class="sw2"></span></div>
+              <div class="prow"><span class="mono-b">A</span><div><div class="pn">Azure OpenAI</div><div class="pm">未配置</div></div><span class="sw2"></span></div>
+            </div>
+
+            <div class="pform">
+              <div class="ph"><span class="mono-b">D</span><div><div class="n">DeepSeek</div><div class="s">OpenAI 兼容接口 · 已连接 12 天</div></div><span class="ftag">默认</span>
+                <div style="margin-left:auto;display:flex;gap:7px"><button class="mini">测试连接</button></div>
+              </div>
+              <div class="frow"><div class="fld"><div class="flabel"><span>接口地址</span><span class="h">Base URL</span></div><div class="finput mono">https://api.deepseek.com/v1</div></div></div>
+              <div class="frow"><div class="fld"><div class="flabel"><span>API Key</span><span class="h">保存在本机</span></div><div class="finput mono">sk-••••••••••••••••••••7f3a</div><div class="fhint">导出配置时默认剔除密钥字段。</div></div>
+                <div style="width:88px;flex:none"><div class="flabel"><span>&nbsp;</span></div><button class="lbtn" style="height:32px;width:100%;justify-content:center">显示</button></div>
+              </div>
+              <div class="frow">
+                <div class="fld"><div class="flabel"><span>默认对话模型</span></div><div class="finput">deepseek-chat</div></div>
+                <div class="fld"><div class="flabel"><span>最大输出</span><span class="h">tokens</span></div><div class="finput">8192</div></div>
+              </div>
+              <div class="frow">
+                <div class="fld"><div class="flabel"><span>超时</span><span class="h">秒</span></div><div class="finput">120</div></div>
+                <div class="fld"><div class="flabel"><span>并发</span><span class="h">同时生成</span></div><div class="finput">2</div></div>
+              </div>
+              <div class="frow"><div class="testline"><i class="d"></i>上次测试：12 月 21 日 14:02 · 320 ms · deepseek-chat 可用</div></div>
+              <div style="margin-top:14px;border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 11px;font-size:9.5px;color:var(--muted);line-height:1.8">书童不在前端保存任何密钥，也不通过环境变量注入。团队版请在管理端配置后统一下发，本地配置会被覆盖。</div>
+
+              <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:11px;color:var(--fg-2)">默认读法</div>
+              <div class="frow">
+                <div class="fld"><div class="flabel"><span>笔记风格</span></div><div class="finput">精简 · 800 字以内</div></div>
+                <div class="fld"><div class="flabel"><span>笔记格式</span></div><div class="finput">截图 · 时间戳 · 要点</div></div>
+                <div class="fld"><div class="flabel"><span>输出语言</span></div><div class="finput">跟随原片</div></div>
+              </div>
+              <div class="fhint">新任务默认套用这组读法，单个任务里仍可覆盖。</div>
+            </div>
+          </div>
+
+          <div class="savebar">
+            <button class="mini" style="color:var(--danger);border-color:color-mix(in srgb,var(--danger) 30%,var(--line))">删除该供应商</button>
+            <div style="display:flex;gap:7px;align-items:center"><span style="font-size:9.5px;color:var(--muted)">未保存的更改会在离开时提示</span><button class="mini">取消</button><button class="lbtn solid">保存更改</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div></div>
+  <div class="anno">
+    <div><div class="k fn">第一眼</div><p>左侧“设置”与分类，右侧当前项；没有一个彩色开关抢注意力。</p></div>
+    <div><div class="k fn">主操作</div><p>底部固定“保存更改”；单页只保留一个实心按钮。</p></div>
+    <div><div class="k br">品牌表达</div><p>宋体标题、墨色开关、1px 分隔、可被覆盖的团队版说明。</p></div>
+    <div><div class="k fn">纯功能</div><p>供应商列表、密钥、模型参数、测试连接、超时与并发。</p></div>
+  </div>
+</section>
+
+<section class="doc-sec" id="p-narrow">
+  <div class="sec-title"><span class="no">05</span><h2>窄屏 900：先保内容，再收结构</h2></div>
+  <p class="sec-lead">窄屏不是把三栏压扁。规则是：<b>导航收进顶栏、第二栏变成“拉出来的抽屉”、书脊继续横向滑动</b>。阅读页在 900 下默认单栏，原文变成右侧一条 30px 的竖标签，点开才出现。</p>
+
+  <div class="frame-cap"><b>生成页 · 900</b><span>输入折行 / 书架横滑</span></div>
+  <div class="frameWrap"><div class="frame nrw" data-w="900" data-h="760">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span></div>
+        </div>
+        <div class="nav" style="display:flex;margin-left:8px"><a href="#" class="on">读</a><a href="#">书架</a></div>
+        <div class="top-right">
+          <button class="ibtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
+      </header>
+      <main class="app-main">
+        <div class="eyebrow">今天要读什么</div>
+        <h1 class="prompt">把链接放这儿。<span class="quiet">剩下的我来。</span></h1>
+        <div class="sheet">
+          <button class="platform">哔哩哔哩 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="go">开始读</button>
+          <input class="url" value="https://www.bilibili.com/video/BV1uT4y1P7CX" />
+        </div>
+        <div class="method">
+          <span class="lab">读法</span><button class="pill">精简</button><button class="pill">deepseek-v3</button><button class="pill">截图 · 时间戳</button><a class="edit" href="#">改</a>
+        </div>
+        <section class="running">
+          <div class="run-head"><span>正在读 · 为什么我们读不完一本书</span><span class="r">58%</span></div>
+          <div class="run-line"><div class="what">转写第 3 段。</div><div class="num">18:42 / 32:14</div></div>
+          <div class="bar"><i></i></div>
+          <div class="run-foot"><span>已用 <b>1 分 26 秒</b> · 预计剩余 <b>1 分 02 秒</b></span><span>日志 4 条 ⌄</span></div>
+        </section>
+        <div class="shelf-head" style="margin-top:24px"><div class="l">最近读的<span>十二月 · 12 篇</span></div><a href="#">全部</a></div>
+        <div class="shelf">
+          <div class="spine"><span class="v">为什么我们读不完一本书</span><span class="tm">32:14</span></div>
+          <div class="spine"><span class="v">用十年时间做一把椅子</span><span class="tm">58:02</span></div>
+          <div class="spine"><span class="v">没有商店的街</span><span class="tm">12:40</span></div>
+          <div class="spine"><span class="mark"></span><span class="v">海德格尔《存在与时间》导读</span><span class="tm">1:24</span></div>
+          <div class="spine"><span class="v">一条河的三十年</span><span class="tm">46:22</span></div>
+          <div class="spine"><span class="v">与项飙谈附近的消失</span><span class="tm">1:12</span></div>
+          <div class="spine"><span class="v">家庭录像 1998</span><span class="tm">08:14</span></div>
+          <div class="spine new"><span class="v">空位</span></div>
+        </div>
+      </main>
+    </div>
+  </div></div>
+
+  <div class="frame-cap" style="margin-top:26px"><b>阅读页 · 900</b><span>单栏 / 原文收成竖标签</span></div>
+  <div class="frameWrap"><div class="frame nrw" data-w="900" data-h="760" style="position:relative">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div class="wordmark"><span class="zh">书童</span></div>
+        </div>
+        <nav class="nav" style="display:flex;margin-left:8px"><a href="#">读</a><a href="#" class="on">书架</a></nav>
+        <div class="top-right"><button class="ibtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg></button></div>
+      </header>
+      <div class="rd">
+        <div class="rd-head">
+          <div class="crumb">书架 › 十二月</div>
+          <h1 class="rd-title">为什么我们读不完一本书</h1>
+          <div class="rd-meta"><span>哔哩哔哩 · 慢读实验室</span><span>32 分 14 秒</span><span>2,846 字</span></div>
+          <div class="rd-tools">
+            <div class="seg"><button class="on">总结</button><button>对照</button><button>原文</button></div>
+            <button class="tb">导出</button>
+          </div>
+        </div>
+        <div class="note-col">
+          <div class="note-inner" style="max-width:660px">
+            <p class="lede">这支 32 分钟的视频只回答一个问题：为什么书总是读不完。它的答案不是“你不够自律”，而是一组关于时间、篇幅与注意力的算术。</p>
+            <h2><span class="n">01</span>读不完，不是你慢</h2>
+            <p>视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 6 小时 40 分。<a class="cite"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
+            <blockquote>“一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。”</blockquote>
+            <h2><span class="n">02</span>三个数字</h2>
+            <p>阅读的瓶颈不在速度，而在切换成本。每被打断一次，重新进入状态平均需要 23 分钟。</p>
+          </div>
+        </div>
+      </div>
+      <div class="orig-tab"><span>原文 <b>214</b></span></div>
+    </div>
+  </div></div>
+  <p class="note">其余两页的窄屏规则：笔记库保持书脊横滑、每层只露 6 本；设置页左侧分类收成一行横向标签，表单字段单列、保存栏固定在底部。</p>
+</section>
+<section class="doc-sec" id="p-tokens">
+  <div class="sec-title"><span class="no">06</span><h2>三组关键值</h2></div>
+  <p class="sec-lead">这轮只定三组。其余（图标、插画、动效、组件细节）等方向确认后再补。</p>
+
+  <h3>色彩：纸、墨、一枚朱印</h3>
+  <div class="sw-grid">
+    <div class="sw"><div class="c" style="background:#F6F4EF"></div><div class="t"><div class="n">纸白 <span>bg</span></div><div class="h">#F6F4EF</div><div class="u">页面底 / 阅读底</div></div></div>
+    <div class="sw"><div class="c" style="background:#FCFBF7"></div><div class="t"><div class="n">纸面 <span>surface</span></div><div class="h">#FCFBF7</div><div class="u">输入 / 卡片 / 浮层</div></div></div>
+    <div class="sw"><div class="c" style="background:#23221E"></div><div class="t"><div class="n">墨 <span>fg</span></div><div class="h">#23221E</div><div class="u">正文 / 标题</div></div></div>
+    <div class="sw"><div class="c" style="background:#55524A"></div><div class="t"><div class="n">淡墨 <span>fg-2</span></div><div class="h">#55524A</div><div class="u">次级正文</div></div></div>
+    <div class="sw"><div class="c" style="background:#6E695E"></div><div class="t"><div class="n">灰墨 <span>muted</span></div><div class="h">#6E695E</div><div class="u">元信息 / 表头</div></div></div>
+    <div class="sw"><div class="c" style="background:#DCD6C9"></div><div class="t"><div class="n">界线 <span>line</span></div><div class="h">#DCD6C9</div><div class="u">1px 分隔</div></div></div>
+    <div class="sw"><div class="c" style="background:#26251F"></div><div class="t"><div class="n">墨印 <span>primary</span></div><div class="h">#26251F</div><div class="u">主按钮 / 选中</div></div></div>
+    <div class="sw"><div class="c" style="background:#A8442A"></div><div class="t"><div class="n">朱砂 <span>accent</span></div><div class="h">#A8442A</div><div class="u">此刻 / 书签 / 时间点</div></div></div>
+    <div class="sw"><div class="c" style="background:#3D5A73"></div><div class="t"><div class="n">靛 <span>info</span></div><div class="h">#3D5A73</div><div class="u">链接 / 可跳转</div></div></div>
+    <div class="sw"><div class="c" style="background:#4F6B4F"></div><div class="t"><div class="n">苔绿 <span>ok</span></div><div class="h">#4F6B4F</div><div class="u">完成 / 可用</div></div></div>
+    <div class="sw"><div class="c" style="background:#8A6A2F"></div><div class="t"><div class="n">琥珀 <span>warn</span></div><div class="h">#8A6A2F</div><div class="u">注意 / 未就绪</div></div></div>
+    <div class="sw"><div class="c" style="background:#9C3A32"></div><div class="t"><div class="n">砖红 <span>danger</span></div><div class="h">#9C3A32</div><div class="u">失败 / 破坏性</div></div></div>
+  </div>
+  <p class="note">暗色映射：纸 <b>#F6F4EF→#141310</b>，面 <b>#FCFBF7→#1C1B17</b>，墨 <b>#23221E→#E9E5DA</b>，界线 <b>#DCD6C9→#2C2A24</b>，朱砂 <b>#A8442A→#C9704F</b>；主按钮在暗色下反相为纸底墨字。对比度：墨/纸 14.5:1，灰墨/纸 4.97:1，朱砂/纸 5.42:1，均过 AA。<b>为什么不是 #3C77FB：</b>高饱和电光蓝是所有 AI 工具的默认皮肤，而书童的主操作应该是墨，颜色只用来标“此刻”。</p>
+
+  <h3>字体：界面黑体，笔记宋体</h3>
+  <table class="tok">
+    <thead><tr><th style="width:110px">层级</th><th style="width:150px">字号 / 行高</th><th style="width:70px">字重</th><th>用途与样张</th></tr></thead>
+    <tbody>
+      <tr><td>read</td><td class="num">16.5 / 32</td><td>400</td><td>笔记正文（宋体）<span style="font-family:var(--font-serif);font-size:16.5px;line-height:1.9;display:block;margin-top:4px">读完一本需要 6 小时 40 分。</span></td></tr>
+      <tr><td>title-l</td><td class="num">27 / 38</td><td>600</td><td>页面标题 / 笔记 h1（宋体）<span style="font-family:var(--font-serif);font-size:22px;font-weight:600;display:block;margin-top:3px">为什么我们读不完一本书</span></td></tr>
+      <tr><td>title-m</td><td class="num">19 / 30</td><td>600</td><td>小节标题（宋体）<span style="font-family:var(--font-serif);font-size:17px;font-weight:600;display:block;margin-top:3px">02 三个数字</span></td></tr>
+      <tr><td>ui</td><td class="num">14 / 22</td><td>400/500</td><td>界面正文、表单、按钮 <span style="font-size:14px;display:block;margin-top:2px">保存更改 · 开始读</span></td></tr>
+      <tr><td>meta</td><td class="num">13 / 20</td><td>400</td><td>列表副标题、字段标签 <span style="font-size:13px;display:block;margin-top:2px">2,846 字 · 4 个时间点</span></td></tr>
+      <tr><td>caption</td><td class="num">12 / 18</td><td>400</td><td>图注、标签、辅助说明</td></tr>
+      <tr><td>micro</td><td class="num">11 / 16</td><td>400</td><td>表头、时间戳、日志（等宽数字）</td></tr>
+    </tbody>
+  </table>
+  <p class="note">字体栈：UI <b>Inter / PingFang SC / Noto Sans CJK SC</b>；阅读 <b>Source Serif 4 / Noto Serif CJK SC / Songti SC</b>；数字 <b>JetBrains Mono</b> 或 <b>font-variant-numeric: tabular-nums</b>。中文不用斜体，不用 700 以上字重，正文每行 34–38 字（660px 版心）。</p>
+
+  <h3>圆角与阴影：只留 1px 线</h3>
+  <div class="rrow">
+    <div class="rbox"><div class="shape" style="border-radius:2px"></div><div class="lab">标签</div><div class="val">2px</div></div>
+    <div class="rbox"><div class="shape" style="border-radius:4px"></div><div class="lab">小控件</div><div class="val">4px</div></div>
+    <div class="rbox"><div class="shape" style="border-radius:6px"></div><div class="lab">按钮 / 输入 / 卡片</div><div class="val">6px</div></div>
+    <div class="rbox"><div class="shape" style="border-radius:8px"></div><div class="lab">浮层 / 图片</div><div class="val">8px</div></div>
+    <div class="rbox"><div class="shape" style="border-radius:999px;height:18px;margin:11px 0 19px;width:80px"></div><div class="lab">开关 / 圆点</div><div class="val">999px</div></div>
+    <div class="rbox"><div class="shape" style="background:var(--surface);box-shadow:0 8px 24px -12px rgba(35,34,30,.28);border-color:var(--line)"></div><div class="lab">浮层阴影</div><div class="val">0 8 24 -12</div></div>
+    <div class="rbox"><div class="shape" style="background:var(--surface);box-shadow:0 24px 64px -24px rgba(35,34,30,.32);border-color:var(--line)"></div><div class="lab">对话框阴影</div><div class="val">0 24 64 -24</div></div>
+  </div>
+  <p class="note">面板直角，靠 1px <b>#DCD6C9</b> 分隔；卡片不投影，阴影只给真正浮起的层；hover 只变色，不做位移与缩放。</p>
+</section>
+
+<section class="doc-sec" id="p-five">
+  <div class="sec-title"><span class="no">07</span><h2>如果只能改五处</h2></div>
+  <table class="tok">
+    <thead><tr><th style="width:34px">#</th><th style="width:180px">改动</th><th style="width:110px">成本</th><th style="width:90px">视觉收益</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>换三组令牌</td><td>低 · 1 个 CSS 文件</td><td>★★★★★</td><td>电光蓝与 10px 圆角是“AI 味”的主要来源，一次替换全站安静。</td></tr>
+      <tr><td>2</td><td>阅读页：宋体 + 660 版心 + 三态</td><td>中 · 1 个页面</td><td>★★★★★</td><td>笔记是产品本体，读者 80% 的时间在这里。</td></tr>
+      <tr><td>3</td><td>状态表达统一</td><td>低 · 3 个组件</td><td>★★★★</td><td>去掉 emoji、彩色块与 6px 进度条，进度只留 2px 线与数字。</td></tr>
+      <tr><td>4</td><td>生成页改单入口</td><td>中 · 1 个页面</td><td>★★★★</td><td>把 8 个字段收进“读法”，第一眼只剩一句话和一个按钮。</td></tr>
+      <tr><td>5</td><td>笔记库改书架</td><td>高 · 新路由 + 分组</td><td>★★★★</td><td>识别度最高，但牵动历史查询与路由，适合放在最后一轮。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="doc-sec" id="p-diff">
+  <div class="sec-title"><span class="no">08</span><h2>与现状的差异</h2></div>
+  <p class="sec-lead">给开发看：哪些是重画，哪些能直接沿用，哪些会牵动数据与路由。与上面的设计说明分开。</p>
+  <table class="tok diff">
+    <thead><tr><th style="width:120px">类型</th><th style="width:300px">内容</th><th>影响 / 注意</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge new">全新设计</span></td><td>顶部主导航（读 / 书架 / 设置）替代三栏工作台与侧栏 Logo</td><td>现有 HomeLayout 的三栏可整体废弃；路由结构改为页面级</td></tr>
+      <tr><td><span class="badge new">全新设计</span></td><td>生成页单列“桌子”：入口 + 读法一行 + 进行中 + 最近书架</td><td>表单字段不减少，只收进“读法”抽屉；提交逻辑沿用</td></tr>
+      <tr><td><span class="badge new">全新设计</span></td><td>阅读页三态（总结 / 对照 / 原文）与 1px 书脊</td><td>“对照”需要段落 ↔ 时间点映射，见下</td></tr>
+      <tr><td><span class="badge new">全新设计</span></td><td>笔记库书架视图（月份分层 / 竖排书脊 / 抽出卡片）</td><td>新增页面与交互，列表作为切换视图保留</td></tr>
+      <tr><td><span class="badge reuse">复用现有</span></td><td>CSS 变量 + <span class="mono">.dark</span> 切换机制、<span class="mono">useTheme</span></td><td>只替换变量值，删除重复的 <span class="mono">indexa.css</span> 变量表</td></tr>
+      <tr><td><span class="badge reuse">复用现有</span></td><td>shadcn / Radix 基础件（Select、Dialog、Tooltip、ScrollArea）</td><td>按钮与开关换样式，不改行为</td></tr>
+      <tr><td><span class="badge reuse">复用现有</span></td><td>任务轮询、状态映射、失败文案字段（errorTitle / errorDetail / errorSuggestion）</td><td>进度展示改为 2px 线与五步点，状态机不动</td></tr>
+      <tr><td><span class="badge reuse">复用现有</span></td><td>Markdown 渲染管线、KaTeX、markmap、图片代理</td><td>只换标题与正文字体、版心宽度</td></tr>
+      <tr><td><span class="badge reuse">复用现有</span></td><td>设置页 Provider / 转写 / 下载表单与接口</td><td>布局与开关样式重排，字段不变</td></tr>
+      <tr><td><span class="badge risk">牵动数据</span></td><td>新增 <span class="mono">/library</span>、<span class="mono">/read/:noteId</span> 路由</td><td>阅读页从全局 <span class="mono">currentTaskId</span> 改为路由参数；刷新可复原</td></tr>
+      <tr><td><span class="badge risk">牵动数据</span></td><td>书架分组与统计（月份、字数、时长、未读数）</td><td>现有 <span class="mono">createdAt</span> 可用；字数需从 markdown 计算或后端返回</td></tr>
+      <tr><td><span class="badge risk">牵动数据</span></td><td>“对照”定位：markdown 时间点 ↔ transcript 段落</td><td>后端已输出时间戳与 segments，需要稳定锚点字段（如 segment index）</td></tr>
+      <tr><td><span class="badge risk">牵动数据</span></td><td>失败态“继续下载”动作</td><td>需要转写模型下载进度接口；现在只有 ready / not ready</td></tr>
+      <tr><td><span class="badge risk">牵动数据</span></td><td>插件 popup / sidepanel 顶栏与配色</td><td>UI 独立，需同步同一套令牌；不改 API</td></tr>
+    </tbody>
+  </table>
+  <p class="note">不改：后端下载 / 转写 / 总结流程、LLM 密钥存储方式、插件与后端协议。</p>
+</section>
+
+<div style="padding:40px 0 56px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+  <div>
+    <div style="font-family:var(--font-serif);font-size:19px;font-weight:600">把看不完的，交给书童。</div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px">评审稿 r1 · 2025-12-22 · 下一步：确认方向后补图标、插画、动效与逐组件规范</div>
+  </div>
+  <div style="font-size:10px;color:var(--muted);text-align:right;line-height:1.9">桌面样张按 1440 × 900 绘制，已等比缩放<br />全部离线内联，无外链字体与图片</div>
+</div>
+
+</div>
+<script>
+  const root=document.documentElement;
+  document.getElementById('themeBtn').addEventListener('click',()=>{
+    const d=root.classList.toggle('dark');
+    document.getElementById('themeLabel').textContent=d?'日读':'夜读';
+  });
+  function fit(){
+    document.querySelectorAll('.frameWrap').forEach(w=>{
+      const f=w.querySelector('.frame'); if(!f) return;
+      const ww=+f.dataset.w, hh=+f.dataset.h;
+      const s=Math.min(1,(w.clientWidth)/ww);
+      f.style.transform='scale('+s+')';
+      f.style.marginLeft=Math.max(0,(w.clientWidth-ww*s)/2)+'px';
+      w.style.height=(hh*s)+'px';
+    });
+  }
+  window.addEventListener('resize',fit); window.addEventListener('load',fit); fit();
+</script>
+
+
+
+
+
+</body>
+</html>
