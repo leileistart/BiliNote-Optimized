@@ -73,13 +73,37 @@ from app.services.long_video.types import (
     PipelineResult,
     Thread,
 )
-from app.services.long_video.validation import normalize_timecode, validate_chapter_card
+from app.services.long_video.validation import (
+    assembly_issues,
+    normalize_timecode,
+    validate_chapter_card,
+)
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 _EPS = 0.01
 DEFAULT_MAX_REQUEST_BYTES = 45 * 1024 * 1024
+
+# 装配层四类问题的中文名，用于把校验结果写进 warnings
+_ASSEMBLY_LABELS = {
+    "quotes": "引文截断",
+    "tables": "表格行污染",
+    "nav": "章节导航错位",
+    "templates": "模板句复用",
+}
+
+
+def _assembly_warnings(assembly: dict[str, list[str]]) -> list[str]:
+    """装配层校验结果 → 给用户看的 warnings（每类最多报 2 条 + 汇总）。"""
+    warnings: list[str] = []
+    for key, label in _ASSEMBLY_LABELS.items():
+        issues = list(assembly.get(key) or [])
+        for issue in issues[:2]:
+            warnings.append(f"{label}：{issue}")
+        if len(issues) > 2:
+            warnings.append(f"{label}：另有 {len(issues) - 2} 处同类问题，详见质量报告")
+    return warnings
 
 
 def _seg_start(segment: Any) -> float:
@@ -184,6 +208,7 @@ class LongVideoNotePipeline:
 
         self._stage(STAGE_QA, "校验覆盖率、类型骨架与时间戳回填", 96)
         qa = self._build_qa(plan, cards, threads, markdown, failed, resumed, regenerated)
+        warnings.extend(_assembly_warnings(qa.get("assembly") or {}))
         qa["warnings"] = list(warnings)
         self.store.save_qa(qa)
         self.store.save_note(markdown)
@@ -689,6 +714,13 @@ class LongVideoNotePipeline:
         segments = self._segments_snapshot
         outline_report = validate_outline(plan, segments)
         missing = missing_sections(markdown, self.note_style_type)
+        # 装配层校验：引文是否半句截断、表格/清单行是否粘正文、导航是否与正文对得上、
+        # 模板句是否被机械复用（真实产物四类缺陷的兜底检测）
+        assembly = assembly_issues(
+            markdown,
+            plan,
+            source_text="".join(_seg_text(segment) for segment in segments),
+        )
         # 空章（寒暄/广告/技术故障）已并入章前编者注，不占编号，也不参与区间核对
         deliverable = deliverable_chapters(plan, cards)
         ranges_present = all(
@@ -703,6 +735,8 @@ class LongVideoNotePipeline:
             and ranges_present
             and not failed
             and threads_ok
+            and not assembly["tables"]
+            and not assembly["nav"]
         )
         return {
             "version": 1,
@@ -734,6 +768,7 @@ class LongVideoNotePipeline:
                 "program_timestamps_backfilled": ranges_present,
             },
             "llm_calls": self.llm_calls,
+            "assembly": assembly,
         }
 
     # ---------------- LLM 调用 / 推送 ----------------

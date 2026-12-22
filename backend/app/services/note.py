@@ -43,6 +43,7 @@ from app.models.model_config import ModelConfig
 from app.models.notes_model import AudioDownloadResult, NoteResult
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.services.constant import SUPPORT_PLATFORM_MAP
+from app.services.long_video.text_utils import repair_assembly_lines
 from app.services.provider import ProviderService
 from app.services.task_event_bus import TaskEventBus
 from app.services.task_run_registry import task_run_registry
@@ -1898,6 +1899,9 @@ class NoteGenerator:
             # 播客没有画面：用户勾了截图也只能忽略，不能让流程失败
             logger.info("纯音频内容跳过截图插入")
             effective_formats = [f for f in effective_formats if f != "screenshot"]
+
+        # 模型会把正文句式粘在表格行 / 节标题行尾、并给表格行之间插空行：渲染前先修
+        markdown = repair_assembly_lines(markdown)
 
         if "screenshot" in effective_formats:
             # 先按配额截断，模型多写的标记不会突破上限；未传配额时保持旧调用行为

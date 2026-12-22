@@ -20,6 +20,7 @@ from app.services.long_video.text_utils import (
     format_range,
     format_timestamp,
     sanitize_model_timestamps,
+    strip_trailing_prose,
     truncate,
 )
 from app.services.long_video.types import ChapterCard, ComposeResult, OutlinePlan, Thread
@@ -250,9 +251,24 @@ def _content_marker(seconds: float) -> str:
 
 
 def _table_cell(text: Optional[str]) -> str:
-    value = sanitize_model_timestamps(text)
+    value = strip_trailing_prose(sanitize_model_timestamps(text))
     value = value.replace("|", "\\|").replace("\n", " ")
     return value or "—"
+
+
+def _assert_table_rows(lines: list[str]) -> None:
+    """渲染前断言：表格每行只能有自己的单元格，行尾不许粘正文。
+
+    真实产物里 18 行表尾都被追加了一句「，他的原话是「…」」，表格因此既
+    读不懂、也破掉列结构。这里把不变量钉死，模型再怎么改也不会漏到成稿。
+    """
+    for line in lines:
+        if not line.startswith("|"):
+            continue
+        if not line.rstrip().endswith("|"):
+            raise AssertionError(f"表格行尾多出正文：{line[:60]}")
+        if line.count("|") < 2:
+            raise AssertionError(f"表格行列数不足：{line[:60]}")
 
 
 def _strip_code_fence(text: str) -> str:
@@ -288,12 +304,16 @@ def _conclusion_text(cards: list[ChapterCard], threads: list[Thread], compose: C
 
 
 def _highlight_items(cards: list[ChapterCard], compose: ComposeResult, limit: int) -> list[str]:
-    highlights = [sanitize_model_timestamps(item) for item in compose.highlights if str(item).strip()]
+    highlights = [
+        strip_trailing_prose(sanitize_model_timestamps(item))
+        for item in compose.highlights
+        if str(item).strip()
+    ]
     highlights = [item for item in highlights if item]
     if not highlights:
         for card in cards:
             for point in card.points[:2]:
-                highlights.append(sanitize_model_timestamps(point))
+                highlights.append(strip_trailing_prose(sanitize_model_timestamps(point)))
             if len(highlights) >= limit:
                 break
     return dedupe_preserve(highlights)[:limit]
@@ -315,6 +335,12 @@ def _nav_lines(
     cards: list[ChapterCard],
     include_content_markers: bool,
 ) -> list[str]:
+    """章节导航：标题与区间取自正文同一份章标题，条数由可交付章决定。
+
+    真实产物出过「导航 14 条 / 正文 15 章、第 12 条跨 §12 与 §13」的错位，
+    原因是导航由模型自己编号；这里一律按正文实际章标题生成，并交给
+    validation.nav_issues 校验条数与区间。
+    """
     card_by_index = _card_map(cards)
     numbering = chapter_numbering(plan, cards)
     nav_lines: list[str] = []
@@ -323,12 +349,12 @@ def _nav_lines(
         if number is None:
             continue
         card = card_by_index.get(chapter.index)
-        chapter_title = sanitize_model_timestamps(card.title if card else chapter.title) or chapter.title
+        chapter_title_text = chapter_title(chapter, card)
         gist = sanitize_model_timestamps(chapter.gist)
-        if gist.startswith(chapter_title):
-            gist = gist[len(chapter_title):].lstrip("，,。.;；:： ")
-        line = f"{number}. [{format_range(chapter.start, chapter.end)}] {chapter_title}"
-        if gist and gist != chapter_title:
+        if gist.startswith(chapter_title_text):
+            gist = gist[len(chapter_title_text):].lstrip("，,。.;；:： ")
+        line = f"{number}. [{format_range(chapter.start, chapter.end)}] {chapter_title_text}"
+        if gist and gist != chapter_title_text:
             line += f" — {truncate(gist, 60)}"
         if include_content_markers:
             line += f" {_content_marker(chapter.start)}"
@@ -444,6 +470,29 @@ def _visual_lines(card: ChapterCard) -> list[str]:
     return lines
 
 
+def chapter_title(chapter, card: Optional[ChapterCard]) -> str:
+    """章标题的唯一来源：正文标题与章节导航都从这里取，避免两处写法漂移。"""
+    if card is not None:
+        return sanitize_model_timestamps(card.title) or chapter.title
+    return chapter.title
+
+
+def chapter_heading(
+    chapter,
+    card: Optional[ChapterCard],
+    number: Optional[int] = None,
+    include_content_markers: bool = False,
+) -> str:
+    """章标题行：`### 3. 标题 [区间]`；导航也用同一份标题与区间。"""
+    heading = (
+        f"### {number or chapter.index}. {chapter_title(chapter, card)} "
+        f"[{format_range(chapter.start, chapter.end)}]"
+    )
+    if include_content_markers:
+        heading += f" {_content_marker(chapter.start)}"
+    return heading
+
+
 def build_chapter_block(
     chapter,
     card: Optional[ChapterCard],
@@ -462,12 +511,12 @@ def build_chapter_block(
             error="missing card",
         )
 
-    heading = (
-        f"### {number or chapter.index}. {sanitize_model_timestamps(card.title) or chapter.title} "
-        f"[{format_range(chapter.start, chapter.end)}]"
+    heading = chapter_heading(
+        chapter,
+        card,
+        number=number,
+        include_content_markers=include_content_markers,
     )
-    if include_content_markers:
-        heading += f" {_content_marker(chapter.start)}"
     parts = [heading]
 
     if card.status != "ok":
@@ -628,11 +677,16 @@ def _glossary_block(
         for value, context, chapters in number_rows:
             data_lines.append(f"| {_table_cell(value)} | {_table_cell(context)} | {chapters} |")
         data_lines.append("")
+    _assert_table_rows(data_lines)
     return "\n".join(data_lines).rstrip() + "\n\n"
 
 
 def _actions_block(title: str, cards: list[ChapterCard], compose: ComposeResult, limit: int) -> str:
-    actions = [sanitize_model_timestamps(item) for item in compose.actions if str(item).strip()]
+    actions = [
+        strip_trailing_prose(sanitize_model_timestamps(item))
+        for item in compose.actions
+        if str(item).strip()
+    ]
     actions = dedupe_preserve([item for item in actions if item])[:limit]
     if not actions:
         # 章节结论不是动作：没有真实待办就不出这一节，也不拿结论凑清单
@@ -650,7 +704,7 @@ def _questions_block(title: str, plan: OutlinePlan, cards: list[ChapterCard]) ->
         if not card:
             continue
         for question in card.open_questions:
-            cleaned = sanitize_model_timestamps(question)
+            cleaned = strip_trailing_prose(sanitize_model_timestamps(question))
             if not cleaned or cleaned in seen_questions:
                 continue
             seen_questions.add(cleaned)

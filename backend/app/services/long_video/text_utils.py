@@ -48,12 +48,128 @@ def clean_inline(text: Optional[str]) -> str:
     return value
 
 
+# 句末 / 分句标点：裁剪只在这两类边界收口，绝不从词或半句中间切断
+_TERMINAL_PUNCT = "。！？!?…"
+_CLAUSE_PUNCT = "，,、；;：:—–"
+_OPEN_QUOTES = "「“"
+_CLOSE_QUOTES = "」”"
+
+# 「引文框架」模板句：真实产物里 9 种句式各重复 10~15 次、共 118 处，占正文约 24%。
+# 这些不是内容，是同一种句式的机械复用；校验会按出现次数报警，提示词里列为禁用清单。
+TEMPLATE_FRAMES: tuple[str, ...] = (
+    "他的原话是",
+    "这里他用的说法是",
+    "这一段他还提到",
+    "这一节还有一句值得留下来",
+    "往下他提到",
+    "他顺手补了",
+    "同一处他说",
+    "他在这里强调",
+    "再往后是",
+    "他留给这一段的一句是",
+    "另外还有",
+    "再补一处",
+    "他补充",
+    "他的措辞是",
+)
+
+
+def cut_at_boundary(text: Optional[str], limit: int) -> str:
+    """把 text 裁到 limit 字以内并在句读边界收口；找不到边界返回空串。
+
+    句末（。！？；…）优先，其次分句（，、：），都没有就返回空串——
+    宁可不裁，也不产出半句。
+    """
+    value = str(text or "")
+    if limit <= 0:
+        return ""
+    if len(value) <= limit:
+        return value
+    window = value[:limit]
+    for marks in (_TERMINAL_PUNCT, _CLAUSE_PUNCT):
+        best = max((window.rfind(mark) for mark in marks), default=-1)
+        if best >= 0:
+            return value[: best + 1]
+    return ""
+
+
+def _drop_unclosed_quote(value: str) -> str:
+    """去掉结尾处没有配对的引号片段：半句引文不如不引。"""
+    opens = [index for index, char in enumerate(value) if char in _OPEN_QUOTES]
+    closes = [index for index, char in enumerate(value) if char in _CLOSE_QUOTES]
+    if len(opens) <= len(closes):
+        return value
+    return value[: opens[-1]].rstrip(" \t，,、；;：:")
+
+
 def truncate(text: Optional[str], limit: int, suffix: str = "…") -> str:
-    """按字符截断，避免把中文词语从中间切得太难看（尽力而为）。"""
+    """按字符截断，但只在句读边界收口，且不切断引号内的半句。"""
     value = clean_inline(text)
     if limit <= 0 or len(value) <= limit:
         return value
-    return value[: max(1, limit - len(suffix))].rstrip() + suffix
+    head = _drop_unclosed_quote(value[: max(1, limit - len(suffix))])
+    cut = cut_at_boundary(head, len(head))
+    # 边界离上限太远（不足六成）时退回硬切，避免把一个字段裁成一个短词
+    if cut and len(cut) >= max(1, int(limit * 0.6)):
+        return cut
+    return head.rstrip(" \t，,、；;：:") + suffix
+
+
+_INLINE_QUOTE_RE = re.compile(r"[「“]([^」”\n]{1,120})[」”]")
+
+_TAIL_PROSE_RE = re.compile(
+    r"[，,、；;：:]?\s*(?:" + "|".join(re.escape(frame) for frame in TEMPLATE_FRAMES) + r")[^。！？\n]*[。！？]?\s*$"
+)
+
+
+def inline_quotes(text: Optional[str]) -> list[str]:
+    """正文里以中文引号包住的片段（用于引文完整性校验）。"""
+    return [match.group(1).strip() for match in _INLINE_QUOTE_RE.finditer(str(text or ""))]
+
+
+def strip_trailing_prose(text: Optional[str]) -> str:
+    """去掉粘在行尾的「，他的原话是「…」」这类引文框架散文。
+
+    表格行、清单项只能是它自己的字段；模型常把正文句式追加在行尾，
+    这里在渲染前清掉，剩下的残留由 assemble 阶段的断言兜住。
+    """
+    value = str(text or "").strip()
+    while value:
+        cleaned = _TAIL_PROSE_RE.sub("", value).strip()
+        if cleaned == value:
+            break
+        value = cleaned
+    return value.rstrip(" \t，,、；;：:")
+
+
+def repair_assembly_lines(markdown: Optional[str]) -> str:
+    """修掉模型写坏的装配行：行尾粘的正文清掉、表格块内的空行去掉。
+
+    处理两类行：`#` 开头的节标题（样本里「## 关键数据与名词表」后面被追加了
+    一句引文框架），以及 `|` 开头的表格行。普通段落原样保留。
+    """
+    lines = str(markdown or "").splitlines()
+    result: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        if stripped.startswith("#"):
+            result.append(strip_trailing_prose(stripped))
+            continue
+        if stripped.startswith(("- ", "* ")):
+            result.append(strip_trailing_prose(stripped))
+            continue
+        if not stripped.startswith("|"):
+            result.append(raw)
+            continue
+        repaired = strip_trailing_prose(stripped)
+        if repaired != stripped and not repaired.endswith("|"):
+            repaired += " |"
+        if result and not result[-1].strip():
+            previous = next((item.strip() for item in reversed(result) if item.strip()), "")
+            if previous.startswith("|"):
+                result.pop()
+        result.append(repaired)
+    return "\n".join(result)
 
 
 # 模型输出中可能出现的各类时间戳 / 截图标记，全部清除后由程序回填。
