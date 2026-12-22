@@ -441,13 +441,6 @@ const NoteForm = () => {
     // 纯音频平台（小宇宙）没有画面，忽略勾选
     if (isAudioPlatform) return
     form.setValue('video_understanding', checked)
-    // 关掉视频理解时，「原片截图」失去前提，取消勾选，避免留下一个禁用却勾选中的项
-    if (!checked) {
-      form.setValue(
-        'format',
-        (form.getValues('format') || []).filter(f => f !== 'screenshot'),
-      )
-    }
   }
 
   const handleCreateNew = () => {
@@ -495,6 +488,8 @@ const NoteForm = () => {
       note_type: platformNoteType(values.platform),
       video_url: values.video_url || '',
       grid_size: values.grid_size ?? [2, 2],
+      // 截图是「正文插图」开关，独立于「视频理解」（画面辅助总结）
+      screenshot: (values.format || []).includes('screenshot'),
       model_name: model.model_name,
       provider_id: model.provider_id,
       task_id: currentTaskId || '',
@@ -625,7 +620,6 @@ const NoteForm = () => {
   if (platform === 'local') disabledReasons.link = '本地视频没有原片链接'
   if (isImageTextPlatform) disabledReasons.link = '小红书图文不生成时间戳跳转'
   if (isAudioPlatform) disabledReasons.screenshot = '纯音频没有画面可截图'
-  else if (!videoUnderstandingEnabled) disabledReasons.screenshot = '需先开启视频理解'
 
   /* -------------------- 渲染 -------------------- */
   return (
@@ -1022,6 +1016,10 @@ const NoteForm = () => {
                           ))}
                         </ul>
                       )}
+                      <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+                        「原片截图」把关键画面插进正文，教程、演示类更有用；张数随笔记类型与深度自动控制（精简档不插图）。
+                        「视频理解」是把抽帧拼图交给模型辅助总结，两者互不依赖。
+                      </p>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -1060,7 +1058,7 @@ const NoteForm = () => {
                               <p className="text-muted-foreground text-xs leading-relaxed">
                                 {isAudioPlatform
                                   ? '小宇宙是纯音频内容，没有画面可供分析'
-                                  : '把视频截图交给多模态模型辅助分析，需使用支持图片的模型'}
+                                  : '把整段视频的抽帧拼图交给多模态模型，用于画面辅助总结；与「原片截图」互不依赖，需要支持图片的模型'}
                               </p>
                             </div>
                             <Checkbox

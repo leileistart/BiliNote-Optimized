@@ -137,11 +137,10 @@ def test_depth_modifier_controls_limits():
     assert "300~600 字" in NOTE_DEPTH_MODIFIERS["brief"]
     assert "800~1800 字" in NOTE_DEPTH_MODIFIERS["standard"]
     assert "2000~4000 字" in NOTE_DEPTH_MODIFIERS["deep"]
-    # 没有画面字段，截图上限的实际生效口径是 0 张，不再写 6 / 12 张这类无法兑现的数字
+    # 截图张数由「原片截图」规则按类型 × 深度统一分配，深度修饰不再写死 0 张
     for depth in ("brief", "standard", "deep"):
-        assert "本轮生效上限 0 张" in NOTE_DEPTH_MODIFIERS[depth]
-        assert "最多 6 张" not in NOTE_DEPTH_MODIFIERS[depth]
-        assert "最多 12 张" not in NOTE_DEPTH_MODIFIERS[depth]
+        assert "按「原片截图」规则执行" in NOTE_DEPTH_MODIFIERS[depth]
+        assert "本轮生效上限 0 张" not in NOTE_DEPTH_MODIFIERS[depth]
 
 
 def _pristine_prompt_module():

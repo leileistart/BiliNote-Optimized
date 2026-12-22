@@ -75,6 +75,8 @@ class ChapterCard:
     宁缺勿凑：points / evidence / open_questions 保留列表形态，
     terms / numbers 统一为 {"term","meaning"} 与 {"value","context"}；
     quotes 为逐字直引 {"ts","text"}，ts 取该句所在转写分段的起始时间；
+    visuals 为本章关键画面 {"ts","description"}，ts 取该画面所在分段的起始时间，
+    成稿阶段按章节插入截图标记；
     empty=True 表示整章是无知识性内容（寒暄/广告/技术故障），成稿阶段降为章前编者注。
     """
 
@@ -89,6 +91,9 @@ class ChapterCard:
     terms: list[dict[str, str]] = field(default_factory=list)
     numbers: list[dict[str, str]] = field(default_factory=list)
     quotes: list[dict[str, str]] = field(default_factory=list)
+    visuals: list[dict[str, str]] = field(default_factory=list)
+    # 本章是否已经按截图配额请求过画面（用于判断旧缓存卡片要不要重跑）
+    visuals_requested: bool = False
     empty: bool = False
     empty_reason: str = ""
     status: str = "ok"  # ok / failed
@@ -112,6 +117,8 @@ class ChapterCard:
             "terms": [dict(item) for item in self.terms],
             "numbers": [dict(item) for item in self.numbers],
             "quotes": [dict(item) for item in self.quotes],
+            "visuals": [dict(item) for item in self.visuals],
+            "visuals_requested": bool(self.visuals_requested),
             "empty": bool(self.empty),
             "empty_reason": self.empty_reason,
             "status": self.status,
@@ -144,6 +151,12 @@ class ChapterCard:
                 for x in (data.get("quotes") or [])
                 if isinstance(x, dict) and str(x.get("text") or "").strip()
             ],
+            visuals=[
+                {"ts": str(x.get("ts") or ""), "description": str(x.get("description") or "")}
+                for x in (data.get("visuals") or [])
+                if isinstance(x, dict) and str(x.get("description") or "").strip()
+            ],
+            visuals_requested=bool(data.get("visuals_requested")),
             empty=bool(data.get("empty")),
             empty_reason=str(data.get("empty_reason") or ""),
             status=str(data.get("status") or "ok"),

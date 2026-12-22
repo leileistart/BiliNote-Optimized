@@ -431,6 +431,19 @@ def _quote_lines(card: ChapterCard) -> list[str]:
     return lines
 
 
+def _visual_lines(card: ChapterCard) -> list[str]:
+    """本章关键画面：说明文字 + `*Screenshot-[mm:ss]*`，由后处理替换成真实截图。"""
+    lines: list[str] = []
+    for visual in card.visuals:
+        description = str(visual.get("description") or "").strip()
+        stamp = str(visual.get("ts") or "").strip()
+        if not stamp:
+            continue
+        block = f"*Screenshot-[{stamp}]*"
+        lines.append(f"{description}\n\n{block}" if description else block)
+    return lines
+
+
 def build_chapter_block(
     chapter,
     card: Optional[ChapterCard],
@@ -472,6 +485,10 @@ def build_chapter_block(
         content = _card_body(card)
         if content:
             parts.append(content)
+
+    visuals = _visual_lines(card)
+    if visuals:
+        parts.append("\n\n".join(visuals))
 
     quotes = _quote_lines(card)
     if quotes:

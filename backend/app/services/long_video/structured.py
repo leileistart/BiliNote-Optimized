@@ -257,6 +257,54 @@ def _normalize_quotes(value: Any, limit: int = 8) -> list[dict[str, str]]:
     return result
 
 
+def _normalize_visuals(value: Any, limit: int = 12) -> list[dict[str, str]]:
+    """本章关键画面：{"ts","description"}；ts 保留原始写法，落盘前按章节区间校正。"""
+    if value is None:
+        return []
+    items: list[Any]
+    if isinstance(value, dict):
+        if "visuals" in value and isinstance(value["visuals"], (list, dict)):
+            return _normalize_visuals(value["visuals"], limit)
+        items = [value]
+    elif isinstance(value, (list, tuple, set)):
+        items = list(value)
+    else:
+        items = [value]
+
+    result: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in items:
+        if isinstance(item, str):
+            ts, description = "", clean_inline(item)
+        elif isinstance(item, dict):
+            ts = _as_text(
+                item.get("ts")
+                or item.get("time")
+                or item.get("timestamp")
+                or item.get("时间")
+            )
+            description = _as_text(
+                item.get("description")
+                or item.get("desc")
+                or item.get("scene")
+                or item.get("content")
+                or item.get("画面")
+                or item.get("描述")
+            )
+        else:
+            continue
+        if not description:
+            continue
+        marker = (ts, description.casefold())
+        if marker in seen:
+            continue
+        seen.add(marker)
+        result.append({"ts": ts, "description": description})
+        if len(result) >= limit:
+            break
+    return result
+
+
 _CARD_POINT_KEYS = ("points", "point", "arguments", "key_points", "论点", "要点")
 _CARD_EVIDENCE_KEYS = ("evidence", "examples", "data", "supports", "支撑", "例子", "数据")
 _CARD_CONCLUSION_KEYS = ("conclusion", "summary", "本章结论", "结论")
@@ -264,6 +312,7 @@ _CARD_QUESTION_KEYS = ("open_questions", "questions", "待确认问题", "疑问
 _CARD_TERM_KEYS = ("terms", "key_terms", "关键术语", "术语")
 _CARD_NUMBER_KEYS = ("numbers", "key_numbers", "关键数字", "数据点")
 _CARD_QUOTE_KEYS = ("quotes", "quote", "直引", "原话")
+_CARD_VISUAL_KEYS = ("visuals", "visual", "screenshots", "画面")
 _CARD_TITLE_KEYS = ("title", "章节标题", "标题")
 _CARD_EMPTY_KEYS = ("empty", "is_empty", "无实质内容")
 _CARD_EMPTY_REASON_KEYS = ("empty_reason", "reason", "空章原因")
@@ -304,6 +353,7 @@ def parse_chapter_card(raw: str, outline: ChapterOutline) -> ChapterCard:
     terms = _normalize_terms(_pick(data, _CARD_TERM_KEYS))
     numbers = _normalize_numbers(_pick(data, _CARD_NUMBER_KEYS))
     quotes = _normalize_quotes(_pick(data, _CARD_QUOTE_KEYS))
+    visuals = _normalize_visuals(_pick(data, _CARD_VISUAL_KEYS))
     empty = bool(data.get("empty") is True or data.get("is_empty") is True)
     empty_reason = sanitize_model_timestamps(_as_text(_pick(data, _CARD_EMPTY_REASON_KEYS)))
 
@@ -326,6 +376,7 @@ def parse_chapter_card(raw: str, outline: ChapterOutline) -> ChapterCard:
         terms=terms,
         numbers=numbers,
         quotes=quotes,
+        visuals=visuals,
         empty=empty,
         empty_reason=empty_reason,
         status="ok",
@@ -351,6 +402,7 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
     terms: list[dict[str, str]] = []
     numbers: list[dict[str, str]] = []
     quotes: list[dict[str, str]] = []
+    visuals: list[dict[str, str]] = []
     conclusion = ""
     title = ""
     for card in usable:
@@ -360,6 +412,7 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
         terms.extend(card.terms)
         numbers.extend(card.numbers)
         quotes.extend(card.quotes)
+        visuals.extend(card.visuals)
         if len(card.conclusion) > len(conclusion):
             conclusion = card.conclusion
         if not title and card.title and card.title != outline.title:
@@ -389,6 +442,14 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
             seen_quotes.add(marker)
             merged_quotes.append(quote)
 
+    merged_visuals: list[dict[str, str]] = []
+    seen_visuals: set[tuple[str, str]] = set()
+    for visual in visuals:
+        marker = (visual.get("ts", ""), visual.get("description", "").casefold())
+        if visual.get("description") and marker not in seen_visuals:
+            seen_visuals.add(marker)
+            merged_visuals.append(visual)
+
     return ChapterCard(
         index=outline.index,
         title=title or outline.title,
@@ -401,6 +462,7 @@ def merge_cards(cards: list[ChapterCard], outline: ChapterOutline) -> ChapterCar
         terms=merged_terms,
         numbers=merged_numbers,
         quotes=merged_quotes,
+        visuals=merged_visuals,
         status="ok",
     )
 

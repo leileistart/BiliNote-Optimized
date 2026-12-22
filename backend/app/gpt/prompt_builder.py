@@ -1,5 +1,6 @@
 from app.gpt.prompt import BASE_PROMPT, NOTE_DEPTH_MODIFIERS, NOTE_TYPE_SKELETONS
-from app.gpt.note_style import DEFAULT_NOTE_TYPE, default_depth_for
+from app.gpt.note_style import DEFAULT_NOTE_TYPE, default_depth_for, resolve_note_style
+from app.gpt.screenshot_policy import screenshot_total_limit
 
 note_formats = [
     {'label': '目录', 'value': 'toc'},
@@ -61,6 +62,14 @@ def generate_base_prompt(
         tags=tags
     )
 
+    # 截图张数与「笔记类型 × 深度」绑定：提示词和产物后处理共用同一份配额
+    resolved_type, resolved_depth = resolve_note_style(
+        note_type=note_style_type,
+        note_depth=note_depth,
+        style=style,
+    )
+    screenshot_quota = screenshot_total_limit(resolved_type, resolved_depth, chapter_count=1)
+
     # 内容形态提示与类型/深度是两件正交的事：图文、播客都要先纠正措辞
     content_hint = CONTENT_TYPE_HINTS.get(str(note_type or '').strip().lower())
     if content_hint:
@@ -75,14 +84,18 @@ def generate_base_prompt(
         # 用户格式与备注最后施加，优先级最高
         if _format:
             prompt += "\n\n用户格式要求（最后施加，优先于上面的默认结构）：\n"
-            prompt += "\n".join(get_format_function(f) for f in _format)
+            prompt += "\n".join(
+                get_format_function(f, screenshot_quota=screenshot_quota) for f in _format
+            )
         if extras:
             prompt += f"\n\n用户备注（最后施加，优先级最高）：\n{extras}"
         return prompt
 
     # 旧路径：用户格式 → 旧风格 → 额外内容
     if _format:
-        prompt += "\n" + "\n".join([get_format_function(f) for f in _format])
+        prompt += "\n" + "\n".join(
+            get_format_function(f, screenshot_quota=screenshot_quota) for f in _format
+        )
 
     # 根据用户选择的笔记风格添加描述
     if style:
@@ -105,11 +118,12 @@ def get_depth_modifier(note_depth):
 
 
 # 获取格式函数
-def get_format_function(format_type):
+def get_format_function(format_type, screenshot_quota: int = 0):
+    if format_type == 'screenshot':
+        return get_screenshot_format(screenshot_quota)
     format_map = {
         'toc': get_toc_format,
         'link': get_link_format,
-        'screenshot': get_screenshot_format,
         'summary': get_summary_format
     }
     return format_map.get(format_type, lambda: '')()
@@ -161,11 +175,18 @@ def get_link_format():
 '''
 
 
-def get_screenshot_format():
-    return '''
-- **原片截图**：你收到的截图一般是一个网格，网格的每张图片就是一个时间点，左上角会包含时间 mm:ss 的格式。请结合图片和对应的转写文案，在最合适的位置插入截图提示。
-  格式：`*Screenshot-[mm:ss]`（系统按此格式解析，必须严格遵守）。
-  本轮生效上限 0 张：没有画面字段可供定位时不插入任何 `*Screenshot-[mm:ss]` 标记，写了也无法兑现。
+def get_screenshot_format(quota: int = 0):
+    limit = max(0, int(quota or 0))
+    if limit <= 0:
+        return '''
+- **原片截图**：当前笔记类型 / 深度的截图配额为 **0 张**，不要插入任何 `*Screenshot-[mm:ss]` 标记。
+'''
+    return f'''
+- **原片截图**：在正文最合适的位置插入 `*Screenshot-[mm:ss]` 标记，系统会按标记时间截取画面。
+  格式：`*Screenshot-[mm:ss]`（超过 1 小时用 `*Screenshot-[h:mm:ss]`，系统按此格式解析，必须严格遵守）。
+  本轮生效上限 **{limit} 张**（程序会按同一上限截断，多写的标记不会兑现）。
+  只挑画面本身承载信息的时刻：PPT、板书、代码/界面演示、图表、操作步骤；纯口播、人物特写、过渡镜头不要插。
+  时间码必须落在对应内容所在的转写分段，宁缺勿凑；没有合适画面就不写。
 '''
 
 

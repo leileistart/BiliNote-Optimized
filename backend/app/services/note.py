@@ -29,7 +29,14 @@ from app.exceptions.note import AudioEngineLimitError, NoteError
 from app.exceptions.provider import ProviderError
 from app.gpt.base import GPT
 from app.gpt.gpt_factory import GPTFactory
+from app.gpt.model_capabilities import supports_image_input
 from app.gpt.note_style import note_style_v2_enabled, resolve_note_style
+from app.gpt.screenshot_policy import (
+    enforce_screenshot_limit,
+    screenshot_quota_per_chapter,
+    screenshot_skip_note,
+    screenshot_total_limit,
+)
 from app.models.audio_model import AudioDownloadResult
 from app.models.gpt_model import GPTSource
 from app.models.model_config import ModelConfig
@@ -425,6 +432,63 @@ class NoteGenerator:
             self._emit_event(task_id, "progress", TaskStatus.PARSING.value, sub="PLATFORM_PARSED",
                              message=f"已识别平台：{platform}，开始处理")
 
+            # 截图选项与视频理解解耦：
+            # - 截图：只在「类型/深度配额 > 0」且模型支持图片时启用；
+            # - 视频理解：独立开关，决定是否把抽帧拼图交给模型。
+            # 不满足条件时不拦截任务，只跳过截图并在产物中标注原因。
+            resolved_style_type, resolved_style_depth = resolve_note_style(
+                note_type=note_style_type,
+                note_depth=note_depth,
+                style=style,
+            )
+            media_type = getattr(downloader, "media_type", "video")
+            formats = list(_format or [])
+            screenshot_requested = bool(screenshot) or "screenshot" in formats
+            screenshot_quota = screenshot_quota_per_chapter(
+                resolved_style_type, resolved_style_depth
+            )
+            screenshot_skip_reason = ""
+            video_understanding_skip_reason = ""
+            screenshot_enabled = bool(screenshot_requested and screenshot_quota > 0)
+            video_understanding_enabled = bool(video_understanding)
+            if screenshot_enabled and media_type == "audio":
+                screenshot_enabled = False
+            if media_type == "audio":
+                # 纯音频没有画面，视频理解也不应触发任何视频下载
+                video_understanding_enabled = False
+            effective_model = getattr(gpt, "model", None) or model_name or ""
+            model_supports_image = supports_image_input(effective_model)
+            if screenshot_enabled and not model_supports_image:
+                screenshot_enabled = False
+                screenshot_skip_reason = screenshot_skip_note(effective_model)
+                self._emit_event(
+                    task_id, "warning", TaskStatus.PARSING.value,
+                    sub="SCREENSHOT_SKIPPED",
+                    message=(
+                        f"当前模型 {effective_model} 不支持图片输入，"
+                        "本次跳过原片截图，任务继续生成"
+                    ),
+                )
+            if video_understanding_enabled and not model_supports_image:
+                video_understanding_enabled = False
+                video_understanding_skip_reason = (
+                    f"> **视频理解已跳过**：当前模型 {effective_model} 不支持图片输入，"
+                    "本次未做画面辅助总结，任务继续生成。需要该功能请改用 Gemini、GPT-4o 等支持图片的模型。"
+                )
+                self._emit_event(
+                    task_id, "warning", TaskStatus.PARSING.value,
+                    sub="VIDEO_UNDERSTANDING_SKIPPED",
+                    message=(
+                        f"当前模型 {effective_model} 不支持图片输入，"
+                        "本次跳过视频理解，任务继续生成"
+                    ),
+                )
+            # 提示词里只保留当前真正生效的截图格式
+            formats = [item for item in formats if item != "screenshot"]
+            if screenshot_enabled:
+                formats.append("screenshot")
+            _format = formats
+
             # 缓存文件路径
             audio_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_audio.json"
             transcript_cache_file = NOTE_OUTPUT_DIR / f"{task_id}_transcript.json"
@@ -502,12 +566,12 @@ class NoteGenerator:
                         transcript = None
 
                 # 2. 下载音频/视频
-                # 有字幕时只提取元信息，不下载音视频文件（除非需要截图/视频理解）
+                # 有字幕时只提取元信息；需要截图（正文插图）或视频理解（画面辅助总结）时下载视频
                 has_transcript = transcript is not None
-                need_full_download = not has_transcript or screenshot or video_understanding
+                need_full_download = not has_transcript or screenshot_enabled or video_understanding_enabled
 
                 if need_full_download:
-                    _media_label = "视频" if (screenshot or video_understanding) else "音频"
+                    _media_label = "视频" if (screenshot_enabled or video_understanding_enabled) else "音频"
                     _start_msg = f"开始下载{_media_label}"
                 else:
                     _start_msg = "已有字幕，仅获取视频标题等基本信息（不下载文件）"
@@ -524,8 +588,8 @@ class NoteGenerator:
                     status_phase=TaskStatus.DOWNLOADING,
                     platform=platform,
                     output_path=output_path,
-                    screenshot=screenshot,
-                    video_understanding=video_understanding,
+                    screenshot=screenshot_enabled,
+                    video_understanding=video_understanding_enabled,
                     video_interval=video_interval,
                     grid_size=grid_size,
                     skip_download=not need_full_download,
@@ -544,13 +608,22 @@ class NoteGenerator:
                     )
 
             # 3. GPT 总结
+            use_long_pipeline = self._should_use_long_pipeline(
+                transcript, audio_meta, quality_tier
+            )
+            # 长视频按章节配额累加后再受整篇上限约束；短视频按单章配额执行
+            screenshot_limit = screenshot_total_limit(
+                resolved_style_type,
+                resolved_style_depth,
+                chapter_count=99 if use_long_pipeline else 1,
+            )
             markdown = self._summarize_text(
                 audio_meta=audio_meta,
                 transcript=transcript,
                 gpt=gpt,
                 markdown_cache_file=markdown_cache_file,
                 link=link,
-                screenshot=screenshot,
+                screenshot=screenshot_enabled,
                 formats=_format or [],
                 style=style,
                 note_style_type=note_style_type,
@@ -560,10 +633,15 @@ class NoteGenerator:
                 quality_tier=quality_tier,
                 note_type=audio_meta.media_type,
                 images=audio_meta.images or [],
+                screenshot_quota=screenshot_quota,
             )
 
             # 4. 产物后处理：图文补配图位（无截图占位 / 无时间戳链接），
             #    其余形态按用户勾选的 link / screenshot 处理。
+            if audio_meta.media_type != "images" and not screenshot_enabled:
+                # 截图未启用（精简档 0 张 / 模型不支持图片 / 纯音频）：
+                # 清掉模型可能写出的标记，避免留下无法兑现的假截图
+                markdown = enforce_screenshot_limit(markdown, 0)
             if audio_meta.media_type == "images":
                 markdown = self._finalize_image_markdown(markdown, audio_meta)
             elif _format:
@@ -575,9 +653,16 @@ class NoteGenerator:
                     platform=platform,
                     media_type=audio_meta.media_type,
                     task_id=task_id,
+                    screenshot_limit=screenshot_limit,
+                    screenshot_fallback_reason=screenshot_skip_reason,
                 )
 
             markdown = prepend_source_link(markdown, str(video_url))
+            skip_notes = [
+                note for note in (screenshot_skip_reason, video_understanding_skip_reason) if note
+            ]
+            if skip_notes:
+                markdown = "\n\n".join(skip_notes) + "\n\n" + markdown
             result = NoteResult(markdown=markdown, transcript=transcript, audio_meta=audio_meta)
 
             # 5. 先原子写结果文件，再写 SUCCESS：避免「状态成功但结果文件不存在」。
@@ -1176,12 +1261,15 @@ class NoteGenerator:
         # 判断是否需要下载视频（纯音频播客永远不需要）
         media_type = getattr(downloader, "media_type", "video")
         need_video = (screenshot or video_understanding) and media_type != "audio"
+        # 只有「视频理解」需要把抽帧拼图交给模型；截图只负责后续本地截帧，
+        # 两者不能互相绑定。
+        need_grid = bool(video_understanding) and media_type != "audio"
         if media_type == "audio" and (screenshot or video_understanding):
             self._emit_event(
                 task_id, "info", status_phase.value, sub="AUDIO_FETCHING",
                 message="该内容为纯音频节目，已自动忽略「截图 / 视频理解」选项",
             )
-        if need_video and screenshot and not grid_size:
+        if need_grid and not grid_size:
             grid_size = [2, 2]
 
         frame_interval = video_interval if video_interval and video_interval > 0 else 6
@@ -1196,7 +1284,7 @@ class NoteGenerator:
                 self._emit_event(task_id, "success", status_phase.value, sub="VIDEO_DONE",
                                  message=f"视频下载完成：{self.video_path.name}")
 
-                if grid_size:
+                if need_grid and grid_size:
                     self.video_img_urls = VideoReader(
                         video_path=str(self.video_path),
                         grid_size=tuple(grid_size),
@@ -1209,7 +1297,7 @@ class NoteGenerator:
                     self._emit_event(task_id, "info", status_phase.value, sub="VIDEO_DONE",
                                      message=f"已生成 {len(self.video_img_urls)} 张缩略图")
                 else:
-                    logger.info("未指定 grid_size，跳过缩略图生成")
+                    logger.info("本次未启用视频理解，跳过抽帧拼图生成")
             except Exception as exc:
                 logger.error(f"视频下载失败：{exc}")
                 self._handle_exception(task_id, exc)
@@ -1491,6 +1579,7 @@ class NoteGenerator:
         video_img_urls: List[str],
         quality_tier: Optional[str] = None,
         images: Optional[List[str]] = None,
+        screenshot_quota: int = 0,
     ) -> str | None:
         """
         调用 GPT 对转写结果进行总结，生成 Markdown 文本并缓存。
@@ -1556,6 +1645,7 @@ class NoteGenerator:
                     on_chunk=on_chunk,
                     note_style_type=long_note_style_type,
                     note_depth=long_note_depth,
+                    screenshot_quota=screenshot_quota if screenshot else 0,
                 )
             else:
                 # V2：解析类型 + 深度；关闭 feature flag 时保持旧 style 路径
@@ -1664,6 +1754,7 @@ class NoteGenerator:
         on_chunk,
         note_style_type: Optional[str] = None,
         note_depth: Optional[str] = None,
+        screenshot_quota: int = 0,
     ) -> str:
         """执行长视频分层摘要，并把结构化中间产物落到任务 artifacts 目录。"""
         from app.services.long_video.artifacts import ArtifactStore
@@ -1690,6 +1781,7 @@ class NoteGenerator:
             include_content_markers=bool(link or "link" in (formats or [])),
             note_style_type=note_style_type,
             note_depth=note_depth,
+            screenshot_quota=screenshot_quota,
             on_chunk=on_chunk,
             on_stage=lambda stage, message, progress: self._emit_long_stage(
                 task_id, stage, message, progress
@@ -1784,6 +1876,8 @@ class NoteGenerator:
         platform: str,
         media_type: str = "video",
         task_id: Optional[str] = None,
+        screenshot_limit: Optional[int] = None,
+        screenshot_fallback_reason: str = "",
     ) -> str:
         """
         对生成的 Markdown 做后期处理：插入截图和/或插入链接。
@@ -1795,6 +1889,8 @@ class NoteGenerator:
         :param platform: 平台标识，用于链接替换
         :param media_type: 内容形态；纯音频时跳过截图（没有视频帧可截）
         :param task_id: 任务 ID，截图按 static/screenshots/{task_id}/ 隔离
+        :param screenshot_limit: 整篇截图上限，与提示词配额一致
+        :param screenshot_fallback_reason: 截图被跳过的可读原因（模型不支持图片等）
         :return: 处理后的 Markdown 字符串
         """
         effective_formats = list(formats or [])
@@ -1803,11 +1899,20 @@ class NoteGenerator:
             logger.info("纯音频内容跳过截图插入")
             effective_formats = [f for f in effective_formats if f != "screenshot"]
 
-        if "screenshot" in effective_formats and video_path:
-            try:
-                markdown = self._insert_screenshots(markdown, video_path, task_id=task_id)
-            except Exception as exc:
-                logger.warning(f"截图插入失败，保留原 Markdown：{exc}")
+        if "screenshot" in effective_formats:
+            # 先按配额截断，模型多写的标记不会突破上限；未传配额时保持旧调用行为
+            if screenshot_limit is not None:
+                markdown = enforce_screenshot_limit(markdown, screenshot_limit)
+            if video_path:
+                try:
+                    markdown = self._insert_screenshots(markdown, video_path, task_id=task_id)
+                except Exception as exc:
+                    logger.warning(f"截图插入失败，保留占位块：{exc}")
+                    markdown = self._replace_screenshot_markers(markdown, "截图处理失败")
+            else:
+                reason = screenshot_fallback_reason or "本地视频不可用"
+                logger.warning(f"没有可用的本地视频，截图改为占位块：{reason}")
+                markdown = self._replace_screenshot_markers(markdown, reason)
 
         if "link" in effective_formats:
             try:
@@ -1817,14 +1922,36 @@ class NoteGenerator:
 
         return markdown
 
+    @staticmethod
+    def _screenshot_placeholder(timestamp: int, reason: str) -> str:
+        """截图失败占位块：不留下破图，也不丢整篇笔记。"""
+        hours, remainder = divmod(max(0, int(timestamp)), 3600)
+        minutes, seconds = divmod(remainder, 60)
+        label = (
+            f"{hours}:{minutes:02d}:{seconds:02d}"
+            if hours
+            else f"{minutes:02d}:{seconds:02d}"
+        )
+        detail = f"（{reason}）" if reason else ""
+        return f"> **截图生成失败**（{label}）{detail}：该时间点的画面未能提取，可回看原片。"
+
+    def _replace_screenshot_markers(self, markdown: str, reason: str) -> str:
+        """把所有截图标记替换成占位块。"""
+        matches = extract_screenshot_timestamps(markdown)
+        for marker, ts in matches:
+            markdown = markdown.replace(
+                marker, self._screenshot_placeholder(ts, reason), 1
+            )
+        return markdown
+
     def _insert_screenshots(
         self, markdown: str, video_path: Path, task_id: Optional[str] = None
     ) -> str:
         """
         扫描 Markdown 文本中所有 Screenshot 标记，并替换为实际生成的截图链接。
 
-        单张截图失败只跳过该标记（保留原文），绝不返回 None、不丢整篇笔记；
-        所有截图都失败时保留 Markdown 并记 warning。
+        单张截图失败只替换成占位块，绝不返回 None、不丢整篇笔记；
+        所有截图都失败时保留占位块并记 warning。
 
         :param markdown: 含有 *Screenshot-mm:ss 或 Screenshot-[mm:ss] 标记的 Markdown 文本
         :param video_path: 本地视频文件路径
@@ -1853,11 +1980,14 @@ class NoteGenerator:
                 succeeded += 1
             except Exception as exc:
                 failed += 1
-                logger.warning(f"生成截图失败，跳过该标记 (timestamp={ts})：{exc}")
+                logger.warning(f"生成截图失败，使用占位块 (timestamp={ts})：{exc}")
+                markdown = markdown.replace(
+                    marker, self._screenshot_placeholder(ts, "画面提取失败"), 1
+                )
 
         if failed and not succeeded:
             logger.warning(
-                f"全部截图生成失败（{failed} 张），保留 Markdown 原文与截图标记 (task_id={task_id})"
+                f"全部截图生成失败（{failed} 张），已写入占位块 (task_id={task_id})"
             )
         elif failed:
             logger.warning(f"部分截图生成失败：成功 {succeeded} 张，失败 {failed} 张 (task_id={task_id})")

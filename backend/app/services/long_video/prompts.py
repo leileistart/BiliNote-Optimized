@@ -16,7 +16,7 @@ from app.services.long_video.text_utils import format_timestamp, truncate
 from app.services.long_video.types import ChapterCard, ChapterOutline, Thread
 
 # 提示词版本：进入 compose 缓存键，改动提示词时递增即可让旧合成缓存失效
-PROMPT_VERSION = "long-video-p1-v2"
+PROMPT_VERSION = "long-video-p1-v3"
 
 # 合并/成稿前置文案阶段只带共享规则与深度修饰，不带类型骨架，避免结构漂移。
 # 类型骨架由 assembler 在程序侧统一组装。
@@ -152,6 +152,7 @@ def card_messages(
     part_total: int = 1,
     timecodes: Optional[list[str]] = None,
     prev_title: str = "",
+    screenshot_quota: int = 0,
 ) -> list[dict[str, str]]:
     detail = _CARD_DETAIL_RULES.get(profile.card_detail, _CARD_DETAIL_RULES["standard"])
     part_hint = ""
@@ -159,6 +160,21 @@ def card_messages(
         part_hint = f"\n注意：本章内容较长，这是第 {part_index}/{part_total} 个分片，只提取本分片的信息。"
     timecode_text = "、".join(timecodes or []) or "（无）"
     minutes = _chapter_minutes(outline)
+    visual_limit = max(0, int(screenshot_quota or 0))
+    visual_field = ""
+    visual_rule = ""
+    chinese_rule_no = 9
+    if visual_limit > 0:
+        visual_field = ',\n  "visuals": [{"ts": "00:41", "description": "这一时刻画面里的 PPT / 板书 / 界面 / 图表内容"}]'
+        visual_rule = (
+            f"8. visuals 最多 {visual_limit} 条，只登记画面本身承载信息的时刻：PPT、板书、"
+            "代码/界面演示、图表、操作步骤；纯口播、人物特写、过渡镜头不要登记。"
+            "ts 只能取「可用时间码」里的值，description 写清画面内容；没有合适画面就输出空数组。\n"
+            "9. "
+        )
+        chinese_rule_no = 10
+    else:
+        visual_rule = "8. "
 
     system = (
         "你是长视频笔记的章节素材提取员。你的产出交给后面的成稿阶段使用，你不写文章。"
@@ -180,7 +196,7 @@ def card_messages(
   "quotes": [{{"ts": "00:41", "text": "逐字连续的一句原话"}}],
   "open_questions": ["尚未展开或需要确认的问题"],
   "terms": [{{"term": "专有名词/术语", "meaning": "在本章中的含义"}}],
-  "numbers": [{{"value": "关键数字", "context": "这个数字的口径与含义"}}],
+  "numbers": [{{"value": "关键数字", "context": "这个数字的口径与含义"}}]{visual_field},
   "empty": false,
   "empty_reason": ""
 }}
@@ -193,8 +209,8 @@ def card_messages(
 5. 整章是开场寒暄、广告口播、片头片尾、纯技术故障这类无知识性内容 → `"empty": true`，在 empty_reason 用一句话写明这段是什么，不要编论点、不要写 quotes；这类章在成稿阶段降为不占编号的编者注。
 6. 人名、产品名统一写法；不同含义但同名的数字必须在 numbers 的 context 里写清口径（例如「上下文窗口占用 10%」与「崩溃用户占比 10%」分两条）。
 7. 只基于给定转写内容，不发明原文没有的事实；不确定的内容放进 open_questions。
-8. {_NO_TIMESTAMP_RULE}
-9. 使用中文；专有名词、技术术语、品牌与人名保留英文。
+{visual_rule}{_NO_TIMESTAMP_RULE}
+{chinese_rule_no}. 使用中文；专有名词、技术术语、品牌与人名保留英文。
 {part_hint}
 
 本章转写内容：

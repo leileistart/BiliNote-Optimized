@@ -23,6 +23,7 @@ import time
 from typing import Any, Callable, Optional
 
 from app.gpt.note_style import resolve_note_style
+from app.gpt.screenshot_policy import screenshot_total_limit
 from app.services.long_video.artifacts import ArtifactStore
 from app.services.long_video.assembler import (
     body_section_title,
@@ -72,7 +73,7 @@ from app.services.long_video.types import (
     PipelineResult,
     Thread,
 )
-from app.services.long_video.validation import validate_chapter_card
+from app.services.long_video.validation import normalize_timecode, validate_chapter_card
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -113,6 +114,7 @@ class LongVideoNotePipeline:
         include_content_markers: bool = False,
         note_style_type: Optional[str] = None,
         note_depth: Optional[str] = None,
+        screenshot_quota: int = 0,
         card_retries: int = 2,
         retry_backoff: float = 1.0,
         sleep: Optional[Callable[[float], None]] = None,
@@ -130,6 +132,8 @@ class LongVideoNotePipeline:
         self.force = bool(force)
         self.rerun_failed = bool(rerun_failed)
         self.include_content_markers = bool(include_content_markers)
+        # 每章最多登记几张关键画面；0 表示本章不插图，卡片提示词也不要求 visuals
+        self.screenshot_quota = max(0, int(screenshot_quota or 0))
         # 单章输出校验失败后的重试次数与指数退避基数（测试可传 0 关掉等待）
         self.card_retries = max(0, int(card_retries))
         self.retry_backoff = max(0.0, float(retry_backoff))
@@ -224,6 +228,7 @@ class LongVideoNotePipeline:
             "tier": self.profile.tier.value,
             "duration": round(float(duration), 3),
             "title": self.title,
+            "screenshot_quota": self.screenshot_quota,
             "segments": [
                 {"start": round(_seg_start(seg), 3), "end": round(_seg_end(seg), 3), "text": _seg_text(seg)}
                 for seg in segments
@@ -282,7 +287,11 @@ class LongVideoNotePipeline:
             if existing is not None and not self._card_matches_outline(existing, chapter):
                 existing = None
 
-            if existing is not None and existing.status == "ok":
+            if (
+                existing is not None
+                and existing.status == "ok"
+                and (self.screenshot_quota <= 0 or existing.visuals_requested)
+            ):
                 cards.append(existing)
                 resumed.append(chapter.index)
                 self._stage(STAGE_CARDS, f"复用第 {chapter.index} 章要点卡", 5 + int(55 * position / total))
@@ -310,6 +319,7 @@ class LongVideoNotePipeline:
                     f"（已重试 {self.card_retries} 次，原文 {len(chapter_text)} 字）：{exc}"
                 )
                 card = failed_card(chapter, str(exc), source_chars=len(chapter_text))
+                card.visuals_requested = self.screenshot_quota > 0
                 failed.append(chapter.index)
 
             self.store.save_card(card)
@@ -397,6 +407,7 @@ class LongVideoNotePipeline:
             return card_messages(
                 self.title, chapter, part_text, self.profile,
                 timecodes=timecodes, prev_title=prev_title,
+                screenshot_quota=self.screenshot_quota,
             )
 
         parts = split_text_by_budget(chapter_text, builder, self.max_request_bytes)
@@ -411,10 +422,38 @@ class LongVideoNotePipeline:
                 part_total=len(parts),
                 timecodes=timecodes,
                 prev_title=prev_title,
+                screenshot_quota=self.screenshot_quota,
             )
             raw = self._call(messages, kind=f"card:{chapter.index}", temperature=0.25)
             partials.append(parse_chapter_card(raw, chapter))
-        return merge_cards(partials, chapter)
+        card = merge_cards(partials, chapter)
+        self._clamp_visuals(card, chapter)
+        return card
+
+    def _clamp_visuals(self, card: ChapterCard, chapter) -> None:
+        """只保留落在本章区间内、时间码可解析的关键画面，并截到本章配额。"""
+        card.visuals_requested = self.screenshot_quota > 0
+        if self.screenshot_quota <= 0:
+            card.visuals = []
+            return
+        kept: list[dict[str, str]] = []
+        for visual in card.visuals:
+            stamp = normalize_timecode(visual.get("ts"))
+            if not stamp:
+                continue
+            fields = [int(item) for item in stamp.split(":")]
+            if len(fields) == 2:
+                total = fields[0] * 60 + fields[1]
+            elif len(fields) == 3:
+                total = fields[0] * 3600 + fields[1] * 60 + fields[2]
+            else:
+                continue
+            if not (float(chapter.start) - _EPS <= total < float(chapter.end) - _EPS):
+                continue
+            kept.append({"ts": stamp, "description": visual.get("description", "")})
+            if len(kept) >= self.screenshot_quota:
+                break
+        card.visuals = kept
 
     # ---------------- 阶段 3：全局主线 ----------------
 
@@ -496,6 +535,7 @@ class LongVideoNotePipeline:
     ) -> str:
         self._stage(STAGE_ASSEMBLE, f"按「{self.note_style_type}/{self.note_depth}」骨架组装成稿（时间戳程序回填）", 93)
         card_by_index = {card.index: card for card in cards}
+        self._limit_total_visuals(plan, cards)
         blocks: list[str] = []
 
         leading = build_leading_sections(
@@ -565,6 +605,26 @@ class LongVideoNotePipeline:
             self._emit(block)
 
         return "".join(blocks).strip() + "\n"
+
+    def _limit_total_visuals(self, plan: OutlinePlan, cards: list[ChapterCard]) -> None:
+        """按整篇总上限裁剪各章 visuals；单章配额已在卡片阶段截过。"""
+        remaining = screenshot_total_limit(
+            self.note_style_type,
+            self.note_depth,
+            chapter_count=len(plan.chapters),
+        )
+        if remaining <= 0:
+            for card in cards:
+                card.visuals = []
+            return
+        card_by_index = {card.index: card for card in cards}
+        for chapter in plan.chapters:
+            card = card_by_index.get(chapter.index)
+            if card is None:
+                continue
+            allowed = min(self.screenshot_quota, remaining)
+            card.visuals = card.visuals[:allowed]
+            remaining -= len(card.visuals)
 
     def _load_or_generate_body(
         self, chapter, card: ChapterCard, signature: str, total_duration: float = 0.0

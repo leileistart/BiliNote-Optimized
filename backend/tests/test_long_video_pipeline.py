@@ -146,31 +146,34 @@ class FakeLLM:
             if index in self.fail_cards:
                 raise RuntimeError(f"mock card failure {index}")
             timecode = re.search(r"可用时间码：\s*(\d{1,2}:\d{2})", text)
-            return json.dumps(
-                {
-                    "title": f"模型训练与推理成本（{index}）",
-                    "points": [
-                        f"第{index}章论点一：Transformer 架构的取舍",
-                        f"第{index}章论点二：训练数据预处理",
-                        f"第{index}章论点三：推理成本核算",
-                    ],
-                    "evidence": [
-                        f"第{index}章支撑例子：实验中提升 12% 的效率",
-                        "对照实验里错误率下降 3%",
-                    ],
-                    "conclusion": f"第{index}章结论：该方案在当前数据规模下成立",
-                    "quotes": [
-                        {
-                            "ts": timecode.group(1) if timecode else "00:00",
-                            "text": "Transformer 架构与 12% 的效率提升",
-                        }
-                    ],
-                    "open_questions": [f"第{index}章待确认问题：样本更大时是否仍成立"],
-                    "terms": [{"term": f"Term{index}", "meaning": f"术语 {index}"}],
-                    "numbers": [{"value": f"{index * 10}%", "context": f"第{index}章数据"}],
-                },
-                ensure_ascii=False,
-            )
+            visual_ts = timecode.group(1) if timecode else "00:00"
+            payload = {
+                "title": f"模型训练与推理成本（{index}）",
+                "points": [
+                    f"第{index}章论点一：Transformer 架构的取舍",
+                    f"第{index}章论点二：训练数据预处理",
+                    f"第{index}章论点三：推理成本核算",
+                ],
+                "evidence": [
+                    f"第{index}章支撑例子：实验中提升 12% 的效率",
+                    "对照实验里错误率下降 3%",
+                ],
+                "conclusion": f"第{index}章结论：该方案在当前数据规模下成立",
+                "quotes": [
+                    {
+                        "ts": visual_ts,
+                        "text": "Transformer 架构与 12% 的效率提升",
+                    }
+                ],
+                "open_questions": [f"第{index}章待确认问题：样本更大时是否仍成立"],
+                "terms": [{"term": f"Term{index}", "meaning": f"术语 {index}"}],
+                "numbers": [{"value": f"{index * 10}%", "context": f"第{index}章数据"}],
+            }
+            if '"visuals"' in text:
+                payload["visuals"] = [
+                    {"ts": visual_ts, "description": f"第{index}章 PPT 关键画面"}
+                ]
+            return json.dumps(payload, ensure_ascii=False)
 
         if '"one_line_conclusion"' in text:
             self.calls.append(("compose", 0))
@@ -393,6 +396,7 @@ class TestPipeline(unittest.TestCase):
         force: bool = False,
         note_style_type: str | None = None,
         note_depth: str | None = None,
+        screenshot_quota: int = 0,
     ):
         segments = make_segments(duration=2400, count=80)
         profile = get_quality_profile(tier)
@@ -407,6 +411,7 @@ class TestPipeline(unittest.TestCase):
             rerun_failed=True,
             note_style_type=note_style_type,
             note_depth=note_depth,
+            screenshot_quota=screenshot_quota,
             # 离线测试不等退避时间
             retry_backoff=0,
         )
@@ -485,6 +490,32 @@ class TestPipeline(unittest.TestCase):
             else:
                 os.environ["LONG_VIDEO_ECONOMY_MODEL"] = previous
         self.assertIn("economy-mock-model", fake.models)
+
+    def test_long_video_chapter_visuals_are_inserted_per_chapter(self):
+        """长视频截图走 ChapterCard.visuals：每章最多 2 张，成稿按章节插入标记。"""
+        fake = FakeLLM()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            result, _store = self._run(
+                tmp_dir,
+                "standard",
+                fake,
+                note_style_type="tutorial",
+                note_depth="standard",
+                screenshot_quota=2,
+            )
+
+        assert result.cards
+        assert all(len(card.visuals) <= 2 for card in result.cards)
+        assert any(card.visuals for card in result.cards)
+        # 每章最多 2 条标记，整篇受总上限 6 约束（standard）
+        markers = re.findall(r"\*Screenshot-\[(\d{2}):(\d{2})\]\*", result.markdown)
+        assert 1 <= len(markers) <= 6
+        for chapter in result.outline.chapters:
+            chapter_markers = [
+                marker for marker in markers
+                if chapter.start <= int(marker[0]) * 60 + int(marker[1]) < chapter.end
+            ]
+            assert len(chapter_markers) <= 2
 
 
 class TestNoteStyleP1(unittest.TestCase):

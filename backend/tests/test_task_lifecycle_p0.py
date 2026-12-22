@@ -206,7 +206,7 @@ def test_screenshot_failure_raises(monkeypatch, tmp_path):
         video_helper.generate_screenshot("v.mp4", str(tmp_path), 5, 0, task_id="task-1")
 
 
-def test_single_screenshot_failure_keeps_markdown(monkeypatch, tmp_path):
+def test_single_screenshot_failure_uses_placeholder(monkeypatch, tmp_path):
     ok_path = tmp_path / "task-1" / "screenshot_001.jpg"
 
     def fake_screenshot(video_path, output_dir, ts, index, task_id=None):
@@ -222,12 +222,13 @@ def test_single_screenshot_failure_keeps_markdown(monkeypatch, tmp_path):
     result = generator._insert_screenshots(markdown, Path("v.mp4"))
 
     assert result is not None
-    assert "*Screenshot-[00:05]" in result       # 失败的标记保留
+    assert "*Screenshot-[00:05]" not in result       # 失败标记替换成占位块
+    assert "截图生成失败" in result
     assert "![](/static/screenshots/task-1/screenshot_001.jpg)" in result
     assert "C" in result
 
 
-def test_all_screenshots_failed_keeps_markdown(monkeypatch):
+def test_all_screenshots_failed_uses_placeholder(monkeypatch):
     def always_fail(*args, **kwargs):
         raise RuntimeError("ffmpeg failed")
 
@@ -237,7 +238,9 @@ def test_all_screenshots_failed_keeps_markdown(monkeypatch):
 
     result = generator._insert_screenshots(markdown, Path("v.mp4"), task_id="task-1")
 
-    assert result == markdown
+    assert "*Screenshot-[00:05]" not in result
+    assert "截图生成失败" in result
+    assert "B" in result
 
 
 # ---------------- 3. cleanup_task ----------------
