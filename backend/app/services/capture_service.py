@@ -315,8 +315,17 @@ def enqueue_capture(
     db: Optional[Session] = None,
     note_style_type: Optional[str] = None,
     note_depth: Optional[str] = None,
+    source: str = "capture",
+    transcriber_type: Optional[str] = None,
+    whisper_model_size: Optional[str] = None,
+    whisper_device: Optional[str] = None,
+    language: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """把一条手机投递的视频放进现有任务队列，返回任务信息。"""
+    """把一条外部投递（手机 / agent）的视频放进现有任务队列，返回任务信息。
+
+    source 只影响任务来源标记；转写四件套（引擎 / 模型 / 设备 / 语言）
+    留空时跟随全局「音频转写配置」，与网页端未指定时的行为一致。
+    """
     url = str(url or "").strip()
     platform = detect_platform(url)
     if platform is None:
@@ -348,9 +357,14 @@ def enqueue_capture(
         "video_understanding": False,
         "video_interval": 0,
         "grid_size": [],
-        # 来源标记：便于之后区分「手机投递」与网页/插件发起的任务
-        "source": "capture",
+        # 来源标记：便于区分「手机投递」/「agent 提交」与网页/插件发起的任务
+        "source": source,
         "note": (note or "").strip(),
+        # 单任务转写策略（可空 = 跟随全局配置）
+        "transcriber_type": transcriber_type,
+        "whisper_model_size": whisper_model_size,
+        "whisper_device": whisper_device,
+        "language": language,
     }
 
     task_id = str(uuid.uuid4())

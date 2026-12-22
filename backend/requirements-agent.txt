@@ -1,0 +1,8 @@
+# Agent 接入层（CLI + MCP 服务）的独立依赖。
+#
+# 只有这一个第三方包：HTTP 客户端。MCP 服务用标准库手写 stdio JSON-RPC，
+# 不引入官方 mcp SDK，避免给主安装包加体积、也避免 SDK 版本漂移。
+#
+# 安装：pip install -r backend/requirements-agent.txt
+# 后端本体仍使用 requirements.txt，本文件不污染主依赖。
+httpx>=0.27,<0.29
