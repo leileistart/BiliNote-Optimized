@@ -76,6 +76,8 @@ export interface VerbatimNote {
   retryable?: boolean
   reason?: string
   message?: string
+  /** markdown 超过 200,000 字符时后端只写 file，这里标记「原文未内联」 */
+  markdown_omitted?: boolean
 }
 
 export interface WorkspaceDocument {
@@ -105,6 +107,13 @@ export interface WorkspaceDocument {
   /** 书面原文（笔记库详情页返回） */
   verbatimContent?: string
   verbatimStatus?: string
+  /** 列表接口只给 has_verbatim，避免把整篇原文塞进列表响应 */
+  hasVerbatim?: boolean
+  /** 详情页额外返回：原文质量告警 / 保留率 / 降级块 / 文件路径 */
+  verbatimWarnings?: string[]
+  verbatimRatio?: number
+  verbatimDegradedBlocks?: number[]
+  verbatimFilePath?: string
   segments: NoteSegment[]
   tags: string[]
   source: DataSource

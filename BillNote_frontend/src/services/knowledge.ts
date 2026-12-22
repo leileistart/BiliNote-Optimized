@@ -41,6 +41,8 @@ export interface ExportRecord {
   document_id: string
   /** 写入 vault 的完整文件路径 */
   file_path: string
+  /** 书面原文那份文件的路径（原文不可用时为空） */
+  verbatim_file_path?: string
   status: ExportStatus
   /** 失败原因（仅 status=failed 时有值） */
   error?: string | null

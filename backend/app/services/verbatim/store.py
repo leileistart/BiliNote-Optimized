@@ -29,8 +29,29 @@ def write_verbatim_file(task_id: str, markdown: str, root: Optional[Path] = None
     return target
 
 
-def write_block_artifacts(
-    task_id: str,
+def read_verbatim_meta(task_id: str, root: Optional[Path] = None) -> dict:
+    """读取 {task_id}.json 里书面原文的轻量元信息，供笔记库详情页展示 warnings。"""
+    path = (Path(root) if root else note_output_dir()) / f"{task_id}.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    verbatim = payload.get("verbatim") if isinstance(payload, dict) else None
+    if not isinstance(verbatim, dict):
+        return {}
+
+    qa = verbatim.get("qa") if isinstance(verbatim.get("qa"), dict) else {}
+    warnings = qa.get("warnings") if isinstance(qa.get("warnings"), list) else []
+    degraded = verbatim.get("degraded_blocks")
+    return {
+        "verbatim_warnings": [str(item) for item in warnings][:60],
+        "verbatim_ratio": verbatim.get("ratio"),
+        "verbatim_degraded_blocks": degraded if isinstance(degraded, list) else [],
+        "verbatim_file_path": str(verbatim.get("file") or ""),
+    }
+
+
+def write_block_artifacts(    task_id: str,
     *,
     blocks: list[dict],
     manifest: dict,

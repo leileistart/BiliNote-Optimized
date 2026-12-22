@@ -94,6 +94,17 @@ def get_document(document_id: str):
         document = document_dao.get_document(document_id)
         if not document:
             return R.error(msg="笔记不存在", code=404)
+        # 详情页要展示书面原文的 warnings / 降级信息；这些只在结果 JSON 里，
+        # 缺失时静默跳过，不影响详情本身。
+        try:
+            from app.services.verbatim.store import read_verbatim_meta
+
+            meta = read_verbatim_meta(document.get("task_id") or document_id)
+            document.update(
+                {key: value for key, value in meta.items() if value not in (None, [], "")}
+            )
+        except Exception as exc:  # pragma: no cover - 元信息缺失不影响主流程
+            logger.warning(f"读取书面原文元信息失败 (document_id={document_id})：{exc}")
         return R.success(document)
     except Exception as e:
         logger.exception(f"查询笔记详情失败 (document_id={document_id})")

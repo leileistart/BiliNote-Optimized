@@ -271,7 +271,16 @@ export default function ChatPanel({ taskId, mode, onModeChange, providerId, mode
       <div className="bg-background flex h-full flex-col border-l border-border">
         {/* 头部 */}
         <div className="border-border flex items-center justify-between border-b px-3 py-2">
-          <span className="text-sm font-medium">AI 问答</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-sm font-medium">AI 问答</span>
+            {/* 问答只索引总结与转写，不含第二份产出，避免用户以为能问到清洗稿 */}
+            <span
+              className="text-muted-foreground hidden truncate text-[11px] sm:inline"
+              title="问答基于总结与转写索引，不包含书面原文"
+            >
+              不包含书面原文
+            </span>
+          </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"

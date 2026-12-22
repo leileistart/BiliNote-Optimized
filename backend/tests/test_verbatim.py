@@ -31,7 +31,8 @@ from app.services.note_density import (
     min_chars_per_minute,
     parse_sections,
 )
-from app.services.verbatim import VerbatimGenerator
+from app.services.verbatim import VerbatimGenerator, VerbatimResult
+from app.services.verbatim.generator import VERBATIM_INLINE_MARKDOWN_MAX
 from app.services.verbatim.quality import (
     analyze_speaker_labels,
     eight_gram_overlap,
@@ -244,6 +245,50 @@ def _make_generator(monkeypatch, note_dir: Path, transcript, gpt):
     return generator
 
 
+def test_to_dict_omits_markdown_over_inline_limit():
+    """spec 2.6：超过 200,000 字符只写 file，markdown 置 null。"""
+    big = "字" * (VERBATIM_INLINE_MARKDOWN_MAX + 1)
+    payload = VerbatimResult(
+        markdown=big,
+        status="ok",
+        source_chars=len(big),
+        output_chars=len(big),
+        ratio=0.9,
+        blocks=1,
+        chapters=1,
+        degraded_blocks=[],
+        dropped={},
+        model="fake-model",
+        prompt_version="verbatim-v1",
+        duration_ms=1,
+        qa={},
+    ).to_dict(file_path="note_results/big.verbatim.md")
+
+    assert payload["markdown"] is None
+    assert payload["markdown_omitted"] is True
+    assert payload["file"] == "note_results/big.verbatim.md"
+
+    small = "字" * VERBATIM_INLINE_MARKDOWN_MAX
+    kept = VerbatimResult(
+        markdown=small,
+        status="ok",
+        source_chars=len(small),
+        output_chars=len(small),
+        ratio=0.9,
+        blocks=1,
+        chapters=1,
+        degraded_blocks=[],
+        dropped={},
+        model="fake-model",
+        prompt_version="verbatim-v1",
+        duration_ms=1,
+        qa={},
+    ).to_dict(file_path="note_results/small.verbatim.md")
+
+    assert kept["markdown"] == small
+    assert kept["markdown_omitted"] is False
+
+
 def test_note_generation_writes_two_products(monkeypatch, tmp_path):
     note_dir = tmp_path / "note_results"
     note_dir.mkdir(exist_ok=True)
@@ -300,6 +345,39 @@ def test_verbatim_failure_does_not_fail_the_note(monkeypatch, tmp_path):
     assert result.verbatim["retryable"] is True
     payload = json.loads((note_dir / "task-verbatim-failed.json").read_text(encoding="utf-8"))
     assert payload["verbatim"]["status"] == "failed"
+
+
+def test_read_verbatim_meta_for_detail_page(tmp_path):
+    """笔记库详情页要靠结果 JSON 补 warnings / 保留率 / 原文文件路径。"""
+    from app.services.verbatim.store import read_verbatim_meta
+
+    note_dir = tmp_path / "note_results"
+    (note_dir / "meta-task.json").write_text(
+        json.dumps(
+            {
+                "markdown": "## 总结",
+                "verbatim": {
+                    "status": "partial",
+                    "markdown": None,
+                    "markdown_omitted": True,
+                    "file": "note_results/meta-task.verbatim.md",
+                    "ratio": 0.82,
+                    "degraded_blocks": [1],
+                    "qa": {"warnings": ["第 2 块：保留率偏低", 12]},
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    meta = read_verbatim_meta("meta-task", root=note_dir)
+
+    assert meta["verbatim_warnings"] == ["第 2 块：保留率偏低", "12"]
+    assert meta["verbatim_ratio"] == 0.82
+    assert meta["verbatim_degraded_blocks"] == [1]
+    assert meta["verbatim_file_path"].endswith("meta-task.verbatim.md")
+    assert read_verbatim_meta("missing-task", root=note_dir) == {}
 
 
 def test_retry_verbatim_only_reruns_verbatim(tmp_path):

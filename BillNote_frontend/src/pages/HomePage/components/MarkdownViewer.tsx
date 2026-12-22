@@ -19,6 +19,8 @@ import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent.tsx'
 import ChatPanel from '@/pages/HomePage/components/ChatPanel.tsx'
 import VideoBanner from '@/pages/HomePage/components/VideoBanner.tsx'
 import NoteCompletionBar from '@/components/NoteCompletionBar'
+import VerbatimNotice from '@/components/VerbatimNotice'
+import { verbatimFailureCopy, verbatimRetryFailureCopy } from '@/lib/verbatim'
 import { NoteTocAside, NoteTocDrawer, type TocItem } from './note-reading/NoteToc'
 import NoteLightbox from './note-reading/NoteLightbox'
 import { useIsDark } from '@/hooks/useTheme'
@@ -98,6 +100,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
 
   const verbatim = verbatimOverride || currentTask?.verbatim || null
   const verbatimStatus = verbatim?.status || ''
+  /** 后端对超 20 万字符的原文只保留 file，不在响应体里内联 markdown */
+  const verbatimOmitted = Boolean(verbatim?.markdown_omitted)
+  const generating = status === 'loading'
   const verbatimMarkdown = viewTab === 'verbatim' ? String(verbatim?.markdown || '') : ''
   const displayContent = viewTab === 'verbatim' ? verbatimMarkdown : selectedContent
 
@@ -143,8 +148,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   )
 
   useEffect(() => {
-    if (viewTab === 'verbatim' && !verbatimMarkdown) setViewTab('summary')
-  }, [viewTab, verbatimMarkdown])
+    // 生成中 / 失败 / 无原文时才退回总结；「原文只存文件」不算没原文，保留 tab 给说明面板
+    if (viewTab === 'verbatim' && !verbatimMarkdown && !verbatimOmitted) setViewTab('summary')
+  }, [viewTab, verbatimMarkdown, verbatimOmitted])
 
   // 多版本内容处理
   useEffect(() => {
@@ -320,13 +326,14 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
       setVerbatimOverride(next)
       updateTaskContent(taskId, { verbatim: next }, { force: true })
       if (next.status === 'failed') {
-        toast.error(next.error || '书面原文仍然生成失败')
+        // 只给中文说明 + 错误码，后端异常原文留在页面的「查看详情」里
+        toast.error(verbatimFailureCopy(next.error).message)
       } else {
         toast.success('书面原文已重新生成')
         setViewTab('verbatim')
       }
     } catch (error: any) {
-      toast.error(error?.msg || error?.message || '重试书面原文失败')
+      toast.error(verbatimRetryFailureCopy(error).message)
     } finally {
       setRetryingVerbatim(false)
     }
@@ -338,7 +345,13 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
     setAddingToKnowledge(true)
     try {
       const record = await exportNoteToVault(targetId)
-      toast.success(record?.file_path ? `已加入知识库：${record.file_path}` : '已加入知识库')
+      const summaryPath = record?.file_path || ''
+      const verbatimPath = record?.verbatim_file_path || ''
+      toast.success(
+        summaryPath
+          ? `已加入知识库：${summaryPath}${verbatimPath ? `；原文：${verbatimPath}` : ''}`
+          : '已加入知识库',
+      )
     } catch (error: any) {
       toast.error(
         error?.msg || error?.message || '加入知识库失败，请先在「设置 → 知识库」配置存放路径'
@@ -346,18 +359,6 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
     } finally {
       setAddingToKnowledge(false)
     }
-  }
-
-  if (status === 'loading' && currentTask) {
-    // 细颗粒进度：4 步进度条 + "现在在干嘛"（含百分比）+ 折叠执行日志
-    // 小屏 / 矮窗口下内容会比可视区高，这里必须允许滚动，不能再垂直居中裁掉底部
-    return (
-      <div className="text-muted-foreground flex h-full w-full flex-col overflow-y-auto p-3 sm:p-6">
-        <div className="m-auto w-full max-w-xl">
-          <TaskProgress task={currentTask as any} />
-        </div>
-      </div>
-    )
   }
 
   if (status === 'idle') {
@@ -391,13 +392,14 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
 
   const hasContent =
     Boolean(displayContent) && displayContent !== 'loading' && displayContent !== 'empty'
-  const tocVisible = hasContent && viewMode === 'preview' && toc.length > 1 && !showTranscribe && showChat !== 'half'
+  const tocVisible =
+    hasContent && !generating && viewMode === 'preview' && toc.length > 1 && !showTranscribe && showChat !== 'half'
   const hasTranscript = Boolean(currentTask?.transcript?.segments?.length)
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      {/* 完成闭环：只在生成页的当前任务上出现，笔记库详情页不重复展示 */}
-      {!task && currentTask && <NoteCompletionBar task={currentTask as any} />}
+      {/* 完成闭环：只在生成页的当前任务上出现，生成中不提前展示 */}
+      {!task && currentTask && !generating && <NoteCompletionBar task={currentTask as any} />}
       <MarkdownHeader
         currentTask={currentTask as any}
         isMultiVersion={isMultiVersion}
@@ -430,10 +432,19 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
         onViewTabChange={handleViewTabChange}
         onRetryVerbatim={handleRetryVerbatim}
         retryingVerbatim={retryingVerbatim}
-        disableMindmap={viewTab === 'verbatim'}
+        verbatimGenerating={generating && Boolean(currentTask)}
       />
 
-      {viewMode === 'map' ? (
+      {!generating && <VerbatimNotice verbatim={verbatim} />}
+
+      {generating ? (
+        // 生成中保留 header：原文 tab 禁用 + spinner，正文区只放细颗粒进度
+        <div className="text-muted-foreground flex min-h-0 flex-1 flex-col overflow-y-auto p-3 sm:p-6">
+          <div className="m-auto w-full max-w-xl">
+            <TaskProgress task={currentTask as any} />
+          </div>
+        </div>
+      ) : viewMode === 'map' ? (
         <div className="bg-background flex w-full flex-1 overflow-hidden">
           <div className="w-full">
             <MarkmapEditor
@@ -442,6 +453,21 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
               height="100%"
               title={currentTask?.audioMeta?.title || '思维导图'}
             />
+          </div>
+        </div>
+      ) : viewTab === 'verbatim' && verbatimOmitted ? (
+        // 超过 20 万字符的原文后端只写文件，这里给出文件位置而不是空白页
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
+          <div className="max-w-md text-center text-sm">
+            <p className="text-foreground font-medium">原文太长，未在页面内联展示</p>
+            <p className="text-muted-foreground mt-2 text-xs">
+              全文已保存到服务端文件，避免长视频把响应体和本地缓存撑大。
+            </p>
+            {verbatim?.file && (
+              <code className="bg-muted mt-3 block truncate rounded px-2 py-1 font-mono text-[11px]" title={verbatim.file}>
+                {verbatim.file}
+              </code>
+            )}
           </div>
         </div>
       ) : (

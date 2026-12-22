@@ -50,6 +50,10 @@ _ALLOWED_DROP_CATEGORIES = {
 }
 _TS_RE = re.compile(r"^\s*\[?(\d{1,3}):(\d{2})(?::(\d{2}))?\]?\s*")
 
+# spec 2.6：原文内联进结果 JSON，但超过这个字符数只写 {task_id}.verbatim.md，
+# 并把 markdown 置 null，避免长视频原文撑大 /api/task_status 响应体。
+VERBATIM_INLINE_MARKDOWN_MAX = 200_000
+
 
 def parse_timestamp(value: Any) -> Optional[float]:
     """把 mm:ss / h:mm:ss 转成秒；无法解析返回 None。"""
@@ -110,10 +114,13 @@ class VerbatimResult:
     block_artifacts: list[dict] = field(default_factory=list)
 
     def to_dict(self, *, file_path: str = "") -> dict:
+        markdown = self.markdown or ""
+        inline_omitted = len(markdown) > VERBATIM_INLINE_MARKDOWN_MAX
         payload = {
             "schema": "bilinote.verbatim/v1",
             "status": self.status,
-            "markdown": self.markdown,
+            "markdown": None if inline_omitted else self.markdown,
+            "markdown_omitted": inline_omitted,
             "file": file_path,
             "source_chars": self.source_chars,
             "output_chars": self.output_chars,

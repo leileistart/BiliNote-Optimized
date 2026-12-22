@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid'
 import toast from 'react-hot-toast'
 import { get, set, del } from 'idb-keyval'
 import type { VerbatimNote } from '@/types/workspace'
+import { sanitizeVerbatimForStorage } from '@/lib/verbatim'
 
 
 export type TaskStatus =
@@ -402,7 +403,9 @@ export const useTaskStore = create<TaskStore>()(
         ...state,
         tasks: state.tasks.map(task => {
           const { streamText: _streamText, ...rest } = task
-          return rest
+          // 超过 20 万字符的书面原文不写本地存储：只留 file 路径，
+          // 避免长视频把 IndexedDB 撑大（内存里的任务仍能正常展示）。
+          return { ...rest, verbatim: sanitizeVerbatimForStorage(task.verbatim) }
         }),
       }),
       storage: createJSONStorage(() => ({
