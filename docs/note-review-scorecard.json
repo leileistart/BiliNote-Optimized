@@ -407,6 +407,118 @@
         "verdict": "pass_summary_only",
         "verdict_note": "总结达标、原文 V=3 未达 3.5 → 有条件通过：总结可交付，原文须改名或补说话人标记；补齐后 V=4、T=4.35（87）、达优秀"
       }
+    },
+    {
+      "round_id": "R5",
+      "reviewed_at": "2026-12-22",
+      "rubric_version": "v1.1",
+      "git_ref": "origin/feat/note-output-v2-verbatim @ c256ee7（据 self-check，未独立核验）",
+      "prompt_version": "round5 通用笔记·详细档",
+      "reviewer": "独立评委（按 rubric v1.1）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round5-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "template": "general-xl / 详细档",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "body_chars": 5208,
+        "file_chars": 8913,
+        "chapter_count": 14
+      },
+      "companion_files": [
+        "verbatim.md（与 round2 版 md5 相同 d1c7b54a2a7cf4ac49b6203527b0bfbc）",
+        "self-check.md（仅参考，不采信其数值）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 0.964,
+        "Dmin_chars_per_min": 51.6,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 14,
+        "E_misquotes": 0,
+        "M_table_term_defects": 0,
+        "hollow_chapters": 0,
+        "timestamp_drift_over_30s": 0,
+        "near_duplicate_spans": 1,
+        "rho_retention": 0.921,
+        "g_8gram": 0.822,
+        "third_person_ratio": 0.0,
+        "deleted_segments": 2,
+        "speaker_labels": null,
+        "verbatim_md5": "d1c7b54a2a7cf4ac49b6203527b0bfbc"
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 3,
+          "evidence": "14 章全有连贯正文、空洞章 0；但 Dmin=51.6（§7），11/14 章 <60 字/分，均 57.7",
+          "evidence_ref": "summary.md §7 9.10min/470字、§12 11.50min/596字"
+        },
+        "D2_structure": {
+          "score": 4,
+          "evidence": "14/14 标题主题化；§12 标题「产品优先于工厂的顺序」只覆盖该章 5 个子论点中的 1 个（工具迷恋/发布阈值/动机/PG/工厂动机），T=13.5/14=0.964",
+          "evidence_ref": "summary.md 158-169 行"
+        },
+        "D3_readability": {
+          "score": 4,
+          "evidence": "散文连贯无三件套、M=0、20 字重复仅 1 处；该 1 处为术语表与 §6 正文跨栏重合",
+          "evidence_ref": "summary.md 关键数据表「基于属性的测试」行 与 §6"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "Q=14、E=0、Ts=0，时间码 14/14 偏差 ≤30 秒（实测 -0.1~-1.0s）",
+          "evidence_ref": "summary.md 全部 > 引文行"
+        },
+        "D5_integrity": {
+          "score": 4,
+          "evidence": "8 个数值全部回查成立（5000/50 美元、400 磅、100→10 毫秒、80/85%、1%、一小时 PR、10% 上下文）；GrogBot/GrogBuild 拼写不在转写任何变体但已标注；全文 Lauren 0 次（转写 2 次）导致归属不明",
+          "evidence_ref": "summary.md §7、§11、关键数据表、存疑"
+        },
+        "D6_verbatim": {
+          "score": 3,
+          "evidence": "ρ=0.921、g=0.822、第三人称 0 均达 4-5 档；但与 round2 版 md5 完全相同，说话人仍合并（我 727 / 主持人 0 / 他说 1），另有 2 处括注压缩 >4 档上限 0-1 处",
+          "evidence_ref": "verbatim.md 全文；md5sum 比对"
+        }
+      },
+      "scores": {
+        "summary_S": 3.94,
+        "verbatim_V": 3.0,
+        "total_T": 3.8,
+        "percent": 76
+      },
+      "weighted_total": 3.8,
+      "percent": 76,
+      "redlines_hit": [],
+      "redline_details": [
+        {
+          "id": "R4",
+          "literal_hit": true,
+          "literal_basis": "11/14 章 <60 字/分（51.6-59.2）",
+          "ruling": "not_hit",
+          "rationale": "R4 对象为「被占位或碎片顶替」，逐章核过无占位文案/首句分行/整章缺失；同素材 R2 为 100 字/分且 §7 三个成本项一个没少，属「紧」非「空」；按字面判会激励注水到 60 字/分而内容不变"
+        }
+      ],
+      "verdict": "pass_summary_only",
+      "verdict_note": "S=3.94 ≥3.75 且每维 ≥3（总结合格）；V=3.0 <3.5（原文不合格）→ 有条件通过：总结可交付，原文须改名/声明口径或回退。若按 R4 字面判则改判打回（T 不变）。",
+      "delta_vs_previous": {
+        "summary_S": -0.47,
+        "verbatim_V": 0.0,
+        "total_T": -0.4,
+        "percent": -8,
+        "note": "总结倒退（D1 4→3、D2 5→4），原文零变化（同一文件）"
+      },
+      "blocking_fixes": [
+        "原文加说话人标记（[主持人]/[嘉宾] 或首行声明口径；声明式上限 V=4，且不得再以「原文」命名）",
+        "拆开 §12：1:09:00-1:15:30「工具迷恋与发布阈值」/ 1:15:30-1:20:30「产品优先的顺序」，删除存疑栏自我豁免",
+        "密度补齐至 ≥90 字/分：§7 补 eval 三态判定与换模型重跑、§11 补装备党与十美元球拍场景",
+        "Lauren 至少出现一次，把「两人一致认为」从孤例变常态",
+        "术语表「基于属性的测试」20 字释义与 §6 正文去重"
+      ],
+      "rule_defects_exposed": [
+        "R4/D1 复用一个 60 字/分绝对阈值，混淆「紧」与「空」；建议 R4 只留性质判据，密度归 D1 并改相对基线",
+        "K2 只有单章下限（≥3 分钟），无主题数上限，逼出 §12 合并两章 → 需补「单章主题数 ≤2」",
+        "自检 check_note_density 下限 3 字/分，与评分卡 60/90/120 差 20 倍；且 parse_sections/_CONTENT_TS_RE 不兼容 H3 与 H:MM:SS，线上产出会假失败",
+        "segment_coverage 把「有括注」当未缺失，2 处实际压缩被判 0 处",
+        "v1.1 §8 的 ρ 公式分子分母口径混用（汉字 ÷ 非空白字符），本轮改用汉字/汉字=0.921"
+      ]
     }
   ],
   "round_template": {
