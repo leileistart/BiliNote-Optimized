@@ -23,7 +23,14 @@ SCHEMA = "bilinote.density/v1"
 _WINDOW = 20
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
-_CONTENT_TS_RE = re.compile(r"Content-\[?(\d{1,2}):(\d{2})\]?")
+# Content 时间码：兼容 mm:ss 与 h:mm:ss，例如 Content-[05:30] / Content-[1:02:30] / Content-05:30
+_CONTENT_TS_RE = re.compile(
+    r"Content-(?:\[(\d{1,3}):(\d{2})(?::(\d{2}))?\]|(\d{1,3}):(\d{2})(?::(\d{2}))?)"
+)
+_ORIGINAL_TS_RE = re.compile(
+    r"[\[(]?原片\s*@\s*(\d{1,3}):(\d{2})(?::(\d{2}))?[\])]?(?:\([^)]*\))?"
+)
+_BARE_TS_RE = re.compile(r"[\[(]\d{1,3}:\d{2}(?::\d{2})?[\])]")
 _FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _TABLE_RE = re.compile(r"^\s*\|.*\|\s*$", re.MULTILINE)
@@ -33,6 +40,7 @@ _QUOTE_RES = (
     re.compile(r"「([^」\n]{8,160})」"),
     re.compile(r"“([^”\n]{8,160})”"),
     re.compile(r"『([^』\n]{8,160})』"),
+    re.compile(r'"([^"\n]{8,160})"'),
 )
 _PLACEHOLDER_PATTERNS = (
     (re.compile(r"\{\{[^{}\n]{1,40}\}\}"), "双花括号占位符"),
@@ -50,6 +58,8 @@ _PLACEHOLDER_PATTERNS = (
 _EMPTY_BODY_RE = re.compile(r"^(?:暂无|无|未提及|略|—+|-+|N/A|待补充|待定)[。.!！]?$", re.IGNORECASE)
 _TERM_SECTION_RE = re.compile(r"(术语|名词|关键词|关键数据|数字|数据点)")
 _CHAPTER_HEADING_RE = re.compile(r"(章节|详解|正文|第[一二三四五六七八九十\d]+[章节部分]|部分|chapter)", re.IGNORECASE)
+# 长视频正文的 H2 标题随笔记风格变化；只有这些节下的 H3 才是正文章节
+_BODY_HEADING_RE = re.compile(r"^(正文|道法术|解释|步骤|证据|原文|片段)$")
 _EN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.+#\-]{1,}")
 _CN_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
@@ -82,32 +92,115 @@ def count_body_chars(text: str) -> int:
     """只统计正文实义字符：去掉代码、表格、Markdown 标记、时间戳与空白。"""
     value = _strip_code_and_tables(text)
     value = _CONTENT_TS_RE.sub(" ", value)
+    value = _ORIGINAL_TS_RE.sub(" ", value)
+    value = _BARE_TS_RE.sub(" ", value)
     value = _URL_RE.sub(" ", value)
     value = _MARKDOWN_MARK_RE.sub(" ", value)
     value = re.sub(r"\s+", "", value)
     return len(value)
 
 
+def _clock_seconds(first: Any, second: Any, third: Any = None) -> int:
+    first, second = int(first), int(second)
+    if third is not None:
+        return first * 3600 + second * 60 + int(third)
+    return first * 60 + second
+
+
+def _ts_seconds(match: re.Match) -> int:
+    """Content 时间码转秒：有第三段按 h:mm:ss，否则按 mm:ss。"""
+    groups = match.groups()
+    if len(groups) == 6:
+        first, second, third = groups[:3]
+        if first is None:
+            first, second, third = groups[3:]
+    else:
+        first, second, third = groups
+    return _clock_seconds(first, second, third)
+
+
+def _timestamps(text: str) -> list[int]:
+    """收集正文里的时间码：Content 标记，以及链接化之后的「原片 @ h:mm:ss」。"""
+    values = [_ts_seconds(match) for match in _CONTENT_TS_RE.finditer(text)]
+    values.extend(
+        _clock_seconds(*match.groups()) for match in _ORIGINAL_TS_RE.finditer(text)
+    )
+    return values
+
+
+def _section_end(matches: list[re.Match], index: int, text_len: int) -> int:
+    """当前标题的结束位置：下一个同级或更高级标题，避免 H2 在第一个 H3 处被截断。"""
+    level = len(matches[index].group(1))
+    for later in matches[index + 1 :]:
+        if len(later.group(1)) <= level:
+            return later.start()
+    return text_len
+
+
 def parse_sections(markdown: str) -> list[dict]:
-    """按 H2 切章，返回 [{heading, body, chars, start, end}]。"""
+    """解析章节：``## 正文`` 下挂 ``### N.`` 时以小节为章，短内容直接以 H2 为章。
+
+    返回值每项带 ``chapter`` 标记，供密度判定区分真正章节与结论 / 导航 / 术语等辅助节。
+    """
     text = markdown or ""
     matches = list(_HEADING_RE.finditer(text))
+    has_subchapters = False
+    for index, match in enumerate(matches):
+        if len(match.group(1)) != 2:
+            continue
+        if not _BODY_HEADING_RE.match(match.group(2).strip()):
+            continue
+        end = _section_end(matches, index, len(text))
+        if any(
+            len(later.group(1)) == 3 and match.end() <= later.start() < end
+            for later in matches[index + 1 :]
+        ):
+            has_subchapters = True
+            break
+
     sections: list[dict] = []
     for index, match in enumerate(matches):
         if len(match.group(1)) != 2:
             continue
-        start = match.end()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        body = text[start:end]
+        end = _section_end(matches, index, len(text))
+        is_body_heading = bool(_BODY_HEADING_RE.match(match.group(2).strip()))
+        children = (
+            [
+                (child_index, child)
+                for child_index, child in enumerate(matches)
+                if child_index > index
+                and len(child.group(1)) == 3
+                and match.end() <= child.start() < end
+            ]
+            if is_body_heading
+            else []
+        )
+        if children:
+            for child_index, child in children:
+                child_end = _section_end(matches, child_index, len(text))
+                child_end = min(child_end, end)
+                body = text[child.end() : child_end]
+                sections.append(
+                    {
+                        "heading": child.group(2).strip(),
+                        "body": body,
+                        "chars": count_body_chars(body),
+                        "timestamps": _timestamps(child.group(2) + "\n" + body),
+                        "level": 3,
+                        "chapter": True,
+                    }
+                )
+            continue
+        body = text[match.end() : end]
         sections.append(
             {
                 "heading": match.group(2).strip(),
                 "body": body,
                 "chars": count_body_chars(body),
-                "timestamps": [
-                    int(m.group(1)) * 60 + int(m.group(2))
-                    for m in _CONTENT_TS_RE.finditer(body)
-                ],
+                "timestamps": _timestamps(match.group(2) + "\n" + body),
+                "level": 2,
+                # 正文用 H3 分章时，其余 H2（结论 / 导航 / 术语）不是章节；短内容则每个 H2 成章
+                "chapter": not has_subchapters,
             }
         )
     return sections
@@ -186,30 +279,98 @@ def find_repeated_spans(text: str, window: int = _WINDOW) -> list[dict]:
 
 def _normalize_quote(text: str) -> str:
     value = _CONTENT_TS_RE.sub("", text or "")
+    value = _ORIGINAL_TS_RE.sub("", value)
+    value = _BARE_TS_RE.sub("", value)
     value = _MARKDOWN_MARK_RE.sub("", value)
     value = re.sub(r"[…\.]{2,}", "", value)
     return _QUOTE_STRIP_RE.sub("", value).casefold()
 
 
-def extract_quotes(markdown: str) -> list[str]:
-    quotes: list[str] = []
+def _has_quote_marks(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _QUOTE_RES)
+
+
+def _quote_from_line(line: str) -> str:
+    """从一行引用块里取出原话；优先取引号内文本，去掉时间码与列表符号。"""
+    value = line.strip()
+    value = re.sub(r"^\s*[-*]\s*", "", value)
     for pattern in _QUOTE_RES:
-        quotes.extend(match.group(1).strip() for match in pattern.finditer(markdown or ""))
-    for line in (markdown or "").splitlines():
-        stripped = line.strip()
-        if not stripped.startswith(">"):
+        match = pattern.search(value)
+        if match:
+            return match.group(1).strip()
+    value = _CONTENT_TS_RE.sub("", value)
+    value = _ORIGINAL_TS_RE.sub("", value)
+    value = _BARE_TS_RE.sub("", value)
+    value = _MARKDOWN_MARK_RE.sub("", value)
+    return value.strip(" \t-—…")
+
+
+def _is_non_quote_block(lines: list[str]) -> bool:
+    """编者注、提示块、来源元信息、失败提示都不是直引。"""
+    text = "\n".join(lines)
+    plain = _MARKDOWN_MARK_RE.sub("", text).strip()
+    if not plain:
+        return True
+    if "编者注" in text or "本章摘要生成失败" in text or "原片引用" in text:
+        return True
+    if re.search(r"\[!(?:NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]", text, re.IGNORECASE):
+        return True
+    first = next((line.strip() for line in plain.splitlines() if line.strip()), "")
+    if first.startswith(
+        ("时长", "来源", "提示", "注意", "注：", "说明：", "处理：", "原因：", "本章摘要")
+    ):
+        return True
+    return False
+
+
+def _iter_quote_blocks(markdown: str):
+    """按空行切出连续引用块，返回 (块文本行, 块后剩余文本)。"""
+    lines = (markdown or "").splitlines(keepends=True)
+    buffer: list[str] = []
+    offset = 0
+    start = 0
+    for line in lines:
+        if line.lstrip().startswith(">"):
+            if not buffer:
+                start = offset
+            buffer.append(line)
+        else:
+            if buffer:
+                yield [item.lstrip().lstrip(">").strip() for item in buffer], (
+                    start,
+                    offset,
+                    markdown[offset:],
+                )
+                buffer = []
+        offset += len(line)
+    if buffer:
+        yield [item.lstrip().lstrip(">").strip() for item in buffer], (
+            start,
+            offset,
+            "",
+        )
+
+
+def extract_quotes(markdown: str) -> list[str]:
+    """只抽取符合直引格式的引用块：带 ``*Content-[时间码]*`` 或位于章末直引区。"""
+    quotes: list[str] = []
+    for lines, (_, block_end, rest) in _iter_quote_blocks(markdown):
+        if _is_non_quote_block(lines):
             continue
-        value = stripped.lstrip(">").strip()
-        if len(value) < 8 or "原片引用" in value:
+        text = "\n".join(lines)
+        has_marker = bool(_CONTENT_TS_RE.search(text) or _ORIGINAL_TS_RE.search(text))
+        next_heading = _HEADING_RE.search(rest)
+        after_block = rest[: next_heading.start()] if next_heading else rest
+        at_chapter_end = not after_block.strip()
+        if not has_marker and not at_chapter_end:
             continue
-        # 来源链接 / 时间跳转不是直引，避免把元信息当成引用去核对
-        if "http://" in value or "https://" in value or value.startswith(("来源链接", "原片", "来源：")):
-            continue
-        if _CONTENT_TS_RE.search(value):
-            continue
-        if re.match(r"^[-*]\s*\[", value):
-            continue
-        quotes.append(value)
+        for line in lines:
+            if not line.strip() or not _has_quote_marks(line):
+                continue
+            quote = _quote_from_line(line)
+            if len(quote) < 8:
+                continue
+            quotes.append(quote)
     return list(dict.fromkeys(quote for quote in quotes if quote))
 
 
@@ -244,10 +405,13 @@ def check_note_density(
     minutes_list = _chapter_minutes(sections, duration_seconds)
     chapter_reports: list[dict] = []
     for section, minutes in zip(sections, minutes_list):
-        # 只对真正的「章节」做密度判定；一句话结论 / 术语索引这类短节天然字数少
-        is_chapter = bool(section.get("timestamps")) or bool(
-            _CHAPTER_HEADING_RE.search(section["heading"])
-        )
+        # parse_sections 会给真正的章节打标；兼容旧调用方传入手工 section 的情况再退回标题启发
+        if "chapter" in section:
+            is_chapter = bool(section["chapter"])
+        else:
+            is_chapter = bool(section.get("timestamps")) or bool(
+                _CHAPTER_HEADING_RE.search(section["heading"])
+            )
         if not is_chapter:
             continue
         cpm = round(section["chars"] / minutes, 1) if minutes else 0.0

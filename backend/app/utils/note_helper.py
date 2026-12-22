@@ -38,15 +38,29 @@ def replace_content_markers(markdown: str, video_id: str, platform: str = 'bilib
     小红书 / 小宇宙没有稳定的「带 t= 参数」时间跳转（链接形态会变、播客页不认），
     因此这两个平台只输出纯文本 `[mm:ss]`，不生成伪时间链接。
     """
-    # 匹配三种形式：*Content-04:16*、Content-04:16、Content-[04:16]，连同前后星号一起吃掉
-    pattern = r"(?:\*?)Content-(?:\[(\d{2}):(\d{2})\]|(\d{2}):(\d{2}))(?:\*?)"
+    # 匹配三种形式：*Content-04:16*、Content-04:16、Content-[04:16]，连同前后星号一起吃掉；
+    # 超过一小时的视频使用 h:mm:ss，避免只截取后两段。
+    pattern = (
+        r"(?:\*?)Content-(?:\[(\d{1,3}):(\d{2})(?::(\d{2}))?\]"
+        r"|(\d{1,3}):(\d{2})(?::(\d{2}))?)(?:\*?)"
+    )
 
     safe_video_id = video_id
 
     def replacer(match):
-        mm = match.group(1) or match.group(3)
-        ss = match.group(2) or match.group(4)
-        total_seconds = int(mm) * 60 + int(ss)
+        first, second, third = match.group(1, 2, 3)
+        if first is None:
+            first, second, third = match.group(4, 5, 6)
+        first, second = int(first), int(second)
+        if third is None:
+            hours = 0
+            minutes, seconds = first, second
+            label = f"{minutes:02d}:{seconds:02d}"
+        else:
+            hours = first
+            minutes, seconds = second, int(third)
+            label = f"{hours}:{minutes:02d}:{seconds:02d}"
+        total_seconds = hours * 3600 + minutes * 60 + seconds
 
         if platform == 'bilibili':
             video_id = video_id.replace("_p", "?p=")
@@ -59,14 +73,14 @@ def replace_content_markers(markdown: str, video_id: str, platform: str = 'bilib
         elif platform == 'douyin':
             url = f"https://www.douyin.com/video/{video_id}"
             url = f"https://www.douyin.com/video/{safe_video_id}"
-            return f"[原片 @ {mm}:{ss}]({url})"
+            return f"[原片 @ {label}]({url})"
         elif platform in ('xiaohongshu', 'xiaoyuzhou'):
             # 纯文本时间戳：保留可读性，但不生成会 404 的伪跳转链接
-            return f"[{mm}:{ss}]"
+            return f"[{label}]"
         else:
-            return f"({mm}:{ss})"
+            return f"({label})"
 
-        return f"[原片 @ {mm}:{ss}]({url})"
+        return f"[原片 @ {label}]({url})"
 
     return re.sub(pattern, replacer, markdown)
 
