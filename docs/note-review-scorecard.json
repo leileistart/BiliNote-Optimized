@@ -928,6 +928,167 @@
         "D3 分档均围绕 R/M/重复，缺「行文连贯性/摘抄拼接」判据，照抄化只能靠 5 档『每段有主题句』间接判",
         "自检 check_note_density 的时长解析与正文口径与 rubric §8 不一致（298/321、11,241）"
       ]
+    },
+    {
+      "round_id": "R9",
+      "reviewed_at": "2026-12-22",
+      "rubric_version": "v1.3",
+      "prompt_version": "round9",
+      "reviewer": "独立评委（按 rubric v1.3）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round9-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "template": "general-xl / 详细档",
+        "duration_min": 92.6,
+        "body_chars": 12106,
+        "sentences": 355,
+        "paragraphs": 58,
+        "chapter_count": 15
+      },
+      "metrics": {
+        "T_topic_title_ratio": 1.0,
+        "Dmin_chars_per_min": 99.4,
+        "density_range": "99.4-178.0（均 134.0）",
+        "hollow_chapters": 0,
+        "Q_verbatim_quotes": 16,
+        "E_misquotes": 0,
+        "Ts": 0,
+        "M_table_term_defects": 26,
+        "hollow_note": "导航 14 条 vs 正文 15 章",
+        "C_sent": 0.0,
+        "C_chars": 0.0,
+        "paragraph_avg_chars": 208.7,
+        "topic_sentence_ratio": 0.9,
+        "U_no_source_ratio": 0.113,
+        "U_chars_ratio": 0.096,
+        "U_sentences": 40,
+        "U_classes": {
+          "主题句与过渡": {
+            "sentences": 5,
+            "chars": 62
+          },
+          "判断与评价": {
+            "sentences": 32,
+            "chars": 1000
+          },
+          "补写编造": {
+            "sentences": 3,
+            "chars": 115
+          }
+        },
+        "A_narrative_fabrication": 118,
+        "A_fabricated_entities": 3,
+        "template_sentences": 118,
+        "template_sticky_in_tables": 26,
+        "inline_quotes": 299,
+        "inline_quotes_truncated": 299,
+        "rho_retention": 0.985,
+        "g_8gram": 0.9169,
+        "third_person_ratio": 0.0,
+        "deleted_segments": 0,
+        "speaker_turns": 90,
+        "same_label_remaining": 0,
+        "verbatim_md5": "7bb2a818c48030cc0fa1b9094f63dab6",
+        "claim_sentences": 27,
+        "claim_ratio": 0.077,
+        "U_claim": 0.519
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 3,
+          "evidence": "无空洞章、Dmin=99.4 可到 4 档；但 U=11.3% 落 10-20% → 封顶 3",
+          "evidence_ref": "summary.md §12 646字/6.5分"
+        },
+        "D2_structure": {
+          "score": 4,
+          "evidence": "T=15/15；导航 14 条 ≠ 15 章，第 12 条 [1:09:00–1:20:30] 横跨 §12+§13 → 时间码不可跳转",
+          "evidence_ref": "summary.md 18-33 行导航 vs 165-199 行标题"
+        },
+        "D3_readability": {
+          "score": 2,
+          "evidence": "118 处模板骨架（单骨架 10-15 次）、段均 208.7 字；「这一节还有一句值得留下来」15 次",
+          "evidence_ref": "summary.md §1 首段"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "Q=16、E=0、Ts=0；16 条全部可逐字定位，1:11:10 仅少一个「你」不改原意",
+          "evidence_ref": "summary.md 各章 > 引文行"
+        },
+        "D5_integrity": {
+          "score": 2,
+          "evidence": "A>=3（咖啡机/阿西莫夫/汽修店，transcript 均 0）+ 118 处「它解释了前面的取舍」假关联；术语表/存疑混入 26 处模板赘文",
+          "evidence_ref": "summary.md §9/§14/§8、209-255 行"
+        },
+        "D6_verbatim": {
+          "score": 5,
+          "evidence": "rho 0.985、g 0.917、第三人称 0、整段缺失 0、90 话轮带标记、同标签连续 0",
+          "evidence_ref": "verbatim.md md5 7bb2a818…"
+        }
+      },
+      "scores": {
+        "summary_S": 3.24,
+        "verbatim_V": 5.0,
+        "total_T": 3.5,
+        "percent": 70
+      },
+      "weighted_total": 3.5,
+      "percent": 70,
+      "redlines_hit": [
+        "R5",
+        "R6",
+        "R9"
+      ],
+      "redline_detail": {
+        "R5": "299 条内嵌引文 100% 句中截断（「但他们的鸡饭真的很好吃」→原文续 Doordash），各配一句无据关联",
+        "R6": "名词表表头 3 列 + 行尾赘文，18 行全部；存疑 4 条中 3 条被模板句截断",
+        "R9": "15 章全部 ≥90 字/分（最低 99.4）且 U=11.3% > 10%"
+      },
+      "verdict": "fail",
+      "verdict_note": "S=3.24 < 3.75，且 R5/R6/R9 三条红线命中 → 打回。原文侧 V=5 单独可交付。",
+      "delta_vs_previous": {
+        "summary_S": -0.82,
+        "verbatim_V": 0.0,
+        "total_T": -0.7,
+        "percent": -14,
+        "note": "为压 C（98%→0%）把整句照抄改成「引文碎片+模板骨架」，C 归零但 R5/R6/R9 同时被踩"
+      },
+      "self_report_vs_measured": {
+        "C": "0/348=0% vs 0/355=0%（一致）",
+        "段均": "216.3 vs 208.7",
+        "主题句": "100% vs 90%",
+        "密度": "135.3-146.7 vs 99.4-178.0（§12/§13/§14 在区间外）",
+        "U": "10.1% vs 11.3%",
+        "原文": "rho 0.9911 vs 0.9850；g 0.917 vs 0.9169；话轮 89 vs 90"
+      },
+      "v1_4_proposal": {
+        "used_in_scoring": false,
+        "idea": "U 分母限定论断句 + 压缩豁免三元组 + claim_ratio 下限",
+        "claim_definition": "不含引号 且（因果/结论连接词 或 评价词 或 数字）且 不以过渡词开头",
+        "backtest": {
+          "R7": {
+            "claim": 105,
+            "claim_ratio": 0.425,
+            "U_all": 0.858,
+            "U_claim": 0.914,
+            "verdict_change": "none"
+          },
+          "R8": {
+            "claim": 135,
+            "claim_ratio": 0.145,
+            "U_all": 0.003,
+            "U_claim": 0.007,
+            "verdict_change": "none"
+          },
+          "R9": {
+            "claim": 27,
+            "claim_ratio": 0.077,
+            "U_all": 0.113,
+            "U_claim": 0.519,
+            "verdict_change": "would be D1 1 / D5 1（不追溯）"
+          }
+        },
+        "extra": "C 抓不到骨架填空 → 建议加 Tpl（模板骨架重复率）；引文应拆 Q_inline / Q_ok"
+      }
     }
   ],
   "round_template": {
