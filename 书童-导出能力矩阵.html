@@ -60,8 +60,13 @@
 
   <div class="kicker">导出能力 · 矩阵与优先级</div>
   <h1>五种导出：一种能用，两种必 500，两种还没有</h1>
-  <p class="sub">现状核对到方法级：Markdown 前端可用；Word 与 PNG 的方法不存在，接线即 500；PDF 有实现但走 markdown_pdf（内含 PyMuPDF，AGPL），且当前没有任何路由调用；金句图卡完全空白。</p>
-  <div class="meta">依据：backend/app/utils/export.py · BillNote_frontend MarkdownViewer.tsx · requirements.txt　·　只做能力评估，不改代码</div>
+  <p class="sub">现状核对到方法级：Markdown 有两条路径（本地单文件下载、知识库双文件互链），都可用但不一致；Word 与 PNG 的方法不存在，接线即 500；PDF 有实现但走 markdown_pdf（内含 PyMuPDF，AGPL），且当前没有任何路由调用；金句图卡完全空白。</p>
+  <div class="meta">依据：origin/integration/note-style-device @ 67a6f58 · backend/app/utils/export.py · knowledge_export.py · BillNote_frontend　·　只做能力评估，不改代码</div>
+
+  <div class="warn">
+    <b>复核修正（本次）：</b>上一版基于 master，漏掉了分支里的 <code>knowledge_export.py</code>——Obsidian 双文件互链、<code>-原文.md</code>、<code>bili_companion</code> frontmatter、<code>verbatim_file_path</code> 回写都已实现，Markdown 一项因此从「从零补双文件」降级为「收口两条导出路径」。<br>
+    其余结论在 67a6f58 上复核后不变：<code>export.py</code> 仍只有 <code>_to_pdf</code>，<code>_to_html</code> / <code>_to_word</code> / <code>_to_image</code> 仍不存在，且 <code>ExportUtils</code> 仍无任何调用方；PDF 仍走 <code>markdown_pdf</code>（内含 PyMuPDF）。
+  </div>
 
   <div class="lead">
     优先级：<b>Markdown 加固 → PDF（WeasyPrint）→ 金句图卡 → PNG 长图 → Word</b>。<br>
@@ -77,9 +82,9 @@
       <tr>
         <td class="k">Markdown<br><span style="font-weight:400;color:#777168">.md</span></td>
         <td>二次编辑、Obsidian / Notion 归档、喂给其他模型</td>
-        <td class="half">前端可用<br><code>MarkdownViewer.tsx:398</code><br>单文件；文件名直接用视频标题；图片仍是 <code>/static/</code> 路径</td>
-        <td>0.5–1 人日</td>
-        <td>离线打开丢图；标题含 <code>/ : * ?</code> 时下载失败；长标题截断</td>
+        <td class="half">两条路径都已能用<br>① 本地下载：单文件，图片仍指 <code>/static/</code><br>② 知识库导出：总结 + <code>-原文.md</code> 双文件互链（<code>knowledge_export.py</code>）</td>
+        <td>0.3–0.5 人日</td>
+        <td>两条路径的文件名、图片处理、frontmatter 不一致；改后缀会影响已有互链</td>
         <td><span class="p0">P0</span></td>
       </tr>
       <tr>
@@ -133,10 +138,10 @@
 
   <h3>Markdown（P0）</h3>
   <ul>
-    <li><b>现状：</b>前端 <code>Blob</code> 直接下载，文件名取视频标题拼 <code>.md</code>，未做字符清洗；正文里的图片仍是 <code>/static/screenshots/...</code>，换设备打开就是空图。</li>
-    <li><b>顺带说明：</b>仓库里<b>没有</b> Obsidian 双文件互链的实现（全仓库搜不到 obsidian）。如果这是既定能力，需要先补；如果只是外部工作流，文档里不要写成已有。</li>
-    <li><b>做法：</b>文件名清洗（去非法字符、限长 80、空标题回退「未命名」）；导出时把图片转 base64 内联，或输出 zip 并在 md 里用相对路径；若要做双文件，固定为 <code>标题-笔记.md</code> + <code>标题-原文.md</code>，frontmatter 互链。</li>
-    <li><b>验收：</b>断网打开 md，截图仍在；标题含 <code>/ : * ? " &lt; &gt; |</code> 也能正常下载。</li>
+    <li><b>现状（修正）：</b>有两条独立路径。① 本地下载：前端 <code>Blob</code>，文件名取视频标题拼 <code>.md</code>，未清洗非法字符，图片仍指 <code>/static/screenshots/...</code>，换设备打开就丢图。② 知识库导出：<code>knowledge_export.py</code> 写「总结 md + <code>{stem}-原文.md</code>」，frontmatter 用 <code>bili_companion</code> 双向互链，<code>verbatim_file_path</code> 回写数据库，已有幂等写入与冲突另存策略，路由为 <code>POST /api/knowledge/export/{document_id}</code>。</li>
+    <li><b>真实缺口：</b>不是「没有双文件」，而是两条路径口径不一致——本地下载没有 frontmatter 与原文、没有图片内联；知识库导出文件名后缀是 <code>-总结</code> 而非 <code>-笔记</code>；原文未生成时互链字段会缺席，已有文件需要重导才能补上。</li>
+    <li><b>做法：</b>把本地下载收敛到同一套渲染函数（复用 <code>knowledge_export</code> 的 frontmatter 与文件名规则），或至少补齐文件名清洗与图片 base64 内联；后缀 <code>-总结</code> → <code>-笔记</code>，与界面术语对齐。</li>
+    <li><b>验收：</b>断网打开 md，截图仍在；标题含 <code>/ : * ? " &lt; &gt; |</code> 也能下载；两份文件的 frontmatter 互链能互相跳转。</li>
   </ul>
 
   <h3>PDF（P1）</h3>
@@ -190,7 +195,7 @@
 
   <h2><span class="n">04</span>建议的落地顺序</h2>
   <ol class="order">
-    <li><b>Markdown 加固</b>文件名清洗、图片内联、双文件（若要做）｜0.5–1 人日｜无依赖，当天可交付</li>
+    <li><b>Markdown 收口</b>本地下载补文件名清洗与图片内联；后缀 <code>-总结</code> 改 <code>-笔记</code>；两条导出路径统一｜0.3–0.5 人日｜无依赖，当天可交付</li>
     <li><b>决定假功能去留</b>补齐或删除 Word / PNG 的能力声明与菜单项｜0.2 人日｜避免上线 500</li>
     <li><b>PDF 后端</b>WeasyPrint 直连、字体内嵌、分页样式、路由接线｜3–4 人日｜同时摘掉 AGPL 依赖；桌面端打包另计</li>
     <li><b>金句图卡</b>等设计规格 → 前端 canvas 渲染 + 三种尺寸｜2–3 人日｜纯前端，可与 PDF 并行</li>
@@ -216,12 +221,13 @@
     <li><b>Word 是否本期保留</b>——不做就从菜单里删；做则要接受版式有损。</li>
     <li><b>PDF 是否只对 Web 端开放</b>——桌面端要额外解决 GTK 依赖，可延后。</li>
     <li><b>图卡是否要「选中几句」</b>——单句还是多句拼一张，直接决定排版难度与成本（多句要多一套自适应版式）。</li>
-    <li><b>Obsidian 双文件互链是否为既定能力</b>——若是，需要先补实现，再谈加固。</li>
+    <li><b>导出后缀改名是否可接受</b>——<code>-总结</code> 改 <code>-笔记</code> 会改变 Obsidian 里 <code>[[...]]</code> 的目标名，已有文件需重导；若不想动，就保留旧名并在界面注明。</li>
   </ol>
 
   <div class="foot">
     <span>书童 Pageboy · 导出能力矩阵</span>
     <span>依据：export.py（_to_pdf 已实现，_to_html/_to_word/_to_image 缺失）· requirements.txt · MarkdownViewer.tsx</span>
+    <span>复核基线：origin/integration/note-style-device @ 67a6f58</span>
     <span>未改动任何代码</span>
   </div>
 </div>
