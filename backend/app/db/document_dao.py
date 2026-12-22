@@ -127,11 +127,14 @@ def _doc_to_dict(row: Document, relations: dict, include_content: bool = False) 
         "note_depth": row.note_depth,
         "tags": rel["tags"],
         "collections": rel["collections"],
+        "has_verbatim": bool((row.verbatim_content or "").strip()),
+        "verbatim_status": row.verbatim_status,
         "created_at": _dt_iso(row.created_at),
         "updated_at": _dt_iso(row.updated_at),
     }
     if include_content:
         data["content"] = row.content or ""
+        data["verbatim_content"] = row.verbatim_content or ""
     return data
 
 
@@ -147,6 +150,8 @@ def upsert_document(
     language: Optional[str] = None,
     summary: Optional[str] = None,
     content: Optional[str] = None,
+    verbatim_content: Optional[str] = None,
+    verbatim_status: Optional[str] = None,
     note_style_type: Optional[str] = None,
     note_depth: Optional[str] = None,
     created_at: Optional[datetime] = None,
@@ -186,6 +191,10 @@ def upsert_document(
             row.language = language
         if content is not None:
             row.content = content
+        if verbatim_content is not None:
+            row.verbatim_content = verbatim_content
+        if verbatim_status is not None:
+            row.verbatim_status = verbatim_status
         if summary is not None:
             row.summary = summary
         elif content is not None:
@@ -222,6 +231,7 @@ def upsert_document_from_note(
     meta = getattr(note, "audio_meta", None)
     transcript = getattr(note, "transcript", None)
     raw_info = getattr(meta, "raw_info", None) or {}
+    verbatim = getattr(note, "verbatim", None) or {}
     source_url = video_url
     if not source_url and isinstance(raw_info, dict):
         source_url = raw_info.get("webpage_url") or raw_info.get("original_url")
@@ -236,6 +246,8 @@ def upsert_document_from_note(
         source_url=source_url,
         language=getattr(transcript, "language", None),
         content=getattr(note, "markdown", None),
+        verbatim_content=verbatim.get("markdown") if isinstance(verbatim, dict) else None,
+        verbatim_status=verbatim.get("status") if isinstance(verbatim, dict) else None,
         note_style_type=note_style_type,
         note_depth=note_depth,
     )

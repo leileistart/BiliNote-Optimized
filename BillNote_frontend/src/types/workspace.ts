@@ -62,6 +62,22 @@ export interface NoteVersion {
   created_at: string
 }
 
+/** 书面原文（第二份产出）：status=ok|partial|failed|skipped */
+export interface VerbatimNote {
+  status: string
+  markdown?: string | null
+  file?: string
+  ratio?: number
+  source_chars?: number
+  output_chars?: number
+  degraded_blocks?: number[]
+  qa?: Record<string, any>
+  error?: string | null
+  retryable?: boolean
+  reason?: string
+  message?: string
+}
+
 export interface WorkspaceDocument {
   id: string
   /** 对应生成任务 id（RAG 问答按 task_id 建索引） */
@@ -86,6 +102,9 @@ export interface WorkspaceDocument {
   /** 笔记类型 / 深度（P1） */
   noteStyleType?: string
   noteDepth?: string
+  /** 书面原文（笔记库详情页返回） */
+  verbatimContent?: string
+  verbatimStatus?: string
   segments: NoteSegment[]
   tags: string[]
   source: DataSource
@@ -148,6 +167,8 @@ export interface NoteViewTask {
   platform: string
   /** 内容形态：video / images / audio */
   mediaType?: string
+  /** 书面原文：总结页与笔记库详情页共用 */
+  verbatim?: VerbatimNote | null
   formData: {
     video_url: string
     link?: boolean

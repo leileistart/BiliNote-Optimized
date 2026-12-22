@@ -353,6 +353,8 @@ def register_document_from_note(
         language=meta["language"],
         summary=summary,
         content=payload.get("markdown") or None,
+        verbatim_content=(payload.get("verbatim") or {}).get("markdown"),
+        verbatim_status=(payload.get("verbatim") or {}).get("status"),
         key_points=key_points,
         quotes=quotes,
         status="processed",
@@ -408,7 +410,11 @@ def has_agent_block(text: str) -> bool:
     return AGENT_BEGIN in text and AGENT_END in text
 
 
-def render_frontmatter(document: Dict[str, Any], processed_at: datetime) -> str:
+def render_frontmatter(
+    document: Dict[str, Any],
+    processed_at: datetime,
+    extra: Optional[Dict[str, Any]] = None,
+) -> str:
     platform = document.get("platform") or ""
     frontmatter = {
         "title": document.get("title") or "",
@@ -425,8 +431,11 @@ def render_frontmatter(document: Dict[str, Any], processed_at: datetime) -> str:
         "bili_schema": BILI_SCHEMA,
         "bili_id": document.get("document_id") or "",
         "bili_task_id": document.get("task_id") or document.get("document_id") or "",
+        "bili_kind": "summary",
         "status": document.get("status") or "processed",
     }
+    if extra:
+        frontmatter.update({key: value for key, value in extra.items() if value is not None})
     yaml_text = yaml.safe_dump(
         frontmatter,
         allow_unicode=True,
@@ -718,6 +727,8 @@ class ObsidianExporter:
             source_url=meta["url"] or None,
             language=meta["language"] or None,
             content=payload.get("markdown") or None,
+            verbatim_content=(payload.get("verbatim") or {}).get("markdown"),
+            verbatim_status=(payload.get("verbatim") or {}).get("status"),
             db=db,
         )
         return updated or document
@@ -762,6 +773,68 @@ class ObsidianExporter:
                 logger.warning(f"回写文档元信息失败（不影响导出）: {e}")
         return document
 
+    def _write_verbatim_file(
+        self,
+        *,
+        target: Path,
+        document: Dict[str, Any],
+        markdown: str,
+        processed_at: datetime,
+        verbatim: Dict[str, Any],
+        summary_stem: str,
+    ) -> Tuple[Optional[Path], str, str]:
+        """写同目录的 `{summary_stem}-原文.md`，失败只返回状态不抛异常。"""
+        verbatim_target = target.with_name(f"{target.stem}-原文.md")
+        extra = {
+            "bili_schema": "bilinote.verbatim/v1",
+            "bili_kind": "verbatim",
+            "bili_companion": f"[[{summary_stem}]]",
+            "verbatim_ratio": verbatim.get("ratio"),
+            "verbatim_status": verbatim.get("status") or "ok",
+        }
+        frontmatter = render_frontmatter(document, processed_at, extra)
+        new_file = render_new_file(frontmatter, markdown.strip())
+        status = STATUS_SUCCESS
+        message = ""
+        needs_write = True
+
+        if verbatim_target.exists():
+            try:
+                existing = verbatim_target.read_text(encoding="utf-8")
+            except OSError as exc:
+                return None, STATUS_FAILED, f"读取已有原文失败：{exc}"
+            if find_system_block(existing) is not None:
+                final_text, mode = apply_system_update(
+                    existing, frontmatter, markdown.strip(), document
+                )
+                if mode == STATUS_PARTIAL:
+                    status = STATUS_PARTIAL
+                    message = "原文系统标记缺失，已追加新区块"
+                elif final_text == existing:
+                    needs_write = False
+                    message = "原文内容未变化，已幂等保留"
+                else:
+                    final_text = final_text
+                    message = "已原地更新原文系统区块"
+            elif _sha256(existing) == _sha256(new_file):
+                final_text = existing
+                needs_write = False
+                message = "原文内容未变化，已幂等跳过写入"
+            else:
+                verbatim_target = _next_version_path(verbatim_target)
+                final_text = new_file
+                status = STATUS_CONFLICT
+                message = f"原文目标文件没有系统标记且内容不同，已另存为 {verbatim_target.name}"
+        else:
+            final_text = new_file
+
+        if needs_write:
+            try:
+                _atomic_write(verbatim_target, final_text)
+            except OSError as exc:
+                return None, STATUS_FAILED, f"写入原文文件失败：{exc}"
+        return verbatim_target, status, message
+
     def export_document(
         self,
         document_id: str,
@@ -782,6 +855,26 @@ class ObsidianExporter:
         if not body.strip():
             return self._fail(document["document_id"], "笔记正文为空，无法导出", db=db)
 
+        verbatim = payload.get("verbatim") if isinstance(payload.get("verbatim"), dict) else {}
+        verbatim_markdown = str(verbatim.get("markdown") or "").strip()
+        verbatim_status = str(
+            verbatim.get("status") or document.get("verbatim_status") or ""
+        ).strip()
+        if not verbatim_markdown:
+            verbatim_markdown = str(document.get("verbatim_content") or "").strip()
+        if not verbatim_markdown and verbatim.get("file"):
+            try:
+                candidate = Path(str(verbatim["file"]))
+                if not candidate.is_absolute():
+                    candidate = self.note_output_dir / candidate.name
+                if candidate.is_file():
+                    verbatim_markdown = candidate.read_text(encoding="utf-8").strip()
+            except OSError:
+                verbatim_markdown = ""
+        if not verbatim_status and verbatim_markdown:
+            verbatim_status = "ok"
+        verbatim_available = bool(verbatim_markdown) and verbatim_status in ("ok", "partial")
+
         try:
             document = self._refresh_document_from_payload(document, payload, db=db)
         except Exception as e:
@@ -797,7 +890,9 @@ class ObsidianExporter:
         slug = slugify(document.get("title") or "")
         target = build_target_path(Path(vault_path), folder, processed_at, slug)
 
-        frontmatter = render_frontmatter(document, processed_at)
+        companion_name = f"{target.stem}-原文"
+        summary_extra = {"bili_companion": f"[[{companion_name}]]"} if verbatim_available else {}
+        frontmatter = render_frontmatter(document, processed_at, summary_extra)
         system_content = render_system_content(document, body, segments)
         new_file = render_new_file(frontmatter, system_content)
 
@@ -902,6 +997,38 @@ class ObsidianExporter:
                 )
 
         content_hash = _sha256(final_text)
+
+        # ---- 书面原文：同目录第二份文件，与总结互相链接 ----
+        verbatim_file_path = ""
+        verbatim_status_result = ""
+        verbatim_error = ""
+        if verbatim_available:
+            verbatim_target, verbatim_status_result, verbatim_error = self._write_verbatim_file(
+                target=target,
+                document=document,
+                markdown=verbatim_markdown,
+                processed_at=processed_at,
+                verbatim=verbatim,
+                summary_stem=target.stem,
+            )
+            if verbatim_target is not None:
+                verbatim_file_path = str(verbatim_target)
+                if verbatim_status_result == STATUS_CONFLICT:
+                    status = STATUS_CONFLICT
+                    conflict = True
+                    message = (
+                        f"{message}；原文目标文件没有系统标记且内容不同，"
+                        f"已另存为 {verbatim_target.name}"
+                    )
+                elif verbatim_status_result == STATUS_PARTIAL:
+                    if status == STATUS_SUCCESS:
+                        status = STATUS_PARTIAL
+                    message = f"{message}；原文系统标记缺失，已追加新区块"
+        else:
+            reason = verbatim.get("reason") or verbatim_status or "未生成"
+            verbatim_error = f"书面原文不可用（{reason}）"
+            message = f"{message}；书面原文未生成，仅导出总结"
+
         try:
             knowledge_dao.add_export_record(
                 document_id=document["document_id"],
@@ -909,6 +1036,7 @@ class ObsidianExporter:
                 status=status,
                 content_hash=content_hash,
                 error=message if status in (STATUS_CONFLICT, STATUS_PARTIAL) else "",
+                verbatim_file_path=verbatim_file_path,
                 db=db,
             )
         except Exception as e:
@@ -922,8 +1050,11 @@ class ObsidianExporter:
             "bili_task_id": document.get("task_id") or document["document_id"],
             "status": status,
             "file_path": str(target),
+            "verbatim_file_path": verbatim_file_path,
+            "verbatim_status": verbatim_status_result or (verbatim_status if verbatim_available else ""),
             "message": message,
             "error": message if status in (STATUS_CONFLICT, STATUS_PARTIAL) else "",
+            "verbatim_error": verbatim_error,
             "content_hash": content_hash,
             "exported_at": exported_at,
             "conflict": conflict,

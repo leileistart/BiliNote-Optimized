@@ -146,7 +146,7 @@ export const useTaskPolling = (interval = 1500) => {
           if (status === 'SUCCESS') {
             // 只在「第一次变成功」时写结果，避免重复创建 markdown 版本、重复弹 toast
             if (statusChanged) {
-              const { markdown, transcript, audio_meta } = result || {}
+              const { markdown, transcript, audio_meta, verbatim } = result || {}
               toast.success('笔记生成成功')
               updateTaskContent(task.id, {
                 status,
@@ -156,6 +156,7 @@ export const useTaskPolling = (interval = 1500) => {
                 markdown,
                 transcript,
                 audioMeta: audio_meta,
+                verbatim: verbatim ?? null,
                 mediaType: incomingMediaType ?? task.mediaType,
                 lastProgressAt: last_progress_at,
                 artifacts,
@@ -165,7 +166,7 @@ export const useTaskPolling = (interval = 1500) => {
               })
             } else if (hadConnectionLoss) {
               // 断线期间任务其实已经完成：补一次收尾，把「状态未知」撤掉
-              const { markdown, transcript, audio_meta } = result || {}
+              const { markdown, transcript, audio_meta, verbatim } = result || {}
               updateTaskContent(task.id, {
                 status,
                 sub,
@@ -174,6 +175,7 @@ export const useTaskPolling = (interval = 1500) => {
                 markdown,
                 transcript,
                 audioMeta: audio_meta,
+                verbatim: verbatim ?? null,
                 mediaType: incomingMediaType ?? task.mediaType,
                 lastProgressAt: last_progress_at,
                 artifacts,

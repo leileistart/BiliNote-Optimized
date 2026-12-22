@@ -12,6 +12,7 @@ import rehypeSlug from 'rehype-slug'
 import 'katex/dist/katex.min.css'
 import { useTaskStore } from '@/store/taskStore'
 import { exportNoteToVault } from '@/services/knowledge'
+import { retryVerbatim } from '@/services/note'
 import { MarkdownHeader } from '@/pages/HomePage/components/MarkdownHeader.tsx'
 import TranscriptViewer from '@/pages/HomePage/components/transcriptViewer.tsx'
 import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent.tsx'
@@ -27,7 +28,7 @@ import {
   type NoteImageItem,
 } from './note-reading/reading'
 import { createMarkdownComponents, remarkOriginTimestamp } from './note-reading/markdown'
-import type { NoteViewTask } from '@/types/workspace'
+import type { NoteViewTask, VerbatimNote } from '@/types/workspace'
 
 interface VersionNote {
   ver_id: string
@@ -68,6 +69,10 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   const [showChat, setShowChat] = useState<false | 'half' | 'full'>(false)
   const [viewMode, setViewMode] = useState<'map' | 'preview'>('preview')
   const [addingToKnowledge, setAddingToKnowledge] = useState(false)
+  /** 总结 / 书面原文切换；两种视图共用同一套正文排版 */
+  const [viewTab, setViewTab] = useState<'summary' | 'verbatim'>('summary')
+  const [verbatimOverride, setVerbatimOverride] = useState<VerbatimNote | null>(null)
+  const [retryingVerbatim, setRetryingVerbatim] = useState(false)
 
   const [toc, setToc] = useState<TocItem[]>([])
   const [activeId, setActiveId] = useState('')
@@ -86,11 +91,17 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   // 确保baseURL没有尾部斜杠
   const baseURL = (String(import.meta.env.VITE_API_BASE_URL || '').replace('/api', '') || '').replace(/\/$/, '')
   const storeTask = useTaskStore(state => state.getCurrentTask())
+  const updateTaskContent = useTaskStore(state => state.updateTaskContent)
   const currentTask = task || storeTask
   const taskStatus = currentTask?.status || 'PENDING'
   const isMultiVersion = Array.isArray(currentTask?.markdown)
 
-  const preparedContent = useMemo(() => prepareNoteMarkdown(selectedContent), [selectedContent])
+  const verbatim = verbatimOverride || currentTask?.verbatim || null
+  const verbatimStatus = verbatim?.status || ''
+  const verbatimMarkdown = viewTab === 'verbatim' ? String(verbatim?.markdown || '') : ''
+  const displayContent = viewTab === 'verbatim' ? verbatimMarkdown : selectedContent
+
+  const preparedContent = useMemo(() => prepareNoteMarkdown(displayContent), [displayContent])
   const gallery = useMemo(() => buildImageGallery(preparedContent, baseURL), [preparedContent, baseURL])
 
   const openImage = useCallback(
@@ -130,6 +141,10 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
     () => createMarkdownComponents({ baseUrl: baseURL, dark: isDark, onOpenImage: openImage }),
     [baseURL, isDark, openImage],
   )
+
+  useEffect(() => {
+    if (viewTab === 'verbatim' && !verbatimMarkdown) setViewTab('summary')
+  }, [viewTab, verbatimMarkdown])
 
   // 多版本内容处理
   useEffect(() => {
@@ -209,7 +224,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   }, [toc])
 
   useEffect(() => {
-    if (viewMode !== 'preview' || !selectedContent) {
+    if (viewMode !== 'preview' || !displayContent) {
       setToc([])
       setActiveId('')
       return
@@ -218,17 +233,17 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
     // 首次渲染后标题 id 才落进 DOM，下一帧再取一次兜底
     const raf = requestAnimationFrame(() => collectToc())
     return () => cancelAnimationFrame(raf)
-  }, [selectedContent, viewMode, collectToc])
+  }, [displayContent, viewMode, collectToc])
 
   useEffect(() => {
     updateActiveHeading()
   }, [toc, updateActiveHeading])
 
-  // 切换笔记时收起上一页留下的灯箱和目录抽屉
+  // 切换笔记 / 视图时收起上一页留下的灯箱和目录抽屉
   useEffect(() => {
     setLightbox(null)
     setTocDrawerOpen(false)
-  }, [selectedContent])
+  }, [displayContent])
 
   useEffect(() => {
     const scroller = scrollRef.current
@@ -265,8 +280,8 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(selectedContent)
-      toast.success('已复制 Markdown')
+      await navigator.clipboard.writeText(displayContent)
+      toast.success(viewTab === 'verbatim' ? '已复制书面原文' : '已复制 Markdown')
     } catch {
       toast.error('复制失败')
     }
@@ -274,15 +289,47 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
 
   const handleDownload = () => {
     const name = currentTask?.audioMeta.title || 'note'
-    const blob = new Blob([selectedContent], { type: 'text/markdown;charset=utf-8' })
+    const suffix = viewTab === 'verbatim' ? '-原文' : '-总结'
+    const blob = new Blob([displayContent], { type: 'text/markdown;charset=utf-8' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `${name}.md`
+    link.download = `${name}${suffix}.md`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     // 等下载真正开始后再释放，避免部分浏览器拿到空文件
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+
+  const handleViewTabChange = useCallback(
+    (tab: 'summary' | 'verbatim') => {
+      setViewTab(tab)
+      if (tab === 'verbatim' && viewMode === 'map') setViewMode('preview')
+    },
+    [viewMode],
+  )
+
+  const handleRetryVerbatim = async () => {
+    const taskId = currentTask?.id || documentId
+    if (!taskId || retryingVerbatim) return
+    setRetryingVerbatim(true)
+    try {
+      const data = await retryVerbatim(taskId)
+      const next: VerbatimNote | undefined = data?.verbatim
+      if (!next) throw new Error('后端未返回书面原文')
+      setVerbatimOverride(next)
+      updateTaskContent(taskId, { verbatim: next }, { force: true })
+      if (next.status === 'failed') {
+        toast.error(next.error || '书面原文仍然生成失败')
+      } else {
+        toast.success('书面原文已重新生成')
+        setViewTab('verbatim')
+      }
+    } catch (error: any) {
+      toast.error(error?.msg || error?.message || '重试书面原文失败')
+    } finally {
+      setRetryingVerbatim(false)
+    }
   }
 
   const handleAddToKnowledge = async () => {
@@ -343,7 +390,7 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   }
 
   const hasContent =
-    Boolean(selectedContent) && selectedContent !== 'loading' && selectedContent !== 'empty'
+    Boolean(displayContent) && displayContent !== 'loading' && displayContent !== 'empty'
   const tocVisible = hasContent && viewMode === 'preview' && toc.length > 1 && !showTranscribe && showChat !== 'half'
   const hasTranscript = Boolean(currentTask?.transcript?.segments?.length)
 
@@ -378,6 +425,12 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
         onOpenToc={() => setTocDrawerOpen(true)}
         onAddToKnowledge={currentTask ? handleAddToKnowledge : undefined}
         addingToKnowledge={addingToKnowledge}
+        verbatimStatus={verbatimStatus}
+        viewTab={viewTab}
+        onViewTabChange={handleViewTabChange}
+        onRetryVerbatim={handleRetryVerbatim}
+        retryingVerbatim={retryingVerbatim}
+        disableMindmap={viewTab === 'verbatim'}
       />
 
       {viewMode === 'map' ? (

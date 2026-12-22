@@ -1,0 +1,512 @@
+"""书面原文（verbatim）第二份产出的离线测试。
+
+覆盖用户拍板的硬要求：默认双产物、保留率 / 8-gram、第三人称与整段删除拒绝、
+原文失败不阻断任务、单独重试、Obsidian 双文件互链、密度脚本判定。
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+import yaml
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.db.engine import Base
+from app.models.audio_model import AudioDownloadResult
+from app.services import note as note_service
+
+# 全量 pytest 里有个别用例会替换 sys.modules["app.models.*"]，这里从已加载的
+# note 模块取真实类型，避免收集顺序导致 ImportError。
+TranscriptResult = note_service.TranscriptResult
+TranscriptSegment = note_service.TranscriptSegment
+from app.services.knowledge_config_manager import KnowledgeConfigManager
+from app.services.knowledge_export import ObsidianExporter, register_document_from_note, slugify
+from app.services.note_density import check_note_density
+from app.services.verbatim import VerbatimGenerator
+from app.services.verbatim.retry import VerbatimRetryError, retry_verbatim
+
+SENTENCES = [
+    "我们先用 Docker 部署 FastAPI 项目，需要确认 Docker 版本在 24 以上，否则 Compose 写法会不一样。",
+    "Dockerfile 只有三步，关键是依赖缓存的顺序，先复制依赖清单再安装，最后复制其余代码。",
+    "如果顺序反了，每次改代码都会重新安装依赖，构建会非常慢，这一点我在实际项目里踩过坑。",
+    "运行容器前要检查端口映射和环境变量，确认数据库地址与密钥都通过环境变量注入，不要写死。",
+    "最后还要检查日志和健康检查接口，确认容器启动后能正常返回，否则要回滚到上一个镜像版本。",
+]
+
+
+def make_transcript(sentences=None, step=20.0) -> TranscriptResult:
+    items = sentences or SENTENCES
+    segments = [
+        TranscriptSegment(start=index * step, end=index * step + step - 1, text=text)
+        for index, text in enumerate(items)
+    ]
+    return TranscriptResult(language="zh", full_text="\n".join(items), segments=segments)
+
+
+def make_audio(duration=120.0) -> AudioDownloadResult:
+    return AudioDownloadResult(
+        file_path="",
+        title="Docker 部署 FastAPI",
+        duration=duration,
+        cover_url=None,
+        platform="bilibili",
+        video_id="v1",
+        raw_info={},
+        media_type="video",
+    )
+
+
+class FakeLLM:
+    """给 VerbatimGenerator 的最小补全实现，按顺序返回预置 JSON。"""
+
+    def __init__(self, payloads, *, model="fake-model"):
+        self.payloads = list(payloads)
+        self.calls = 0
+        self.model_name = model
+
+    def complete(self, messages, temperature=None):
+        self.calls += 1
+        payload = self.payloads[min(self.calls - 1, len(self.payloads) - 1)]
+        if isinstance(payload, Exception):
+            raise payload
+        if isinstance(payload, str):
+            return payload
+        return json.dumps(payload, ensure_ascii=False)
+
+
+def block_payload(paragraphs, heading="环境与镜像构建", dropped=None):
+    return {
+        "heading": heading,
+        "paragraphs": [
+            {"ts": f"{index * 20 // 60:02d}:{index * 20 % 60:02d}", "text": text}
+            for index, text in enumerate(paragraphs)
+        ],
+        "dropped": dropped or [],
+        "uncertain": [],
+    }
+
+
+def test_generator_keeps_information_and_meets_hard_metrics():
+    transcript = make_transcript()
+    payload = block_payload(SENTENCES)
+    llm = FakeLLM([payload])
+
+    result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
+
+    assert result.status == "ok"
+    assert result.ratio >= 0.78
+    assert result.qa["eight_gram"] >= 0.70
+    assert result.qa["retention"] >= 0.78
+    assert result.degraded_blocks == []
+    assert "*Content-[00:00]*" in result.markdown
+    assert SENTENCES[0] in result.markdown
+
+
+def test_low_retention_output_is_rejected_then_degraded_to_faithful_cleanup():
+    transcript = make_transcript()
+    summary_like = block_payload(["我们做了测试，效果不错。"])
+    llm = FakeLLM([summary_like, summary_like])
+
+    result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
+
+    # 两次都不满足保留率 → 降级为确定性轻清洗，信息不能丢
+    assert llm.calls == 2
+    assert result.status == "partial"
+    assert result.degraded_blocks == [0]
+    assert result.ratio >= 0.78
+    assert any("保留率" in warning for warning in result.qa["warnings"])
+    assert "Dockerfile 只有三步" in result.markdown
+
+
+def test_third_person_rewrite_is_rejected():
+    source = [
+        "我觉得这个方案可行，因为我们的测试数据表明延迟下降了百分之三十，这个结论我比较确定。",
+        "我们下周会把这个方案推广到另外两个业务线，先观察一周的稳定性，再决定是否继续扩容。",
+        "我个人更担心的是运维成本，如果监控跟不上，出了问题很难快速定位，这一点必须提前准备。",
+        "最后我想提醒大家，上线前一定要做压测，不要只看平均值，尾延迟才是最容易被忽略的指标。",
+    ]
+    transcript = make_transcript(source)
+    rewritten = block_payload(
+        [
+            "他表示这个方案可行，因为测试数据表明延迟下降了百分之三十。",
+            "该团队下周会把这个方案推广到另外两个业务线，先观察一周的稳定性。",
+            "作者更担心的是运维成本，如果监控跟不上，出了问题很难快速定位。",
+            "视频中提到上线前一定要做压测，不要只看平均值，尾延迟才是最容易被忽略的指标。",
+        ]
+    )
+    llm = FakeLLM([rewritten, rewritten])
+
+    result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
+
+    assert result.status == "partial"
+    assert result.degraded_blocks == [0]
+    assert any("第三人称" in warning for warning in result.qa["warnings"])
+    assert "我觉得这个方案可行" in result.markdown
+
+
+def test_deleting_a_whole_segment_is_rejected():
+    transcript = make_transcript()
+    partial = block_payload([SENTENCES[0], SENTENCES[1], SENTENCES[2]])
+    llm = FakeLLM([partial, partial])
+
+    result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
+
+    assert result.status == "partial"
+    assert result.degraded_blocks == [0]
+    assert any("整段删除" in warning for warning in result.qa["warnings"])
+    assert SENTENCES[3] in result.markdown
+
+
+class FakeDownloader:
+    media_type = "video"
+
+    def download_subtitles(self, *args, **kwargs):
+        return None
+
+    def download(self, *args, **kwargs):
+        return make_audio()
+
+
+class SummaryGPT:
+    model = "fake-model"
+
+    def __init__(self, verbatim_payload, *, fail_verbatim=False):
+        self.verbatim_payload = verbatim_payload
+        self.fail_verbatim = fail_verbatim
+        self.summarize_calls = 0
+        self.complete_calls = 0
+
+    def summarize(self, source, on_chunk=None):
+        self.summarize_calls += 1
+        return "## 一句话结论\n\nDocker 部署要先确认版本与依赖缓存顺序。"
+
+    def complete_text(self, messages, **kwargs):
+        self.complete_calls += 1
+        if self.fail_verbatim:
+            raise RuntimeError("verbatim backend down")
+        return json.dumps(self.verbatim_payload, ensure_ascii=False)
+
+
+def _make_generator(monkeypatch, note_dir: Path, transcript, gpt):
+    generator = note_service.NoteGenerator.__new__(note_service.NoteGenerator)
+    generator.model_size = "tiny"
+    generator.device = None
+    generator.transcriber_type = "fast-whisper"
+    generator.transcriber = None
+    generator.video_path = None
+    generator.video_img_urls = []
+    generator._run_token = None
+    generator._task_id = None
+    generator._long_video_degradation = None
+    generator._long_video_chapters = []
+    generator._density_result = None
+    generator._get_downloader = lambda platform: FakeDownloader()
+    generator._get_gpt = lambda model_name, provider_id: gpt
+    generator._get_transcript = lambda **kwargs: transcript
+    generator._save_metadata = lambda **kwargs: None
+    generator._update_status = lambda *args, **kwargs: None
+    generator._emit_event = lambda *args, **kwargs: None
+    monkeypatch.setattr(note_service, "NOTE_OUTPUT_DIR", note_dir)
+    monkeypatch.setenv("NOTE_OUTPUT_DIR", str(note_dir))
+    return generator
+
+
+def test_note_generation_writes_two_products(monkeypatch, tmp_path):
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+    transcript = make_transcript()
+    gpt = SummaryGPT(block_payload(SENTENCES))
+    generator = _make_generator(monkeypatch, note_dir, transcript, gpt)
+
+    result = generator.generate(
+        video_url="https://www.bilibili.com/video/BV1xx411c7mD",
+        platform="bilibili",
+        task_id="task-two-products",
+        model_name="fake-model",
+        provider_id="p1",
+    )
+
+    assert result is not None
+    assert result.verbatim["status"] == "ok"
+    assert result.verbatim["markdown"]
+    verbatim_file = note_dir / "task-two-products.verbatim.md"
+    assert verbatim_file.exists()
+    assert verbatim_file.read_text(encoding="utf-8") == result.verbatim["markdown"]
+
+    payload = json.loads((note_dir / "task-two-products.json").read_text(encoding="utf-8"))
+    assert "## 一句话结论" in payload["markdown"]
+    assert payload["verbatim"]["status"] == "ok"
+    assert payload["verbatim"]["ratio"] >= 0.78
+    assert payload["verbatim"]["qa"]["eight_gram"] >= 0.70
+
+
+def test_verbatim_failure_does_not_fail_the_note(monkeypatch, tmp_path):
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+    transcript = make_transcript()
+
+    class BrokenGenerator:
+        def __init__(self, **kwargs):
+            raise RuntimeError("verbatim unavailable")
+
+    monkeypatch.setattr(note_service, "VerbatimGenerator", BrokenGenerator)
+    gpt = SummaryGPT(block_payload(SENTENCES))
+    generator = _make_generator(monkeypatch, note_dir, transcript, gpt)
+
+    result = generator.generate(
+        video_url="https://www.bilibili.com/video/BV1xx411c7mD",
+        platform="bilibili",
+        task_id="task-verbatim-failed",
+        model_name="fake-model",
+        provider_id="p1",
+    )
+
+    assert result is not None
+    assert "## 一句话结论" in result.markdown
+    assert result.verbatim["status"] == "failed"
+    assert result.verbatim["retryable"] is True
+    payload = json.loads((note_dir / "task-verbatim-failed.json").read_text(encoding="utf-8"))
+    assert payload["verbatim"]["status"] == "failed"
+
+
+def test_retry_verbatim_only_reruns_verbatim(tmp_path):
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+    transcript = make_transcript()
+    result_payload = {
+        "markdown": "## 一句话结论\n\nDocker 部署要先确认版本。",
+        "transcript": {
+            "language": "zh",
+            "full_text": transcript.full_text,
+            "segments": [
+                {"start": seg.start, "end": seg.end, "text": seg.text}
+                for seg in transcript.segments
+            ],
+        },
+        "audio_meta": {
+            "file_path": "",
+            "title": "Docker 部署 FastAPI",
+            "duration": 120,
+            "cover_url": None,
+            "platform": "bilibili",
+            "video_id": "v1",
+            "raw_info": {},
+            "media_type": "video",
+        },
+        "verbatim": {"status": "failed", "markdown": None, "retryable": True},
+    }
+    (note_dir / "retry-task.json").write_text(
+        json.dumps(result_payload, ensure_ascii=False), encoding="utf-8"
+    )
+
+    llm = FakeLLM([block_payload(SENTENCES)])
+    payload = retry_verbatim("retry-task", adapter=llm, note_dir=note_dir)
+
+    assert payload["status"] == "ok"
+    assert payload["model"] == "fake-model"
+    assert llm.calls >= 1
+    updated = json.loads((note_dir / "retry-task.json").read_text(encoding="utf-8"))
+    assert updated["verbatim"]["status"] == "ok"
+    assert (note_dir / "retry-task.verbatim.md").exists()
+    # 总结没有重跑
+    assert updated["markdown"] == result_payload["markdown"]
+
+
+def test_retry_verbatim_requires_transcript(tmp_path):
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+    (note_dir / "no-transcript.json").write_text(
+        json.dumps({"markdown": "## 总结\n\n内容"}, ensure_ascii=False), encoding="utf-8"
+    )
+    with pytest.raises(VerbatimRetryError):
+        retry_verbatim("no-transcript", adapter=FakeLLM([block_payload(SENTENCES)]), note_dir=note_dir)
+
+
+MARKDOWN = """## 一句话结论
+
+Docker 部署先确认版本与依赖缓存顺序。
+
+## 术语与数字
+
+暂无
+
+## 章节详解
+
+Dockerfile 只有三步，关键是先复制依赖清单再安装，最后复制其余代码，这样能利用缓存。
+
+Dockerfile 只有三步，关键是先复制依赖清单再安装，最后复制其余代码，这样能利用缓存。
+
+> 「这句话在转写里根本不存在，只是一句编造的引用。」
+
+占位符 {term} 还没有替换。
+"""
+
+
+def test_density_check_flags_empty_shell_repeat_placeholder_and_fake_quote():
+    result = check_note_density(
+        MARKDOWN,
+        transcript_text="Dockerfile 只有三步，关键是先复制依赖清单再安装，最后复制其余代码。",
+        duration_seconds=180,
+        require_quotes=True,
+    )
+
+    codes = {item["code"] for item in result["violations"]}
+    assert result["passed"] is False
+    assert "empty_shell" in codes
+    assert "repeated_span" in codes
+    assert "placeholder" in codes
+    assert "quote_not_locatable" in codes
+    assert result["checks"]["empty_shell_sections"] == ["术语与数字"]
+    assert result["checks"]["repeated_spans"]
+
+
+def test_density_check_passes_clean_note():
+    markdown = """## 一句话结论
+
+Docker 部署先确认版本与依赖缓存顺序。
+
+## 章节详解
+
+Dockerfile 只有三步，先复制依赖清单再安装，最后复制其余代码。
+
+> 「先复制依赖清单再安装」
+
+## 行动建议
+
+先在本地跑通构建，再上服务器。
+"""
+    result = check_note_density(
+        markdown,
+        transcript_text="Dockerfile 只有三步，先复制依赖清单再安装，最后复制其余代码。",
+        duration_seconds=180,
+        min_cpm=1,
+        max_cpm=1000,
+    )
+    assert result["passed"] is True
+
+
+@pytest.fixture()
+def db(tmp_path):
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False}
+    )
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, autocommit=False, autoflush=False)()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_obsidian_export_writes_two_linked_files(tmp_path, db):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+
+    note = {
+        "markdown": MARKDOWN.replace("暂无", "Docker 版本、缓存、端口映射"),
+        "transcript": {
+            "language": "zh",
+            "full_text": "Dockerfile 只有三步，先复制依赖清单再安装。",
+            "segments": [
+                {"start": 0, "end": 5, "text": "Dockerfile 只有三步，先复制依赖清单再安装。"}
+            ],
+        },
+        "audio_meta": {
+            "file_path": "",
+            "title": "Docker 部署 FastAPI",
+            "duration": 300,
+            "cover_url": "",
+            "platform": "bilibili",
+            "video_id": "v1",
+            "raw_info": {"webpage_url": "https://www.bilibili.com/video/BV1xx411c7mD"},
+            "media_type": "video",
+        },
+        "verbatim": {
+            "schema": "bilinote.verbatim/v1",
+            "status": "ok",
+            "markdown": "## 环境与镜像构建\n\n我们先用 Docker 部署 FastAPI 项目，需要确认版本。",
+            "ratio": 0.86,
+        },
+    }
+    task_id = "task-export-verbatim"
+    (note_dir / f"{task_id}.json").write_text(
+        json.dumps(note, ensure_ascii=False), encoding="utf-8"
+    )
+
+    config_manager = KnowledgeConfigManager()
+    config_manager.update_config(
+        {
+            "vault_path": str(vault),
+            "target_folder": "BiliNote/Inbox",
+            "enabled": True,
+            "auto_export": True,
+        },
+        db=db,
+    )
+    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    exporter = ObsidianExporter(config_manager=config_manager, note_output_dir=note_dir)
+    result = exporter.export_document(document["document_id"], db=db)
+
+    files = sorted(vault.rglob("*.md"))
+    assert len(files) == 2, files
+    summary = next(path for path in files if not path.stem.endswith("-原文"))
+    verbatim = next(path for path in files if path.stem.endswith("-原文"))
+    assert result["file_path"] == str(summary)
+    assert result["verbatim_file_path"] == str(verbatim)
+
+    summary_fm = yaml.safe_load(summary.read_text(encoding="utf-8").split("---\n")[1])
+    verbatim_fm = yaml.safe_load(verbatim.read_text(encoding="utf-8").split("---\n")[1])
+    assert summary_fm["bili_kind"] == "summary"
+    assert summary_fm["bili_companion"] == f"[[{verbatim.stem}]]"
+    assert verbatim_fm["bili_schema"] == "bilinote.verbatim/v1"
+    assert verbatim_fm["bili_kind"] == "verbatim"
+    assert verbatim_fm["bili_companion"] == f"[[{summary.stem}]]"
+    assert verbatim_fm["verbatim_ratio"] == 0.86
+    assert "环境与镜像构建" in verbatim.read_text(encoding="utf-8")
+    assert summary.stem.endswith(slugify(document["title"]))
+
+
+def test_obsidian_export_without_verbatim_only_writes_summary(tmp_path, db):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    note_dir = tmp_path / "note_results"
+    note_dir.mkdir(exist_ok=True)
+    task_id = "task-export-summary-only"
+    (note_dir / f"{task_id}.json").write_text(
+        json.dumps(
+            {
+                "markdown": MARKDOWN.replace("暂无", "Docker 版本"),
+                "transcript": {"language": "zh", "full_text": "", "segments": []},
+                "audio_meta": {
+                    "file_path": "",
+                    "title": "仅总结",
+                    "duration": 60,
+                    "cover_url": "",
+                    "platform": "bilibili",
+                    "video_id": "v2",
+                    "raw_info": {},
+                    "media_type": "video",
+                },
+                "verbatim": {"status": "failed", "markdown": None, "error": "boom"},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    config_manager = KnowledgeConfigManager()
+    config_manager.update_config(
+        {"vault_path": str(vault), "enabled": True, "auto_export": True}, db=db
+    )
+    document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
+    exporter = ObsidianExporter(config_manager=config_manager, note_output_dir=note_dir)
+    result = exporter.export_document(document["document_id"], db=db)
+
+    files = list(vault.rglob("*.md"))
+    assert len(files) == 1
+    assert result["verbatim_file_path"] == ""
+    assert "书面原文未生成，仅导出总结" in result["message"]

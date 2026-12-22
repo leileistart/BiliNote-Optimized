@@ -354,6 +354,10 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
     style: firstString(raw.style) || undefined,
     noteStyleType: firstString(raw.note_style_type, raw.noteStyleType) || undefined,
     noteDepth: firstString(raw.note_depth, raw.noteDepth) || undefined,
+    verbatimContent: firstString(raw.verbatim_content, raw.verbatimContent) || undefined,
+    verbatimStatus:
+      firstString(raw.verbatim_status, raw.verbatimStatus) ||
+      (raw.has_verbatim ? 'ok' : undefined),
     segments: normalizeSegments(raw),
     tags,
     source: 'server',
@@ -476,6 +480,12 @@ export const documentToViewTask = (doc: WorkspaceDocument): NoteViewTask => ({
   createdAt: doc.createdAt,
   platform: doc.platform,
   mediaType: doc.mediaType,
+  verbatim: doc.verbatimContent || doc.verbatimStatus
+    ? {
+        status: doc.verbatimStatus || 'ok',
+        markdown: doc.verbatimContent || '',
+      }
+    : undefined,
   formData: {
     video_url: doc.videoUrl || '',
     platform: doc.platform,

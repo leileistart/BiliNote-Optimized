@@ -218,6 +218,8 @@ def _doc_to_dict(row: Document, db: Session) -> Dict[str, Any]:
         "language": row.language or "",
         "summary": row.summary or "",
         "content": row.content or "",
+        "verbatim_content": getattr(row, "verbatim_content", None) or "",
+        "verbatim_status": getattr(row, "verbatim_status", None) or "",
         "favorite": bool(row.favorite),
         "tags": tags,
         "collections": collections,
@@ -274,6 +276,8 @@ def upsert_document(
     language: Optional[str] = None,
     summary: Optional[str] = None,
     content: Optional[str] = None,
+    verbatim_content: Optional[str] = None,
+    verbatim_status: Optional[str] = None,
     key_points: Optional[List[str]] = None,
     quotes: Optional[List[str]] = None,
     status: Optional[str] = None,
@@ -325,6 +329,10 @@ def upsert_document(
             row.summary = summary
         if content is not None:
             row.content = content
+        if verbatim_content is not None:
+            row.verbatim_content = verbatim_content
+        if verbatim_status is not None:
+            row.verbatim_status = verbatim_status
         if key_points is not None:
             row.key_points = _dump_list(key_points)
         if quotes is not None:
@@ -428,12 +436,14 @@ def add_export_record(
     status: str,
     content_hash: str = "",
     error: str = "",
+    verbatim_file_path: str = "",
     db: Optional[Session] = None,
 ) -> KnowledgeExport:
     with _session_scope(db) as session:
         record = KnowledgeExport(
             document_id=document_id,
             file_path=file_path,
+            verbatim_file_path=verbatim_file_path,
             status=status,
             content_hash=content_hash,
             error=error,
@@ -474,6 +484,7 @@ def list_export_records(
                 "id": row.id,
                 "document_id": row.document_id,
                 "file_path": row.file_path,
+                "verbatim_file_path": getattr(row, "verbatim_file_path", "") or "",
                 "exported_at": row.exported_at.isoformat(sep=" ", timespec="seconds")
                 if row.exported_at
                 else None,

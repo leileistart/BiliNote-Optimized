@@ -496,6 +496,8 @@ def test_legacy_documents_table_is_migrated(tmp_path, config_manager):
         "updated_at",
         "note_style_type",
         "note_depth",
+        "verbatim_content",
+        "verbatim_status",
     }
 
     vault = tmp_path / "vault"

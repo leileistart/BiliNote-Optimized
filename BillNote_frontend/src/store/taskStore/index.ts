@@ -5,6 +5,7 @@ import { normalizeMediaType } from '@/constant/note.ts'
 import { v4 as uuidv4 } from 'uuid'
 import toast from 'react-hot-toast'
 import { get, set, del } from 'idb-keyval'
+import type { VerbatimNote } from '@/types/workspace'
 
 
 export type TaskStatus =
@@ -103,6 +104,8 @@ export interface Task {
   platform: string
   /** 内容形态：video / images / audio（后端 media_type，缺省不展示标签） */
   mediaType?: string
+  /** 书面原文（第二份产出）；失败不阻断任务，可单独重试 */
+  verbatim?: VerbatimNote | null
   /** 阶段内子状态（如 SUBTITLE_TRYING / AUDIO_FETCHING），用于显示"现在在干嘛" */
   sub?: string | null
   /** 当前阶段进度 0-100（如 Whisper 转录百分比） */
@@ -149,7 +152,7 @@ interface TaskStore {
   tasks: Task[]
   currentTaskId: string | null
   addPendingTask: (taskId: string, platform: string, formData: any) => void
-  updateTaskContent: (id: string, data: Partial<Omit<Task, 'id' | 'createdAt'>>) => void
+  updateTaskContent: (id: string, data: Partial<Omit<Task, 'id' | 'createdAt'>>, options?: { force?: boolean }) => void
   /** 追加一段流式文字（调用方已做节流，不要直接高频调用） */
   appendStreamText: (id: string, text: string) => void
   /** 清空流式文字（重试 / 任务重新开始时用） */
@@ -208,12 +211,13 @@ export const useTaskStore = create<TaskStore>()(
           currentTaskId: taskId, // 默认设置为当前任务
         })),
 
-      updateTaskContent: (id, data) =>
+      updateTaskContent: (id, data, options) =>
           set(state => ({
             tasks: state.tasks.map(task => {
               if (task.id !== id) return task
 
-              if (task.status === 'SUCCESS' && data.status === 'SUCCESS') return task
+              // 成功后轮询不再重复写；但单独重跑书面原文需要 force 覆盖同一个成功任务
+              if (task.status === 'SUCCESS' && data.status === 'SUCCESS' && !options?.force) return task
 
               // 第一次进入终态时记下时间：任务坞用它判断「刚完成」，避免把几小时前的旧任务也翻出来
               const finishedPatch =

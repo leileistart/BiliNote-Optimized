@@ -12,6 +12,7 @@ import {
   ListTree,
   Loader2,
   MessageSquare,
+  RotateCcw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
@@ -69,6 +70,14 @@ interface NoteHeaderProps {
   onOpenToc?: () => void
   onAddToKnowledge?: () => void
   addingToKnowledge?: boolean
+  /** 书面原文状态：ok/partial/failed/skipped；决定是否出现「总结 / 书面原文」切换 */
+  verbatimStatus?: string
+  viewTab?: 'summary' | 'verbatim'
+  onViewTabChange?: (tab: 'summary' | 'verbatim') => void
+  onRetryVerbatim?: () => void
+  retryingVerbatim?: boolean
+  /** 书面原文视图下思维导图无意义，禁用入口 */
+  disableMindmap?: boolean
 }
 
 const MetaChip = ({
@@ -118,6 +127,12 @@ export function MarkdownHeader({
   onOpenToc,
   onAddToKnowledge,
   addingToKnowledge,
+  verbatimStatus,
+  viewTab = 'summary',
+  onViewTabChange,
+  onRetryVerbatim,
+  retryingVerbatim,
+  disableMindmap,
 }: NoteHeaderProps) {
   const [copied, setCopied] = useState(false)
 
@@ -151,6 +166,9 @@ export function MarkdownHeader({
   const createdText = formatDateTime(typeof createAt === 'string' ? createAt : createAt?.toISOString())
   const statusTextValue = status ? statusText(status) : ''
   const group = status ? taskGroup(status) : 'success'
+
+  const showVerbatimTab = ['ok', 'partial', 'failed'].includes(verbatimStatus || '')
+  const verbatimFailed = verbatimStatus === 'failed'
 
   const actionButtonClass = 'h-8 shrink-0 gap-1 px-2 text-xs'
   const actionLabelClass = 'hidden sm:inline'
@@ -219,6 +237,57 @@ export function MarkdownHeader({
 
         {/* 小屏单独一行并允许横向滑动，保证每个操作都点得到 */}
         <div className="flex w-full items-center gap-1 overflow-x-auto pb-0.5 sm:ml-auto sm:w-auto sm:overflow-visible sm:pb-0">
+          {showVerbatimTab && onViewTabChange && (
+            <div className="bg-muted mr-1 flex shrink-0 items-center rounded-md p-0.5">
+              <button
+                type="button"
+                onClick={() => onViewTabChange('summary')}
+                className={cn(
+                  'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  viewTab === 'summary'
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                总结
+              </button>
+              <button
+                type="button"
+                onClick={() => !verbatimFailed && onViewTabChange('verbatim')}
+                disabled={verbatimFailed}
+                title={verbatimFailed ? '原文生成失败，点右侧重试' : '查看书面化逐字稿'}
+                className={cn(
+                  'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  viewTab === 'verbatim'
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                  verbatimFailed && 'cursor-not-allowed opacity-50',
+                )}
+              >
+                <span className="hidden sm:inline">书面原文</span>
+                <span className="sm:hidden">原文</span>
+              </button>
+            </div>
+          )}
+
+          {verbatimFailed && onRetryVerbatim && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={actionButtonClass}
+              onClick={onRetryVerbatim}
+              disabled={retryingVerbatim}
+              title="重试生成书面原文"
+            >
+              {retryingVerbatim ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RotateCcw className="h-4 w-4" />
+              )}
+              <span>重试原文</span>
+            </Button>
+          )}
+
           {showTocButton && onOpenToc && (
             <Button variant="ghost" size="sm" className={actionButtonClass} onClick={onOpenToc} title="打开目录">
               <ListTree className="h-4 w-4" />
@@ -234,12 +303,13 @@ export function MarkdownHeader({
                   variant={viewMode === 'map' ? 'default' : 'ghost'}
                   size="sm"
                   className={actionButtonClass}
+                  disabled={disableMindmap}
                 >
                   <BrainCircuit className="h-4 w-4" />
                   <span className={actionLabelClass}>{viewMode === 'preview' ? '思维导图' : '正文'}</span>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>切换思维导图</TooltipContent>
+              <TooltipContent>{disableMindmap ? '书面原文是线性结构，不支持思维导图' : '切换思维导图'}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
 
