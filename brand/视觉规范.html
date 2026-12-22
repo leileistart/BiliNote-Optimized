@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>书童 Pageboy · 品牌视觉对齐规范</title>
+<style>
+  :root{
+    --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
+    --fg:#23221E; --fg-2:#55524A; --muted:#6E695E;
+    --line:#DCD6C9; --line-2:#CFC8B8;
+    --ink:#26251F; --ink-fg:#FAF8F2;
+    --accent:#A8442A; --accent-soft:#F3E4DC;
+    --info:#3D5A73; --ok:#4F6B4F; --warn:#8A6A2F; --danger:#9C3A32;
+    --r-xs:3px; --r-sm:4px; --r-md:6px; --r-lg:8px;
+    --font-ui:"Inter","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+    --font-serif:"Source Serif 4","Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif;
+    --font-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+    --ease:cubic-bezier(.2,0,0,1);
+  }
+  html.dark{
+    --bg:#141310; --surface:#1C1B17; --surface-2:#232219; --surface-3:#2A2820;
+    --fg:#E9E5DA; --fg-2:#B4AFA2; --muted:#8A8477;
+    --line:#2C2A24; --line-2:#39362D;
+    --ink:#E9E5DA; --ink-fg:#191813;
+    --accent:#C9704F; --accent-soft:#33231C;
+    --info:#7E9BB4; --ok:#8AA183; --warn:#C0A168; --danger:#CE7C72;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:76px}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  button{font:inherit;color:inherit}
+  ::selection{background:var(--accent-soft);color:var(--fg)}
+
+  /* 顶栏 */
+  .top{position:sticky;top:0;z-index:50;height:56px;display:flex;align-items:center;gap:16px;padding:0 28px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:8px;text-decoration:none;flex:none}
+  .brand svg{width:20px;height:20px;color:var(--fg)}
+  .wordmark{display:flex;align-items:baseline;gap:7px}
+  .wordmark .zh{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em}
+  .wordmark .en{font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .top .doc-type{font-size:11px;color:var(--muted);border-left:1px solid var(--line);padding-left:16px;letter-spacing:.04em}
+  .top nav{display:flex;gap:2px;margin-left:auto;overflow:auto}
+  .top nav a{font-size:11.5px;color:var(--muted);text-decoration:none;padding:6px 8px;border-radius:var(--r-sm);white-space:nowrap}
+  .top nav a:hover{background:var(--surface-2);color:var(--fg)}
+  .tbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:11px;cursor:pointer;flex:none;margin-left:8px}
+  .tbtn:hover{color:var(--fg);border-color:var(--line-2)}
+
+  .wrap{max-width:1080px;margin:0 auto;padding:0 32px}
+
+  /* 封面 */
+  .hero{padding:76px 0 56px;border-bottom:1px solid var(--line)}
+  .hero .kicker{font-size:11px;letter-spacing:.16em;color:var(--muted);margin-bottom:26px}
+  .hero h1{font-family:var(--font-serif);font-size:44px;line-height:1.32;font-weight:600;letter-spacing:.01em;margin:0 0 22px;max-width:760px}
+  .hero .sub{font-family:var(--font-serif);font-size:17px;line-height:1.95;color:var(--fg-2);max-width:640px;margin:0}
+  .hero .facts{display:flex;flex-wrap:wrap;gap:0;margin-top:36px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .hero .facts span{padding:0 14px;border-left:1px solid var(--line)}
+  .hero .facts span:first-child{padding-left:0;border-left:0}
+  .hero .facts b{font-weight:500;color:var(--fg-2)}
+
+  /* 章节 */
+  section{padding:64px 0;border-bottom:1px solid var(--line)}
+  .sec-head{display:grid;grid-template-columns:64px 1fr;gap:16px;margin-bottom:34px}
+  .sec-no{font-family:var(--font-mono);font-size:11px;color:var(--accent);padding-top:12px;letter-spacing:.04em}
+  .sec-head h2{font-family:var(--font-serif);font-size:27px;font-weight:600;letter-spacing:.01em;line-height:1.4;margin:0}
+  .sec-head .lead{margin:10px 0 0;font-size:13px;color:var(--fg-2);line-height:1.9;max-width:720px}
+  h3{font-family:var(--font-serif);font-size:17px;font-weight:600;margin:40px 0 12px;letter-spacing:.01em}
+  h4{font-size:12px;font-weight:500;color:var(--fg-2);margin:24px 0 8px;letter-spacing:.02em}
+  p{margin:0 0 14px;color:var(--fg-2);line-height:1.95;font-size:13.5px}
+  p b,li b{color:var(--fg);font-weight:500}
+  ul,ol{margin:0 0 16px;padding-left:20px;color:var(--fg-2);font-size:13.5px;line-height:1.95}
+  li{margin-bottom:4px}
+  code{font-family:var(--font-mono);font-size:11.5px;background:var(--surface-2);border:1px solid var(--line);border-radius:2px;padding:0 4px;color:var(--fg-2)}
+  .rule{border-left:2px solid var(--line-2);padding:2px 0 2px 14px;font-size:12.5px;color:var(--muted);margin:16px 0}
+  .do-dont{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px}
+  .do-dont > div{border:1px solid var(--line);border-radius:var(--r-lg);padding:16px;background:var(--surface)}
+  .do-dont .tagline{font-size:10.5px;letter-spacing:.1em;margin-bottom:10px}
+  .do-dont .yes .tagline{color:var(--ok)}
+  .do-dont .no .tagline{color:var(--danger)}
+  .do-dont p{margin:0;font-size:12.5px}
+
+  /* 表格 */
+  table.spec{width:100%;border-collapse:collapse;margin:14px 0 6px;font-size:12.5px}
+  .spec th{font-size:10.5px;font-weight:400;letter-spacing:.08em;color:var(--muted);text-align:left;padding:0 12px 9px 0;border-bottom:1px solid var(--line-2);white-space:nowrap}
+  .spec td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--fg-2);line-height:1.75}
+  .spec td:last-child,.spec th:last-child{padding-right:0}
+  .spec td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .spec .mono{font-family:var(--font-mono);font-size:11px}
+  .spec tr td:first-child{color:var(--fg)}
+  .spec tr.hl td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+
+  /* 色卡 */
+  .swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 8px}
+  .sw{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--surface);cursor:pointer}
+  .sw .chip{height:74px;border-bottom:1px solid var(--line)}
+  .sw .info{padding:9px 10px 10px}
+  .sw .name{font-size:11.5px;color:var(--fg);display:flex;justify-content:space-between;gap:6px}
+  .sw .hex{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-top:3px}
+  .sw .use{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.6}
+  .sw:active{transform:translateY(1px)}
+
+  /* 组件样张 */
+  .demo{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);margin-top:16px;overflow:hidden}
+  .demo-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--line);font-size:10.5px;letter-spacing:.08em;color:var(--muted)}
+  .demo-body{padding:20px;background:var(--bg)}
+  .demo-body.surface{background:var(--surface)}
+  .row-demo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border-radius:var(--r-md);font-size:12.5px;font-weight:500;border:1px solid transparent;cursor:pointer;transition:background 120ms var(--ease),border-color 120ms var(--ease),color 120ms var(--ease)}
+  .btn-ink{background:var(--ink);color:var(--ink-fg)}
+  .btn-ink:hover{background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
+  .btn-line{border-color:var(--line);background:var(--surface);color:var(--fg-2)}
+  .btn-line:hover{border-color:var(--line-2);color:var(--fg)}
+  .btn-ghost{background:none;color:var(--muted)}
+  .btn-ghost:hover{background:var(--surface-2);color:var(--fg)}
+  .btn-danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 30%,var(--line));background:none}
+  .btn-sm{height:28px;padding:0 10px;font-size:11.5px}
+
+  .tag{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:2px;padding:1px 6px;font-size:10.5px;color:var(--fg-2);background:var(--surface)}
+  .dot{width:5px;height:5px;border-radius:50%;flex:none;background:var(--muted)}
+  .dot.ok{background:var(--ok)} .dot.run{background:var(--accent)} .dot.fail{background:var(--danger)}
+  .status{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-2)}
+  .num{font-variant-numeric:tabular-nums}
+
+  .toast-demo{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-left:2px solid var(--ok);border-radius:var(--r-sm);background:var(--surface);padding:9px 12px;font-size:12px;color:var(--fg-2);max-width:420px}
+  .toast-demo.err{border-left-color:var(--danger)}
+  .toast-demo .t{margin-left:auto;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .prog{max-width:420px}
+  .prog .line{height:2px;background:var(--surface-3);border-radius:1px;overflow:hidden}
+  .prog .line i{display:block;height:100%;width:58%;background:var(--ink)}
+  .prog .txt{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .steps{display:flex;max-width:460px;margin-top:6px}
+  .step{flex:1;position:relative;display:flex;flex-direction:column;gap:8px}
+  .step .rail{position:absolute;left:0;right:0;top:3px;height:1px;background:var(--line)}
+  .step.done .rail,.step.now .rail{background:color-mix(in srgb,var(--fg) 45%,var(--line))}
+  .step .pt{width:7px;height:7px;border-radius:50%;background:var(--bg);border:1px solid var(--line-2);position:relative;z-index:1}
+  .step.done .pt{background:var(--fg);border-color:var(--fg)}
+  .step.now .pt{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .step .nm{font-size:10.5px;color:var(--muted)}
+  .step.done .nm{color:var(--fg-2)} .step.now .nm{color:var(--fg)}
+
+  .mini-table{width:100%;border-collapse:collapse;font-size:12px}
+  .mini-table th{font-size:10.5px;font-weight:400;letter-spacing:.08em;color:var(--muted);text-align:left;padding:0 10px 8px 0;border-bottom:1px solid var(--line-2)}
+  .mini-table th.r,.mini-table td.r{text-align:right;padding-right:0}
+  .mini-table td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);color:var(--fg-2)}
+  .mini-table tr:hover td{background:color-mix(in srgb,var(--fg) 3%,transparent)}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5.6 2.6h8.7l4.1 4.2v14.6H5.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M14.3 2.6v4.2h4.1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M14.9 8.7h2.8v6.5l-1.4-1.05-1.4 1.05z" fill="var(--accent)"/>
+      <path d="M8.6 13.5h4.1M8.6 16.4h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+    </svg>
+    <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+  </a>
+  <span class="doc-type">品牌视觉对齐规范 v1.0</span>
+  <nav>
+    <a href="#s00">起点</a>
+    <a href="#s01">色彩</a>
+    <a href="#s02">字体</a>
+    <a href="#s03">形状</a>
+    <a href="#s04">图标</a>
+    <a href="#s05">插画</a>
+    <a href="#s06">深浅色</a>
+    <a href="#s07">动效</a>
+    <a href="#s08">Logo</a>
+    <a href="#s09">组件</a>
+    <a href="#s10">页面</a>
+    <a href="#s11">五处</a>
+  </nav>
+  <button class="tbtn" id="themeBtn">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
+    <span id="themeLabel">夜读</span>
+  </button>
+</header>
+
+<div id="top" class="wrap">
+  <div class="hero">
+    <div class="kicker">BRAND ALIGNMENT · 基于现有前端代码</div>
+    <h1>把看不完的，交给书童。</h1>
+    <p class="sub">这不是一套新 UI。它是在 BiliNote 现有布局、组件与交互之上，换掉“AI 工具”的皮肤：把电光蓝让位给纸与墨，把彩色状态块收敛成细线与数字，让产品安静到只剩内容。</p>
+    <div class="facts">
+      <span>审计对象 <b>BillNote_frontend</b> · <b>BillNote_extension</b></span>
+      <span>设计令牌 <b>29</b> 个</span>
+      <span>冲突点 <b>14</b> 处</span>
+      <span>改动建议 <b>5</b> 项</span>
+    </div>
+  </div>
+</div>
+<section id="s00">
+  <div class="sec-head">
+    <div class="sec-no">00</div>
+    <div>
+      <h2>起点：现在这套界面在说什么</h2>
+      <p class="lead">书童的现有界面骨架没问题：三栏工作台、笔记阅读、设置分组都能用。问题出在“语气”——它现在用的是 2023 年 AI SaaS 的通用语法：电光蓝主色、圆润大圆角、彩色状态块、emoji 与 Lottie 动效。这些都在替产品说话，而且说得比内容大声。</p>
+    </div>
+  </div>
+
+  <table class="spec">
+    <thead><tr><th style="width:150px">现有事实</th><th style="width:210px">位置</th><th>它给人的印象</th></tr></thead>
+    <tbody>
+      <tr><td>主色 <span class="mono">#3C77FB</span></td><td class="mono">index.css :46</td><td>标准“AI 工具蓝”。饱和度 86%，适合按钮，不适合长时间阅读；也是所有同类产品的默认色。</td></tr>
+      <tr><td>圆角 10 / 14 / 16px</td><td class="mono">--radius: .625rem</td><td>圆润 = 亲切，但 40px 图标容器用 16px 圆角、按钮用 8px，整体偏“软”，像消费级 App。</td></tr>
+      <tr><td>标题四级全蓝</td><td class="mono">MarkdownViewer :52–83</td><td>h1 30/36px extrabold、h2 24px，全部 <span class="mono">text-primary</span>。一页笔记里出现四种蓝色标题，读者眼里全是品牌色，不是内容。</td></tr>
+      <tr><td>状态用实心色块</td><td class="mono">NoteHistory :129–145</td><td>10px 字号、40px 宽的“已完成/等待中/失败”色块，蓝绿红三色并排，像看板看板。</td></tr>
+      <tr><td>进度区三种底色</td><td class="mono">TaskProgress :125–184</td><td>蓝框“正在做”、绿框“流式预览”、红框“失败”，再配 ❌ 🔄 👉。信息量不多，颜色很多。</td></tr>
+      <tr><td>粉色与青色标签</td><td class="mono">MarkdownHeader :117–122</td><td>模型与风格用 pink-100 / cyan-100。这两个颜色在整套色板里没有出处。</td></tr>
+      <tr><td>350px Lottie 空态</td><td class="mono">Lottie/Idle.tsx :8</td><td>全屏彩色动画，把“这里什么都没有”说得比“这里有什么”更热闹。</td></tr>
+      <tr><td>深色边框是浅蓝</td><td class="mono">indexa.css :60</td><td>暗色模式 <span class="mono">--border:#e6f7ff</span>，一张深色页面上出现发光的浅蓝细线，属于实际缺陷。</td></tr>
+      <tr><td>两套 Toast</td><td class="mono">RootLayout :17</td><td>react-hot-toast 用 <span class="mono">#333</span> 深底白字常驻深色，sonner 组件存在但未挂载；两种系统、两套语气。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="rule">结论：不动布局、不动路由、不动组件结构。只换六个决定——主色、正文字体、圆角尺度、状态表达、图标笔触、动效时长。下面每一条都给出可执行的数值。</div>
+</section>
+
+<section id="s01">
+  <div class="sec-head">
+    <div class="sec-no">01</div>
+    <div>
+      <h2>色彩：纸、墨，与一枚朱印</h2>
+      <p class="lead">书童的颜色应该来自书桌，而不是仪表盘：纸是底，墨是字与主操作，朱砂只用来标记“此刻”。整页 90% 是无彩的纸与墨，7% 是中性灰阶，剩下 3% 才轮到朱砂——这正好对应“不喧哗，用数字代替形容词”。</p>
+    </div>
+  </div>
+
+  <h3>主色：墨 <span style="font-family:var(--font-mono);font-size:11px;color:var(--muted);font-weight:400">#26251F</span></h3>
+  <p>主操作（生成、保存、打开）用墨块，不用品牌色块。理由很直接：一本书没有“品牌色按钮”，重点靠字重与留白。墨色中性的好处是所有状态色都能和它共存，而电光蓝会和红、绿、粉打架——这就是现在界面显得吵的根源。</p>
+
+  <h3>辅助色：朱砂 <span style="font-family:var(--font-mono);font-size:11px;color:var(--muted);font-weight:400">#A8442A</span></h3>
+  <p>朱砂是印章的颜色，只出现在三个地方：<b>此刻</b>（进行中的步骤点、当前选中项）、<b>书签</b>（Logo 里的那一条）、<b>可跳回原片的时间点</b>。它不用于装饰、不用于大面积底色、不作为“错误”色。一个页面里朱砂面积超过 5%，就说明用错了。</p>
+
+  <h3>纸：底色与面</h3>
+  <p>底色 <span class="mono">#F6F4EF</span> 是宣纸偏暖的白，面 <span class="mono">#FCFBF7</span> 比底更亮一档，用来托起输入框、卡片、浮层。两者只差 4% 明度，靠 1px 线分隔，而不是靠阴影堆叠。深色不是反相，是把纸换成夜、墨换成月白，见 06 节。</p>
+
+  <div class="swatches">
+    <div class="sw" data-hex="#F6F4EF"><div class="chip" style="background:#F6F4EF"></div><div class="info"><div class="name">纸白 <span>bg</span></div><div class="hex">#F6F4EF</div><div class="use">页面底、阅读底</div></div></div>
+    <div class="sw" data-hex="#FCFBF7"><div class="chip" style="background:#FCFBF7"></div><div class="info"><div class="name">纸面 <span>surface</span></div><div class="hex">#FCFBF7</div><div class="use">输入、卡片、浮层</div></div></div>
+    <div class="sw" data-hex="#F1EEE6"><div class="chip" style="background:#F1EEE6"></div><div class="info"><div class="name">纸背 <span>surface-2</span></div><div class="hex">#F1EEE6</div><div class="use">hover、选中行、代码块</div></div></div>
+    <div class="sw" data-hex="#DCD6C9"><div class="chip" style="background:#DCD6C9"></div><div class="info"><div class="name">界线 <span>line</span></div><div class="hex">#DCD6C9</div><div class="use">1px 分隔、表格行</div></div></div>
+    <div class="sw" data-hex="#23221E"><div class="chip" style="background:#23221E"></div><div class="info"><div class="name">墨 <span>fg</span></div><div class="hex">#23221E</div><div class="use">正文、标题</div></div></div>
+    <div class="sw" data-hex="#55524A"><div class="chip" style="background:#55524A"></div><div class="info"><div class="name">淡墨 <span>fg-2</span></div><div class="hex">#55524A</div><div class="use">次级正文、说明</div></div></div>
+    <div class="sw" data-hex="#6E695E"><div class="chip" style="background:#6E695E"></div><div class="info"><div class="name">灰墨 <span>muted</span></div><div class="hex">#6E695E</div><div class="use">元信息、表头、占位</div></div></div>
+    <div class="sw" data-hex="#26251F"><div class="chip" style="background:#26251F"></div><div class="info"><div class="name">墨印 <span>primary</span></div><div class="hex">#26251F</div><div class="use">主按钮、选中态</div></div></div>
+    <div class="sw" data-hex="#A8442A"><div class="chip" style="background:#A8442A"></div><div class="info"><div class="name">朱砂 <span>accent</span></div><div class="hex">#A8442A</div><div class="use">此刻、书签、时间点</div></div></div>
+    <div class="sw" data-hex="#F3E4DC"><div class="chip" style="background:#F3E4DC"></div><div class="info"><div class="name">朱底 <span>accent-soft</span></div><div class="hex">#F3E4DC</div><div class="use">朱砂的 3px 光环</div></div></div>
+    <div class="sw" data-hex="#3D5A73"><div class="chip" style="background:#3D5A73"></div><div class="info"><div class="name">靛 <span>info</span></div><div class="hex">#3D5A73</div><div class="use">链接、可跳转信息</div></div></div>
+    <div class="sw" data-hex="#4F6B4F"><div class="chip" style="background:#4F6B4F"></div><div class="info"><div class="name">苔绿 <span>ok</span></div><div class="hex">#4F6B4F</div><div class="use">完成、可用</div></div></div>
+    <div class="sw" data-hex="#8A6A2F"><div class="chip" style="background:#8A6A2F"></div><div class="info"><div class="name">琥珀 <span>warn</span></div><div class="hex">#8A6A2F</div><div class="use">注意、未就绪</div></div></div>
+    <div class="sw" data-hex="#9C3A32"><div class="chip" style="background:#9C3A32"></div><div class="info"><div class="name">砖红 <span>danger</span></div><div class="hex">#9C3A32</div><div class="use">失败、破坏性操作</div></div></div>
+    <div class="sw" data-hex="#1C1B17"><div class="chip" style="background:#1C1B17"></div><div class="info"><div class="name">夜面 <span>dark surface</span></div><div class="hex">#1C1B17</div><div class="use">夜读模式的卡片</div></div></div>
+    <div class="sw" data-hex="#E9E5DA"><div class="chip" style="background:#E9E5DA"></div><div class="info"><div class="name">月白 <span>dark fg</span></div><div class="hex">#E9E5DA</div><div class="use">夜读正文，兼主按钮</div></div></div>
+  </div>
+  <p style="font-size:11px;color:var(--muted)">点色卡复制 HEX。所有色值已按 WCAG 2.1 计算：墨/纸 14.5:1，淡墨/纸 7.1:1，灰墨/纸 4.97:1，朱砂/纸 5.42:1，砖红/纸 6.23:1；夜读下月白/夜 14.8:1，朱砂提亮为 <span class="mono">#C9704F</span>（5.2:1）。</p>
+
+  <h3>为什么这组颜色像“书童”，不像“AI 工具”</h3>
+  <ul>
+    <li><b>只有一个饱和度高的颜色</b>，而且面积极小。AI 工具常用 2–4 个高饱和色制造“智能感”，书童只用一枚印。</li>
+    <li><b>主按钮是墨不是品牌色</b>。品牌色只承担“此刻”这一个语义，不承担“点我”。这和书的逻辑一致：重要的是字，不是按钮。</li>
+    <li><b>没有渐变、没有发光、没有彩色阴影</b>。纸不会发光；能发光的界面会自动显得“科技”。</li>
+    <li><b>暖白而非纯白</b>。纯白 <span class="mono">#FFF</span> 是屏幕，暖白 <span class="mono">#F6F4EF</span> 是纸；长时间读笔记时，后者更接近印刷品的反射。</li>
+  </ul>
+
+  <div class="do-dont">
+    <div class="yes"><div class="tagline">可以</div><p>用墨块做主按钮；朱砂点标“正在转写”；灰墨写“第 3 步 / 共 5 步”；靛色做可跳转链接。</p></div>
+    <div class="no"><div class="tagline">不要</div><p>保留 <span class="mono">#3C77FB</span> 主色；粉/青标签；整块红色错误卡；彩色进度条；主色渐变按钮。</p></div>
+  </div>
+</section>
+<section id="s02">
+  <div class="sec-head">
+    <div class="sec-no">02</div>
+    <div>
+      <h2>字体：界面用黑体，笔记用宋体</h2>
+      <p class="lead">这是整套方案里唯一一个“新”决定，也是收益最大的一个：<b>UI 保持无衬线，笔记正文改用宋体</b>。因为书童的产品核心不是表单，是“读”。宋体让 2,800 字的笔记立刻从“AI 输出”变成“一篇文章”，而界面小字仍留在黑体，保证清晰与密度。</p>
+    </div>
+  </div>
+
+  <h3>三套字族</h3>
+  <table class="spec">
+    <thead><tr><th style="width:110px">角色</th><th>字体栈</th><th style="width:220px">用在哪</th></tr></thead>
+    <tbody>
+      <tr><td>界面 UI</td><td class="mono">Inter, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif</td><td>按钮、表单、菜单、表格、Toast</td></tr>
+      <tr><td>阅读正文</td><td class="mono">"Source Serif 4", "Noto Serif CJK SC", "Songti SC", serif</td><td>笔记标题与正文、引用、原文</td></tr>
+      <tr><td>数字与代码</td><td class="mono">"JetBrains Mono", ui-monospace, "Noto Sans Mono CJK SC"</td><td>时间戳、执行日志、API Key</td></tr>
+    </tbody>
+  </table>
+  <p>落地建议：不引入在线 webfont。UI 走系统栈零成本；阅读宋体优先用系统 <span class="mono">Songti SC / Noto Serif CJK</span>，桌面端（Tauri）随包带一份 Noto Serif SC 子集（约 1.2 MB，只含常用 6,500 字），Web 端用 <span class="mono">font-display:swap</span> 懒加载。</p>
+
+  <h3>字号层级</h3>
+  <table class="spec">
+    <thead><tr><th style="width:120px">令牌</th><th style="width:150px">字号 / 行高</th><th style="width:80px">字重</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>micro</td><td class="num">11 / 16</td><td>400</td><td>角标、时间戳、日志、表格表头</td></tr>
+      <tr><td>caption</td><td class="num">12 / 18</td><td>400</td><td>字段说明、标签、图注</td></tr>
+      <tr><td>meta</td><td class="num">13 / 20</td><td>400</td><td>列表副标题、表单标签、按钮（小）</td></tr>
+      <tr class="hl"><td>ui</td><td class="num">14 / 22</td><td>400 / 500</td><td>界面正文基准：表单、菜单、按钮</td></tr>
+      <tr><td>title-s</td><td class="num">16 / 26</td><td>500</td><td>列表标题、面板标题</td></tr>
+      <tr><td>title-m</td><td class="num">20 / 30</td><td>500</td><td>区块标题（宋体）</td></tr>
+      <tr><td>title-l</td><td class="num">27 / 38</td><td>600</td><td>页面标题、笔记 h1（宋体）</td></tr>
+      <tr class="hl"><td>read</td><td class="num">16.5 / 32</td><td>400</td><td>笔记正文（宋体），每行 34–38 个汉字</td></tr>
+    </tbody>
+  </table>
+  <p>三条硬规则：<b>中文不用斜体</b>（浏览器合成的伪斜体会让宋体变形，强调改用字重或朱砂底线）；<b>不用 700 以上字重</b>（现有 h1 是 <span class="mono">font-extrabold</span>，换成 600 后立刻安静）；<b>所有数字加 <span class="mono">tabular-nums</span></b>，时长、字数、百分比才能上下对齐。</p>
+
+  <div class="demo">
+    <div class="demo-bar"><span>阅读样张 · 宋体 16.5 / 32</span><span>660px 版心</span></div>
+    <div class="demo-body surface" style="padding:26px 28px">
+      <h4 style="margin:0 0 6px;font-family:var(--font-serif);font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:400">01 · 读不完，不是你慢</h4>
+      <p style="font-family:var(--font-serif);font-size:16.5px;line-height:1.94;color:var(--fg);margin:0 0 12px">视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 <b>6 小时 40 分</b>。这个时长本身并不离谱，离谱的是我们对它的预期。</p>
+      <p style="font-family:var(--font-serif);font-size:16.5px;line-height:1.94;color:var(--fg-2);margin:0">作者把阅读分成两件事：<span style="background:linear-gradient(transparent 62%,var(--accent-soft) 62%)">把书读完</span>，和把书用上。前者是一次性消耗，后者需要反复回到某几页。</p>
+    </div>
+  </div>
+
+  <div class="do-dont">
+    <div class="yes"><div class="tagline">可以</div><p>笔记标题 27/600、小节 19/600、正文 16.5/1.94，全部墨色；强调只加粗，或用 2px 朱砂底线。</p></div>
+    <div class="no"><div class="tagline">不要</div><p>h1–h4 全部 <span class="mono">text-primary</span>；30/36px extrabold；<span class="mono">italic</span> 引用；行高 1.5 的正文（现在 <span class="mono">leading-7</span> 对 16px 偏紧）。</p></div>
+  </div>
+</section>
+
+<section id="s03">
+  <div class="sec-head">
+    <div class="sec-no">03</div>
+    <div>
+      <h2>形状：更小的圆角，更细的线</h2>
+      <p class="lead">“安静”在形状上的翻译是：减少圆角、去掉阴影、让 1px 线承担全部分隔。现有 <span class="mono">--radius:10px</span> 让按钮、输入、卡片都像消费级 App；书童应该接近印刷品的克制——圆角只用于可点的东西，面板本身是直角。</p>
+    </div>
+  </div>
+
+  <h3>圆角</h3>
+  <table class="spec">
+    <thead><tr><th style="width:120px">令牌</th><th style="width:80px">值</th><th>用于</th></tr></thead>
+    <tbody>
+      <tr><td>r-xs</td><td class="num">2px</td><td>标签、徽标、内联代码（现有 badge 是 8px，改成 2px 立刻有“印刷”感）</td></tr>
+      <tr><td>r-sm</td><td class="num">4px</td><td>图标按钮、小标签、分段控件</td></tr>
+      <tr class="hl"><td>r-md</td><td class="num">6px</td><td>按钮、输入框、下拉、卡片（基准）</td></tr>
+      <tr><td>r-lg</td><td class="num">8px</td><td>弹层、Toast、图片、代码块</td></tr>
+      <tr><td>r-full</td><td class="num">999px</td><td>开关、圆点、进度条端点；不用于按钮</td></tr>
+      <tr><td>面板</td><td class="num">0</td><td>三栏容器、侧栏、阅读区——直角，靠 1px 线分隔</td></tr>
+    </tbody>
+  </table>
+
+  <h3>边框与阴影</h3>
+  <ul>
+    <li><b>一条线原则</b>：结构分隔一律 1px <span class="mono">#DCD6C9</span>（暗色 <span class="mono">#2C2A24</span>）。表格、面板、顶栏、阅读页页眉共用同一条线，不再有 <span class="mono">border-neutral-200</span> 与 <span class="mono">border</span> 混用。</li>
+    <li><b>卡片不投影</b>：现有 <span class="mono">Card</span> 与截图用了 <span class="mono">shadow-sm/md</span>，全部改为 1px 线。阴影只留给真正浮起的层。</li>
+    <li><b>两级浮层</b>：下拉/菜单 <span class="mono">0 8px 24px -12px rgba(35,34,30,.28)</span>；对话框 <span class="mono">0 24px 64px -24px rgba(35,34,30,.32)</span>。都附带 1px 线，不用彩色阴影。</li>
+    <li><b>禁用 hover 位移</b>：现有 About 页截图 <span class="mono">hover:scale-105</span>，阅读页图片 <span class="mono">hover:shadow-lg</span>，都取消。hover 只变色。</li>
+  </ul>
+
+  <h3>间距</h3>
+  <table class="spec">
+    <thead><tr><th style="width:150px">场景</th><th style="width:120px">值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>字段间距</td><td class="num">18px</td><td>表单字段之间（现有 <span class="mono">space-y-4</span> = 16，略紧）</td></tr>
+      <tr><td>区块间距</td><td class="num">40px</td><td>设置页分组、阅读页 h2 之前</td></tr>
+      <tr><td>页面留白</td><td class="num">28 / 40 / 64px</td><td>侧栏内边距 20、内容 40、章节 64</td></tr>
+      <tr><td>阅读版心</td><td class="num">660px</td><td>现有正文铺满 61% 面板，行长可达 90+ 字；收到 660px 后约 36 字/行</td></tr>
+      <tr><td>行高</td><td class="num">1.92</td><td>宋体正文；UI 用 1.5</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="s04">
+  <div class="sec-head">
+    <div class="sec-no">04</div>
+    <div>
+      <h2>图标：一支 1.5 的笔</h2>
+      <p class="lead">继续用 lucide，但把默认 2px 描边降到 1.5，尺寸只用 16 与 20。图标不填色、不加彩色圆底、不进标题。平台来源（B 站 / YouTube）在列表里用文字 + 12px 单色标记，而不是把品牌 logo 塞进每一行。</p>
+    </div>
+  </div>
+
+  <div class="demo">
+    <div class="demo-bar"><span>描边对比</span><span>lucide stroke-width</span></div>
+    <div class="demo-body">
+      <div class="row-demo" style="gap:32px">
+        <div style="text-align:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-5a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h5z"/></svg><div style="font-size:10px;color:var(--muted);margin-top:6px">2.0 · 现在</div></div>
+        <div style="text-align:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-5a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h5z"/></svg><div style="font-size:10px;color:var(--muted);margin-top:6px">1.5 · 建议</div></div>
+        <div style="width:1px;height:40px;background:var(--line)"></div>
+        <div style="display:flex;gap:18px;color:var(--fg-2)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 7h18M3 12h12M3 17h15"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <table class="spec">
+    <thead><tr><th style="width:130px">规则</th><th>具体做法</th></tr></thead>
+    <tbody>
+      <tr><td>尺寸</td><td>16px 用于行内与工具条；20px 用于侧栏导航；24px 只用于空态与插画，不进按钮。</td></tr>
+      <tr><td>描边</td><td><span class="mono">stroke-width:1.5</span>；16px 图标在 retina 下仍清晰。不使用 filled 图标。</td></tr>
+      <tr><td>颜色</td><td>默认 <span class="mono">muted</span>，hover 转 <span class="mono">fg</span>，激活转 <span class="mono">accent</span>。图标不承担状态色。</td></tr>
+      <tr><td>状态</td><td>不用 ✓ ✕ ⚠ 图标，用 <b>5px 圆点 + 文字</b>。现有 <span class="mono">LEVEL_STYLE</span> 的 ○ ◐ ✓ ⚠ ✕ 全部替换为点与文字。</td></tr>
+      <tr><td>平台标识</td><td>列表里只写“哔哩哔哩 · 上传者”，不加彩色 logo。插件徽标沿用单色。</td></tr>
+      <tr><td>点击区</td><td>图标按钮视觉 16–20px，热区 28×28；工具条间距 2px，靠 hover 底色区分。</td></tr>
+    </tbody>
+  </table>
+  <div class="rule">全站清除 emoji：现有 <span class="mono">❌ 🔄 👉 ✨ 🔧 📸 🚀 📜 ⭐️ 💬 ⚠</span> 分布在 <span class="mono">TaskProgress</span>、<span class="mono">about.tsx</span>、插件 popup。它们同时违反“不卖萌”与“不喧哗”两条。</div>
+</section>
+<section id="s05">
+  <div class="sec-head">
+    <div class="sec-no">05</div>
+    <div>
+      <h2>插画与空态：只画桌子，不画吉祥物</h2>
+      <p class="lead">书童是一个人，但不是一个 IP。所以没有卡通形象、没有表情、没有“小书童为您服务”。插画只承担一件事：说明这里现在有什么、没有什么。全部用单色线稿，像书页边角的手绘注记。</p>
+    </div>
+  </div>
+
+  <div class="do-dont">
+    <div class="yes"><div class="tagline">边界内</div>
+      <ul style="margin:0;font-size:12.5px">
+        <li>1px 单色线稿：书桌、窗、书堆、纸页、笔、杯子、地图节点</li>
+        <li>真实视频截图：1px 线、6px 圆角、下方 11px 时间戳图注</li>
+        <li>几何构图：矩形、同心圆、细网格，用来说明流程与层级</li>
+        <li>三种以内元素，留白 ≥ 60%</li>
+      </ul>
+    </div>
+    <div class="no"><div class="tagline">边界外</div>
+      <ul style="margin:0;font-size:12.5px">
+        <li>吉祥物、拟人动物、有五官的人、任何表情</li>
+        <li>机器人、芯片、大脑、魔法棒、星星与闪粉</li>
+        <li>3D、渐变、玻璃拟态、彩色 Lottie 动画</li>
+        <li>“空空如也～”“快来试试吧！”这类文案配图</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>空态的三段结构</h3>
+  <p>线稿（最大边 160–200px，居中）→ 一句含数字的事实 → 一个动作。不写“请”，不写感叹号，不解释产品是什么。</p>
+
+  <div class="demo">
+    <div class="demo-bar"><span>空态样张 · 笔记库为空</span><span>1px 线稿 / 180px</span></div>
+    <div class="demo-body surface" style="display:flex;flex-direction:column;align-items:center;padding:38px 20px 34px">
+      <svg width="180" height="120" viewBox="0 0 180 120" fill="none" aria-label="空书桌线稿">
+        <g stroke="var(--line-2)" stroke-width="1.1" stroke-linecap="round">
+          <path d="M12 96h156"/>
+          <path d="M118 96V70c0-5 4-9 9-9h18c5 0 9 4 9 9v26"/>
+          <path d="M136 61V46c0-7 5-12 12-12"/>
+          <circle cx="154" cy="30" r="7"/>
+          <path d="M40 96l6-34h58l6 34z"/>
+          <path d="M46 76h64"/>
+          <path d="M28 96V84M152 96V84"/>
+        </g>
+        <g stroke="var(--fg)" stroke-width="1.3" stroke-linecap="round" opacity=".5">
+          <path d="M40 96l6-34h58l6 34z"/>
+          <path d="M118 96V70c0-5 4-9 9-9h18c5 0 9 4 9 9v26"/>
+        </g>
+        <path d="M84 62V40" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M84 40l-4 5M84 40l4 5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <div style="font-family:var(--font-serif);font-size:16px;margin-top:14px;color:var(--fg)">还没有笔记。0 篇。</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:6px">贴一个链接，书童读完会放在这里。</div>
+      <button class="btn btn-ink btn-sm" style="margin-top:14px">粘贴视频链接</button>
+    </div>
+  </div>
+
+  <p style="font-size:11.5px;color:var(--muted)">现有空态是 350×350 的彩色 Lottie 加“输入视频链接并点击‘生成笔记’”。前者是插画越界，后者是老师腔——它把用户当成不会用的人。新文案只陈述状态与下一步。</p>
+</section>
+
+<section id="s06">
+  <div class="sec-head">
+    <div class="sec-no">06</div>
+    <div>
+      <h2>深浅色：夜读，不是反相</h2>
+      <p class="lead">现有实现已经用 <span class="mono">.dark</span> 类与 CSS 变量切换，机制可保留。要改的是映射关系：暗色不是把白底刷黑，而是“夜里读书”——底色偏暖，主按钮反相成纸色，朱砂提亮一档。</p>
+    </div>
+  </div>
+
+  <table class="spec">
+    <thead><tr><th style="width:150px">角色</th><th style="width:180px">日读</th><th style="width:180px">夜读</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>底</td><td class="mono">#F6F4EF</td><td class="mono">#141310</td><td>夜读用暖黑，不用 <span class="mono">#0F0F0F</span> 纯黑，避免与截图边缘硬切</td></tr>
+      <tr><td>面</td><td class="mono">#FCFBF7</td><td class="mono">#1C1B17</td><td>卡片、输入框、浮层</td></tr>
+      <tr><td>正文</td><td class="mono">#23221E</td><td class="mono">#E9E5DA</td><td>月白，不用纯白（纯白在暗底上会晕）</td></tr>
+      <tr><td>次级</td><td class="mono">#55524A</td><td class="mono">#B4AFA2</td><td></td></tr>
+      <tr class="hl"><td>主按钮</td><td>墨底纸字</td><td>纸底墨字</td><td>反相，而不是继续用深色按钮（会在暗底上消失）</td></tr>
+      <tr><td>朱砂</td><td class="mono">#A8442A</td><td class="mono">#C9704F</td><td>提亮一档，保证 5.2:1</td></tr>
+      <tr><td>界线</td><td class="mono">#DCD6C9</td><td class="mono">#2C2A24</td><td>暗色用白 8%，不用蓝（现在的 <span class="mono">#e6f7ff</span> 是缺陷）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>暗色下的额外规则</h3>
+  <ul>
+    <li><b>图片与截图统一压到 92% 亮度</b>，外加 1px 白 6% 描边。暗底上的亮截图会刺眼，也会把版面重心拉走。</li>
+    <li><b>不用斑马纹</b>。暗色下斑马纹会和 1px 线打架；表格靠线与 hover（白 4%）区分行。</li>
+    <li><b>进度与状态不加发光</b>。进行中的点用朱砂，其余用月白；禁用 <span class="mono">drop-shadow</span>。</li>
+    <li><b>切换不闪</b>：保留现有 <span class="mono">useTheme</span> 的“模块加载时先应用一次”，并把变量集中在 <span class="mono">:root / .dark</span> 一处；删除 <span class="mono">indexa.css</span> 这份重复变量表，避免两套值互相覆盖。</li>
+  </ul>
+
+  <div class="demo">
+    <div class="demo-bar"><span>同一组件的两种模式</span><span>可点右上角切换全站</span></div>
+    <div class="demo-body" style="display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0">
+      <div style="padding:20px;background:#F6F4EF;color:#23221E;border-right:1px solid #DCD6C9">
+        <div style="font-size:10.5px;letter-spacing:.1em;color:#6E695E;margin-bottom:10px">日读</div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12.5px"><i style="width:5px;height:5px;border-radius:50%;background:#4F6B4F"></i>已完成 · 2,846 字</div>
+        <div style="height:2px;background:#EAE6DB;margin-top:14px"><div style="height:2px;width:58%;background:#26251F"></div></div>
+        <button style="margin-top:14px;height:30px;padding:0 12px;border:0;border-radius:6px;background:#26251F;color:#FAF8F2;font-size:12px">生成笔记</button>
+      </div>
+      <div style="padding:20px;background:#141310;color:#E9E5DA">
+        <div style="font-size:10.5px;letter-spacing:.1em;color:#8A8477;margin-bottom:10px">夜读</div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12.5px"><i style="width:5px;height:5px;border-radius:50%;background:#8AA183"></i>已完成 · 2,846 字</div>
+        <div style="height:2px;background:#2A2820;margin-top:14px"><div style="height:2px;width:58%;background:#E9E5DA"></div></div>
+        <button style="margin-top:14px;height:30px;padding:0 12px;border:0;border-radius:6px;background:#E9E5DA;color:#191813;font-size:12px">生成笔记</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="s07">
+  <div class="sec-head">
+    <div class="sec-no">07</div>
+    <div>
+      <h2>动效：只解释因果，不表演</h2>
+      <p class="lead">书童的动作应该像一个安静的人：放下东西有声音，但不夸张。所有动效只做两件事——说明“东西从哪来”（进），和“东西还在动”（进度）。没有弹跳、没有连续呼吸、没有滚动揭示。</p>
+    </div>
+  </div>
+
+  <table class="spec">
+    <thead><tr><th style="width:130px">场景</th><th style="width:110px">时长</th><th style="width:230px">缓动</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>hover / focus 变色</td><td class="num">120ms</td><td class="mono">ease-out</td><td>按钮、链接、行 hover</td></tr>
+      <tr><td>按下 / 标签切换</td><td class="num">160ms</td><td class="mono">cubic-bezier(.2,0,0,1)</td><td>只变背景与边框，不缩放</td></tr>
+      <tr><td>面板 / 侧栏展开</td><td class="num">180ms</td><td class="mono">cubic-bezier(.2,0,0,1)</td><td>配合 1px 线出现</td></tr>
+      <tr><td>Toast / 对话框</td><td class="num">240ms</td><td class="mono">进 .2,0,0,1 / 出 .4,0,1,1</td><td>位移 ≤ 8px + 淡入</td></tr>
+      <tr><td>进度条宽度</td><td class="num">400ms</td><td class="mono">linear</td><td>只允许线性，避免“假装在加速”</td></tr>
+      <tr><td>进行中点</td><td class="num">2000ms</td><td class="mono">ease-in-out</td><td>透明度 1→.35→1，全站唯一循环动画</td></tr>
+    </tbody>
+  </table>
+
+  <ul>
+    <li><b>禁止</b>：spring / bounce、<span class="mono">animate-pulse</span> 大面积铺（现在插件状态徽标、流式预览光标都是 pulse）、视差、进入视口位移、数字滚动。</li>
+    <li><b>减少动态</b>：<span class="mono">@media (prefers-reduced-motion: reduce)</span> 下把时长压到 1ms，保留状态变化，去掉位移与呼吸。</li>
+    <li><b>加载</b>：不用 Lottie。按钮内 12px 转圈 + 文案改为“正在读…”，按钮宽度不变（现有 <span class="mono">Loader2 + animate-spin</span> 可保留，尺寸收到 12px）。</li>
+  </ul>
+
+  <div class="demo">
+    <div class="demo-bar"><span>进度样张 · 线性 400ms</span><span>无脉冲、无渐变色</span></div>
+    <div class="demo-body">
+      <div class="prog">
+        <div class="line"><i style="animation:demo 4.8s var(--ease) infinite"></i></div>
+        <div class="txt"><span>正在转写第 3 段。</span><span>18:42 / 32:14 · 58%</span></div>
+      </div>
+      <div class="steps" style="margin-top:26px">
+        <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">解析链接</span></div>
+        <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">下载音频</span></div>
+        <div class="step now"><span class="rail"></span><span class="pt"></span><span class="nm">转写文字</span></div>
+        <div class="step"><span class="rail"></span><span class="pt"></span><span class="nm">总结内容</span></div>
+        <div class="step"><span class="pt"></span><span class="nm">保存完成</span></div>
+      </div>
+    </div>
+  </div>
+  <style>@keyframes demo{0%{width:4%}70%{width:72%}100%{width:72%}}</style>
+</section>
+<section id="s08">
+  <div class="sec-head">
+    <div class="sec-no">08</div>
+    <div>
+      <h2>Logo 与文字标识</h2>
+      <p class="lead">现有 <span class="mono">icon.svg</span> 是「窗口 + 播放键 + 三行字」，语义是“视频下载器”。书童的标记应该是：<b>一页纸，右上角折起，夹着一枚朱砂书签</b>。它同时说了“读”和“停在哪里”，不需要播放键。</p>
+    </div>
+  </div>
+
+  <h3>标记：线版与实版</h3>
+  <div class="demo">
+    <div class="demo-bar"><span>同一几何，两种渲染</span><span>24 网格 / 1.5 描边</span></div>
+    <div class="demo-body" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;padding:0">
+      <div style="padding:28px 20px;text-align:center;border-right:1px solid var(--line)">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" aria-label="线版标记" style="margin:0 auto;color:var(--fg)">
+          <path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/>
+          <path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+        </svg>
+        <div style="font-size:10.5px;letter-spacing:.1em;color:var(--muted);margin-top:14px">线版 · 默认</div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px">≥ 20px，纸底</div>
+      </div>
+      <div style="padding:28px 20px;text-align:center;border-right:1px solid var(--line)">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" aria-label="实版标记" style="margin:0 auto;color:var(--fg)">
+          <path d="M5.2 2.4h9.2l3.6 3.6v14.6H5.2z" fill="currentColor"/>
+          <path d="M8.3 13.1h4.4M8.3 16.3h5.8" stroke="var(--bg)" stroke-width="1.2" stroke-linecap="round" opacity=".82"/>
+          <path d="M14.6 7.6h2.7v7.4l-1.35-1.05L14.6 15z" fill="var(--accent)"/>
+        </svg>
+        <div style="font-size:10.5px;letter-spacing:.1em;color:var(--muted);margin-top:14px">实版 · 反向</div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px">16px、深底、图标</div>
+      </div>
+      <div style="padding:28px 20px;text-align:center;background:var(--surface-2)">
+        <div style="display:flex;align-items:flex-end;justify-content:center;gap:18px;height:64px">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" style="color:var(--fg)"><path d="M5.2 2.4h9.2l3.6 3.6v14.6H5.2z" fill="currentColor"/><path d="M14.6 7.6h2.7v7.4l-1.35-1.05L14.6 15z" fill="var(--accent)"/></svg>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="color:var(--fg)"><path d="M2.9 1.3h6.9l3.3 3.3v10.1H2.9z" fill="currentColor"/><path d="M10.1 5.4h2.2v6l-1.1-.9-1.1.9z" fill="var(--accent)"/></svg>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style="color:var(--fg);background:#fff;border-radius:3px;padding:1px;box-sizing:content-box"><path d="M2.9 1.3h6.9l3.3 3.3v10.1H2.9z" fill="currentColor"/><path d="M10.1 5.4h2.2v6l-1.1-.9-1.1.9z" fill="var(--accent)"/></svg>
+        </div>
+        <div style="font-size:10.5px;letter-spacing:.1em;color:var(--muted);margin-top:14px">微标 · 16px</div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px">去掉折角线与正文线，只留页与书签</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>文字标识</h3>
+  <p>中文用宋体 600，字距 <span class="mono">.06em</span>；英文 Pageboy 用无衬线 500，字距 <span class="mono">.1em</span>，比中文小一档并降为灰墨。英文不是副标题，是给跨语言场景的注音，因此不做全大写、不加分隔符。</p>
+
+  <div class="demo">
+    <div class="demo-bar"><span>三种组合</span><span>横版 / 竖版 / 纯标</span></div>
+    <div class="demo-body" style="display:flex;align-items:center;gap:44px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="color:var(--fg)"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+        <div style="display:flex;align-items:baseline;gap:7px"><span style="font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em">书童</span><span style="font-size:10.5px;letter-spacing:.1em;color:var(--muted)">Pageboy</span></div>
+      </div>
+      <div style="text-align:center">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" style="color:var(--fg);margin:0 auto"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+        <div style="font-family:var(--font-serif);font-size:20px;font-weight:600;letter-spacing:.06em;margin-top:10px">书童</div>
+        <div style="font-size:10.5px;letter-spacing:.1em;color:var(--muted);margin-top:2px">Pageboy</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;border:1px dashed var(--line-2);padding:12px 16px;border-radius:var(--r-md)">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" style="color:var(--fg)"><path d="M5.2 2.4h9.2l3.6 3.6v14.6H5.2z" fill="currentColor"/><path d="M8.3 13.1h4.4M8.3 16.3h5.8" stroke="var(--bg)" stroke-width="1.2" stroke-linecap="round" opacity=".82"/><path d="M14.6 7.6h2.7v7.4l-1.35-1.05L14.6 15z" fill="var(--accent)"/></svg>
+        <div style="font-size:10.5px;color:var(--muted);line-height:1.7">纯标<br />仅用于无文字的<br />图标位</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>页头锁定：尺寸与安全边距</h3>
+  <div class="demo">
+    <div class="demo-bar"><span>页头实测（56px 高）</span><span>标 20 · 字标 17 / 10.5 · 间距 8 · 外边距 20</span></div>
+    <div class="demo-body surface" style="padding:0">
+      <div style="position:relative;display:flex;align-items:center;height:56px;padding:0 20px;border-bottom:1px solid var(--line)">
+        <div style="position:relative;display:flex;align-items:center;gap:8px;outline:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:6px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="color:var(--fg)"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/><path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></svg>
+          <div style="display:flex;align-items:baseline;gap:7px"><span style="font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em">书童</span><span style="font-size:10.5px;letter-spacing:.1em;color:var(--muted)">Pageboy</span></div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:10px;color:var(--muted)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/></svg>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:10px 20px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums">
+        <span>安全边距 ≥ 12px（0.6× 标记高度）</span>
+        <span>组合高度 24px · 与 56px 顶栏垂直居中</span>
+      </div>
+    </div>
+  </div>
+</section>
+<!--PART6-->
+
+
+
+
+</body>
+</html>

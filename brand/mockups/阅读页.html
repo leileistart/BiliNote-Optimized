@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>书童 Pageboy · 阅读页（总结 / 原文对照）</title>
+<style>
+  :root{
+    --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
+    --fg:#23221E; --fg-2:#55524A; --muted:#6E695E;
+    --line:#DCD6C9; --line-2:#CFC8B8;
+    --ink:#26251F; --ink-fg:#FAF8F2;
+    --accent:#A8442A; --accent-soft:#F3E4DC;
+    --info:#3D5A73; --ok:#4F6B4F; --warn:#8A6A2F; --danger:#9C3A32;
+    --r-xs:3px; --r-sm:4px; --r-md:6px; --r-lg:8px;
+    --font-ui:"Inter","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+    --font-serif:"Source Serif 4","Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif;
+    --font-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+    --ease:cubic-bezier(.2,0,0,1);
+  }
+  html.dark{
+    --bg:#141310; --surface:#1C1B17; --surface-2:#232219; --surface-3:#2A2820;
+    --fg:#E9E5DA; --fg-2:#B4AFA2; --muted:#8A8477;
+    --line:#2C2A24; --line-2:#39362D;
+    --ink:#E9E5DA; --ink-fg:#191813;
+    --accent:#C9704F; --accent-soft:#33231C;
+    --info:#7E9BB4; --ok:#8AA183; --warn:#C0A168; --danger:#CE7C72;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font:inherit;color:inherit}
+  ::selection{background:var(--accent-soft);color:var(--fg)}
+  .shell{display:flex;flex-direction:column;height:100vh}
+
+  /* 顶栏 */
+  .topbar{height:56px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+  .brand{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .brand .mark{width:20px;height:20px;color:var(--fg)}
+  .wordmark{display:flex;align-items:baseline;gap:7px}
+  .wordmark .zh{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em}
+  .wordmark .en{font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .vline{width:1px;height:18px;background:var(--line)}
+  .crumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0}
+  .crumb b{font-weight:400;color:var(--fg-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+  .grow{flex:1}
+  .toolbar{display:flex;align-items:center;gap:2px}
+  .tb{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);font-size:12px;cursor:pointer;transition:background 120ms var(--ease),color 120ms var(--ease)}
+  .tb:hover{background:var(--surface-2);color:var(--fg)}
+  .tb.on{color:var(--fg);background:var(--surface-2)}
+  .tb .k{font-variant-numeric:tabular-nums;font-size:11px;color:var(--muted)}
+  .tb-sep{width:1px;height:16px;background:var(--line);margin:0 6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--r-md);font-size:12.5px;font-weight:500;border:1px solid transparent;cursor:pointer;transition:background 120ms var(--ease),border-color 120ms var(--ease)}
+  .btn-ink{background:var(--ink);color:var(--ink-fg)}
+  .btn-ink:hover{background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
+  .btn-line{border-color:var(--line);background:var(--surface);color:var(--fg-2)}
+  .btn-line:hover{border-color:var(--line-2);color:var(--fg)}
+
+  /* 阅读进度 */
+  .readbar{height:2px;background:transparent;flex:none}
+  .readbar i{display:block;height:100%;width:34%;background:color-mix(in srgb,var(--fg) 55%,var(--bg))}
+
+  /* 标题区 */
+  .doc-head{flex:none;padding:34px 40px 22px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:32px}
+  .doc-head .inner{min-width:0}
+  h1.doc-title{margin:0;font-family:var(--font-serif);font-size:27px;line-height:1.42;font-weight:600;letter-spacing:.01em;max-width:760px}
+  .meta{display:flex;align-items:center;flex-wrap:wrap;gap:0;margin-top:12px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .meta span{padding:0 10px;border-left:1px solid var(--line)}
+  .meta span:first-child{padding-left:0;border-left:0}
+  .meta b{font-weight:500;color:var(--fg-2)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--surface);flex:none}
+  .seg button{border:0;background:none;padding:6px 11px;font-size:12px;color:var(--muted);cursor:pointer;border-left:1px solid var(--line)}
+  .seg button:first-child{border-left:0}
+  .seg button.on{background:var(--surface-2);color:var(--fg)}
+
+  /* 主体 */
+  .body{flex:1;display:flex;min-height:0}
+  .doc{flex:1;overflow:auto;min-width:0;padding:40px 40px 120px}
+  .doc-inner{max-width:660px;margin:0 auto}
+  .kicker{font-size:11px;letter-spacing:.14em;color:var(--muted);margin-bottom:14px}
+  .lede{font-family:var(--font-serif);font-size:17px;line-height:1.95;color:var(--fg-2);margin:0 0 30px}
+  .doc p{font-family:var(--font-serif);font-size:16.5px;line-height:1.92;margin:0 0 22px;color:var(--fg)}
+  .doc h2{font-family:var(--font-serif);font-size:19px;font-weight:600;line-height:1.5;letter-spacing:.01em;margin:44px 0 16px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+  .doc h2 .n{font-size:12px;font-weight:400;color:var(--muted);letter-spacing:.1em;margin-right:10px;font-variant-numeric:tabular-nums;vertical-align:2px}
+  .doc h3{font-family:var(--font-serif);font-size:16px;font-weight:600;margin:28px 0 10px}
+  .doc ul,.doc ol{margin:0 0 22px;padding-left:22px}
+  .doc li{font-family:var(--font-serif);font-size:16.5px;line-height:1.9;margin-bottom:6px}
+  .doc li::marker{color:var(--muted);font-size:14px}
+  .doc strong{font-weight:600;color:var(--fg)}
+  .doc em{font-style:normal;background:linear-gradient(transparent 62%,var(--accent-soft) 62%);padding:0 1px}
+  .cite{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-ui);font-size:11px;font-variant-numeric:tabular-nums;color:var(--fg-2);border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:1px 6px;margin:0 2px;text-decoration:none;vertical-align:1px;transition:border-color 120ms var(--ease)}
+  .cite:hover{border-color:var(--line-2);color:var(--fg)}
+  .cite svg{color:var(--accent)}
+  blockquote{margin:28px 0;padding:2px 0 2px 18px;border-left:2px solid var(--line-2);font-family:var(--font-serif);font-size:15.5px;line-height:1.85;color:var(--fg-2)}
+  blockquote .who{display:block;margin-top:8px;font-family:var(--font-ui);font-size:11px;color:var(--muted)}
+  figure{margin:30px 0}
+  figure .frame{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}
+  figure svg{width:100%;height:auto;display:block}
+  figcaption{margin-top:8px;font-size:11px;color:var(--muted);display:flex;gap:8px;font-variant-numeric:tabular-nums}
+  figcaption .t{color:var(--accent)}
+  table{width:100%;border-collapse:collapse;margin:22px 0 26px;font-size:13px}
+  caption{caption-side:bottom;text-align:left;font-size:11px;color:var(--muted);padding-top:8px}
+  th{font-size:11px;font-weight:400;color:var(--muted);text-align:left;padding:0 12px 8px 0;border-bottom:1px solid var(--line-2);letter-spacing:.04em}
+  td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);font-family:var(--font-serif);font-size:14.5px;color:var(--fg-2)}
+  th:last-child,td:last-child{text-align:right;padding-right:0;font-family:var(--font-ui);font-variant-numeric:tabular-nums}
+  .doc-end{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .doc-end .sig{font-size:11px;color:var(--muted);line-height:1.8}
+  .doc-end .acts{display:flex;gap:8px}
+
+  /* 原文 */
+  .side{width:396px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+  .side-head{flex:none;height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line)}
+  .side-head .t{font-size:12.5px;font-weight:500;letter-spacing:.02em}
+  .side-head .n{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .segwrap{flex:1;overflow:auto;padding:6px 8px 40px;min-height:0}
+  .seg-row{position:relative;display:grid;grid-template-columns:44px 1fr;gap:10px;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;transition:background 120ms var(--ease)}
+  .seg-row:hover{background:var(--surface-2)}
+  .seg-row.active{background:var(--surface);box-shadow:inset 2px 0 0 var(--accent)}
+  .seg-row .tm{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
+  .seg-row.active .tm{color:var(--accent)}
+  .seg-row .tx{font-size:13px;line-height:1.75;color:var(--fg-2)}
+  .seg-row.active .tx{color:var(--fg)}
+  .seg-row .spk{display:inline-block;font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:2px;padding:0 4px;margin-right:6px;vertical-align:1px}
+  .side-foot{flex:none;border-top:1px solid var(--line);padding:10px 18px;font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+
+  .theme-fab{position:fixed;right:16px;bottom:16px;z-index:20;display:flex;align-items:center;gap:6px;height:30px;padding:0 11px 0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:11.5px;cursor:pointer;box-shadow:0 1px 0 color-mix(in srgb,var(--fg) 5%,transparent)}
+  .theme-fab:hover{color:var(--fg)}
+  @media (max-width:1180px){.side{width:340px}.doc-head{padding:28px 28px 18px}.doc{padding:32px 28px 100px}}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5.6 2.6h8.7l4.1 4.2v14.6H5.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M14.3 2.6v4.2h4.1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M14.9 8.7h2.8v6.5l-1.4-1.05-1.4 1.05z" fill="var(--accent)"/>
+        <path d="M8.6 13.5h4.1M8.6 16.4h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+      </svg>
+      <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+    </div>
+    <div class="vline"></div>
+    <div class="crumb">
+      <span>笔记库</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+      <b>为什么我们读不完一本书</b>
+    </div>
+    <div class="grow"></div>
+    <div class="toolbar">
+      <button class="tb" title="思维导图">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6" cy="12" r="2.2"/><circle cx="17" cy="6" r="2.2"/><circle cx="17" cy="18" r="2.2"/><path d="M8.2 11.2 14.9 6.9M8.2 12.8l6.7 4.3"/></svg>
+        思维导图
+      </button>
+      <button class="tb" title="基于笔记问答">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3H6.5A2.5 2.5 0 0 1 4 14.5v-7A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5z"/></svg>
+        问答
+      </button>
+      <span class="tb-sep"></span>
+      <button class="tb" title="复制 Markdown">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>
+        复制
+      </button>
+      <button class="tb" title="导出 Markdown 或 PDF">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        导出
+      </button>
+    </div>
+  </div>
+
+  <div class="readbar"><i></i></div>
+
+  <div class="doc-head">
+    <div class="inner">
+      <h1 class="doc-title">为什么我们读不完一本书</h1>
+      <div class="meta">
+        <span>哔哩哔哩 · <b>慢读实验室</b></span>
+        <span>32 分 14 秒</span>
+        <span><b>2,846</b> 字</span>
+        <span><b>4</b> 个时间点</span>
+        <span><b>1</b> 张截图</span>
+        <span>12 月 21 日 14:06</span>
+      </div>
+    </div>
+    <div class="seg" role="group" aria-label="视图">
+      <button class="on">对照</button>
+      <button>仅笔记</button>
+      <button>仅原文</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <main class="doc">
+      <div class="doc-inner">
+        <div class="kicker">书童整理 · deepseek-v3 · 精简</div>
+        <p class="lede">这支 32 分钟的视频只回答一个问题：为什么书总是读不完。它的答案不是“你不够自律”，而是一组关于时间、篇幅与注意力的算术。</p>
+
+        <h2><span class="n">01</span>读不完，不是你慢</h2>
+        <p>视频开头给出一组数字：中国人年均读书 <strong>4.7 本</strong>，而一本非虚构的平均篇幅是 <strong>12 万字</strong>。按每分钟 300 字计算，读完一本需要 <strong>6 小时 40 分</strong>。这个时长本身并不离谱，离谱的是我们对它的预期——大多数人以为自己缺少的是意志，其实缺的是被完整留出的 6 小时 40 分。</p>
+        <p>作者把阅读分成两件事：<em>把书读完</em>，和<em>把书用上</em>。前者是一次性消耗，后者需要反复回到某几页。视频认为，读不完的焦虑来自把两者混为一谈。<a class="cite" href="#"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
+
+        <blockquote>
+          “一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。”
+          <span class="who">— 视频 07:38，作者引用的编辑手记</span>
+        </blockquote>
+
+        <h2><span class="n">02</span>三个数字</h2>
+        <p>视频用三组数据说明：阅读的瓶颈不在速度，而在切换成本。每被打断一次，重新进入状态平均需要 23 分钟。</p>
+        <table>
+          <caption>数据出自视频 09:20–11:05，书童按原文整理，未做换算。</caption>
+          <thead>
+            <tr><th>指标</th><th>数值</th><th>口径</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>人均年阅读量</td><td>4.7 本</td><td>2023 年抽样</td></tr>
+            <tr><td>单本平均篇幅</td><td>12.0 万字</td><td>非虚构类</td></tr>
+            <tr><td>一次打断的重入时间</td><td>23 分钟</td><td>实验组均值</td></tr>
+          </tbody>
+        </table>
+
+        <figure>
+          <div class="frame">
+            <svg viewBox="0 0 640 360" role="img" aria-label="书桌线稿：一摞书、台灯与一杯水">
+              <rect width="640" height="360" fill="var(--surface)"/>
+              <g stroke="var(--line-2)" stroke-width="1.2" fill="none" stroke-linecap="round">
+                <path d="M0 286h640"/>
+                <path d="M96 286v-14M544 286v-14"/>
+                <path d="M150 280l10-58h104l10 58z"/>
+                <path d="M160 222h114M166 240h102"/>
+                <path d="M318 280l6-46h92l6 46z"/>
+                <path d="M330 234h80"/>
+                <path d="M470 280v-52c0-8 6-14 14-14h26c8 0 14 6 14 14v52"/>
+                <path d="M492 214v-34c0-10 8-18 18-18"/>
+                <circle cx="522" cy="152" r="13"/>
+                <path d="M492 178c10 6 20 6 30 0"/>
+              </g>
+              <g stroke="var(--fg)" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".55">
+                <path d="M150 280l10-58h104l10 58z"/>
+                <path d="M318 280l6-46h92l6 46z"/>
+                <path d="M470 280v-52c0-8 6-14 14-14h26c8 0 14 6 14 14v52"/>
+              </g>
+            </svg>
+          </div>
+          <figcaption><span class="t">04:12</span><span>画面切到作者的书桌。视频里说，这张桌子上的书“没有一本是读完的”。</span></figcaption>
+        </figure>
+
+        <h2><span class="n">03</span>可以怎么做</h2>
+        <p>视频最后给了三条建议，都很具体，没有一句“你要热爱阅读”：</p>
+        <ol>
+          <li>先定用途，再挑书：为了一件事读三章，比为了“读完”读一本更常见。</li>
+          <li>把 6 小时 40 分拆成 8 次，每次 50 分钟，写在同一张日历上。</li>
+          <li>允许弃书。弃书的判断标准写下来，下次不必重新纠结。</li>
+        </ol>
+        <p>作者没有评价读者，也没有推荐书单。这一点在同类视频里少见——它的结论是：<strong>读不完是一道算术题，不是品格问题。</strong></p>
+
+        <div class="doc-end">
+          <div class="sig">
+            书童读了 32 分 14 秒，整理出 2,846 字、4 个时间点、1 张截图。<br />
+            原文与笔记可逐段对照，所有时间点都能跳回原片。
+          </div>
+          <div class="acts">
+            <button class="btn btn-line">导出 .md</button>
+            <button class="btn btn-ink">回到原片</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="side">
+      <div class="side-head">
+        <span class="t">原文</span>
+        <span class="n">214 段 · 32 分 14 秒</span>
+      </div>
+      <div class="segwrap">
+        <div class="seg-row"><span class="tm">00:00</span><span class="tx">今天想聊一个可能有点扫兴的话题：为什么我们总是读不完一本书。</span></div>
+        <div class="seg-row"><span class="tm">00:14</span><span class="tx">先说结论，不是因为你懒，也不是因为书太厚。</span></div>
+        <div class="seg-row"><span class="tm">00:26</span><span class="tx"><span class="spk">主持</span>那我们先看一组数字。</span></div>
+        <div class="seg-row"><span class="tm">00:41</span><span class="tx">中国人均每年读 4.7 本书。这个数字每年都在被引用，但很少有人算过另一头。</span></div>
+        <div class="seg-row active"><span class="tm">04:12</span><span class="tx">一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。这句话是我从一个编辑的手记里抄来的，我把它贴在桌子上。</span></div>
+        <div class="seg-row"><span class="tm">04:58</span><span class="tx">所以我们其实要区分两件事：把书读完，和把书用上。</span></div>
+        <div class="seg-row"><span class="tm">05:30</span><span class="tx"><span class="spk">主持</span>“用上”这个说法会不会太功利了？</span></div>
+        <div class="seg-row"><span class="tm">07:38</span><span class="tx">不功利。你翻回去查一个概念，也是用上。阅读本来就允许不完整。</span></div>
+        <div class="seg-row"><span class="tm">09:20</span><span class="tx">第二组数字更关键。一次打断之后，重新进入状态平均需要 23 分钟。</span></div>
+        <div class="seg-row"><span class="tm">09:47</span><span class="tx">也就是说，你晚上读 40 分钟，回两条消息，这 40 分钟基本就没了。</span></div>
+        <div class="seg-row"><span class="tm">11:05</span><span class="tx">这跟自律没关系，这是切换成本。</span></div>
+        <div class="seg-row"><span class="tm">12:10</span><span class="tx">所以第三条建议是，允许弃书，并且把弃书的标准写下来。</span></div>
+      </div>
+      <div class="side-foot">
+        <span>与左侧笔记逐段对应</span>
+        <span>58% 已读</span>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<button class="theme-fab" id="themeBtn" aria-label="切换深浅色">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
+  <span id="themeLabel">夜</span>
+</button>
+<script>
+  const b=document.getElementById('themeBtn'),l=document.getElementById('themeLabel');
+  b.addEventListener('click',()=>{const d=document.documentElement.classList.toggle('dark');l.textContent=d?'日':'夜';});
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>书童 Pageboy · 设置（模型供应商）</title>
+<style>
+  :root{
+    --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
+    --fg:#23221E; --fg-2:#55524A; --muted:#6E695E;
+    --line:#DCD6C9; --line-2:#CFC8B8;
+    --ink:#26251F; --ink-fg:#FAF8F2;
+    --accent:#A8442A; --accent-soft:#F3E4DC;
+    --info:#3D5A73; --ok:#4F6B4F; --warn:#8A6A2F; --danger:#9C3A32;
+    --r-xs:3px; --r-sm:4px; --r-md:6px; --r-lg:8px;
+    --font-ui:"Inter","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+    --font-serif:"Source Serif 4","Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif;
+    --font-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+    --ease:cubic-bezier(.2,0,0,1);
+  }
+  html.dark{
+    --bg:#141310; --surface:#1C1B17; --surface-2:#232219; --surface-3:#2A2820;
+    --fg:#E9E5DA; --fg-2:#B4AFA2; --muted:#8A8477;
+    --line:#2C2A24; --line-2:#39362D;
+    --ink:#E9E5DA; --ink-fg:#191813;
+    --accent:#C9704F; --accent-soft:#33231C;
+    --info:#7E9BB4; --ok:#8AA183; --warn:#C0A168; --danger:#CE7C72;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  ::selection{background:var(--accent-soft);color:var(--fg)}
+  .app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh;min-height:720px}
+
+  /* 左：设置导航 */
+  .aside{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+  .aside-head{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 18px 0 20px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:8px}
+  .mark{width:20px;height:20px;color:var(--fg)}
+  .wordmark{display:flex;align-items:baseline;gap:7px}
+  .wordmark .zh{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em}
+  .wordmark .en{font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .back{width:28px;height:28px;display:grid;place-items:center;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}
+  .back:hover{background:var(--surface-2);color:var(--fg)}
+  .aside-body{flex:1;overflow:auto;padding:24px 10px;min-height:0}
+  .aside-title{font-family:var(--font-serif);font-size:22px;font-weight:600;letter-spacing:.02em;padding:0 10px}
+  .aside-sub{font-size:11.5px;color:var(--muted);padding:0 10px;margin-top:6px}
+  .menu{margin-top:22px}
+  .menu-item{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:var(--r-md);color:var(--fg-2);font-size:13px;cursor:pointer;margin-bottom:2px;transition:background 120ms var(--ease),color 120ms var(--ease)}
+  .menu-item:hover{background:var(--surface-2);color:var(--fg)}
+  .menu-item.on{background:var(--surface-2);color:var(--fg);font-weight:500}
+  .menu-item .ico{width:16px;height:16px;color:var(--muted);display:grid;place-items:center;flex:none}
+  .menu-item.on .ico{color:var(--accent)}
+  .menu-item .r{margin-left:auto;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .aside-foot{flex:none;border-top:1px solid var(--line);padding:12px 20px;font-size:10.5px;color:var(--muted);line-height:1.9}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* 右：内容 */
+  .content{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .content-head{flex:none;padding:28px 36px 20px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+  h1{margin:0;font-family:var(--font-serif);font-size:23px;font-weight:600;letter-spacing:.01em}
+  .desc{margin-top:8px;font-size:11.5px;color:var(--muted);line-height:1.8;font-variant-numeric:tabular-nums}
+  .head-actions{display:flex;gap:8px;flex:none}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--r-md);font-size:12.5px;font-weight:500;border:1px solid transparent;cursor:pointer;transition:background 120ms var(--ease),border-color 120ms var(--ease),color 120ms var(--ease)}
+  .btn-ink{background:var(--ink);color:var(--ink-fg)}
+  .btn-ink:hover{background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
+  .btn-line{border-color:var(--line);background:var(--surface);color:var(--fg-2)}
+  .btn-line:hover{border-color:var(--line-2);color:var(--fg)}
+  .btn-ghost{background:none;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:var(--surface-2);color:var(--fg)}
+  .btn-danger{color:var(--danger)}
+  .btn-danger:hover{background:color-mix(in srgb,var(--danger) 8%,transparent);color:var(--danger)}
+
+  .cols{flex:1;display:grid;grid-template-columns:272px minmax(0,1fr);min-height:0}
+  .providers{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .prov-head{flex:none;padding:16px 16px 10px;font-size:10.5px;letter-spacing:.1em;color:var(--muted);display:flex;justify-content:space-between}
+  .prov-list{overflow:auto;padding:0 8px 20px;min-height:0}
+  .prov{position:relative;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r-md);cursor:pointer;border-left:2px solid transparent;transition:background 120ms var(--ease)}
+  .prov:hover{background:var(--surface-2)}
+  .prov.on{background:var(--surface);border-left-color:var(--accent)}
+  .mono-badge{width:26px;height:26px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);display:grid;place-items:center;font-family:var(--font-serif);font-size:12px;font-weight:600;color:var(--fg-2);flex:none}
+  .prov .pinfo{min-width:0;flex:1}
+  .prov .pname{font-size:12.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prov .pmeta{font-size:10.5px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+  .switch{width:28px;height:16px;border-radius:999px;background:var(--surface-3);border:1px solid var(--line-2);position:relative;flex:none;transition:background 120ms var(--ease),border-color 120ms var(--ease)}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:transform 160ms var(--ease),background 120ms var(--ease)}
+  .switch.on{background:var(--ink);border-color:var(--ink)}
+  .switch.on::after{transform:translateX(12px);background:var(--ink-fg)}
+  .prov-foot{flex:none;padding:12px 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted)}
+
+  .form{overflow:auto;min-height:0;padding:28px 36px 40px}
+  .form-inner{max-width:700px}
+  .form-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  .ph{display:flex;align-items:center;gap:10px;min-width:0}
+  .ph .mono-badge{width:32px;height:32px;font-size:14px}
+  .ph .n{font-size:15px;font-weight:500;line-height:1.4}
+  .ph .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .tag{border:1px solid var(--line);border-radius:2px;padding:1px 6px;font-size:10.5px;color:var(--fg-2);background:var(--surface);flex:none}
+  .tag.acc{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+  .field{margin-top:20px}
+  .field.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+  .label{font-size:12px;color:var(--fg-2);margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline}
+  .label .hint{font-size:10.5px;color:var(--muted)}
+  .input,.select{width:100%;height:34px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:0 10px;font-size:13px;outline:none;transition:border-color 120ms var(--ease),box-shadow 120ms var(--ease)}
+  .input:focus,.select:focus{border-color:var(--line-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 8%,transparent)}
+  .input.mono{font-family:var(--font-mono);font-size:12px;letter-spacing:.02em}
+  .select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:26px}
+  .inline{display:flex;gap:8px}
+  .inline .input{flex:1}
+  .note{margin-top:8px;font-size:10.5px;color:var(--muted);line-height:1.75}
+  .divider{height:1px;background:var(--line);margin:26px 0 0}
+  .test-row{display:flex;align-items:center;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+  .test-res{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--ok);flex:none}
+  .form-foot{display:flex;align-items:center;justify-content:space-between;margin-top:30px;padding-top:18px;border-top:1px solid var(--line)}
+  .save-row{display:flex;gap:8px}
+  .hint-block{margin-top:22px;border:1px solid var(--line);border-left:2px solid var(--line-2);border-radius:var(--r-sm);padding:10px 12px;font-size:11px;line-height:1.8;color:var(--muted);background:var(--surface)}
+  .hint-block b{color:var(--fg-2);font-weight:500}
+
+  .theme-fab{position:fixed;right:16px;bottom:16px;z-index:20;display:flex;align-items:center;gap:6px;height:30px;padding:0 11px 0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:11.5px;cursor:pointer;box-shadow:0 1px 0 color-mix(in srgb,var(--fg) 5%,transparent)}
+  .theme-fab:hover{color:var(--fg)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="aside">
+    <div class="aside-head">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5.6 2.6h8.7l4.1 4.2v14.6H5.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M14.3 2.6v4.2h4.1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M14.9 8.7h2.8v6.5l-1.4-1.05-1.4 1.05z" fill="var(--accent)"/>
+          <path d="M8.6 13.5h4.1M8.6 16.4h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+        </svg>
+        <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+      </div>
+      <button class="back" title="返回笔记库">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>
+      </button>
+    </div>
+
+    <div class="aside-body">
+      <div class="aside-title">设置</div>
+      <div class="aside-sub">配置只存在这台机器上。</div>
+
+      <div class="menu">
+        <div class="menu-item on">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M9 12h.01M15 12h.01M9.5 15.5h5"/></svg></span>
+          AI 模型
+          <span class="r">3 / 5</span>
+        </div>
+        <div class="menu-item">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/><path d="M17 15v6M14.5 17.5h5" opacity=".6"/></svg></span>
+          音频转写
+          <span class="r">medium</span>
+        </div>
+        <div class="menu-item">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 3.5-3.5M12 14 8.5 10.5"/><path d="M5 16v2.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></span>
+          下载
+        </div>
+        <div class="menu-item">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z"/></svg></span>
+          知识库
+          <span class="r">128 段</span>
+        </div>
+        <div class="menu-item">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 18V9M9 18V5M14 18v-6M19 18v-9"/></svg></span>
+          部署监控
+        </div>
+        <div class="menu-item">
+          <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></svg></span>
+          关于
+        </div>
+      </div>
+    </div>
+
+    <div class="aside-foot">
+      书童 Pageboy 0.9.2 · MIT<br />
+      本地服务 127.0.0.1:8483 · 正常
+    </div>
+  </aside>
+
+  <main class="content">
+    <div class="content-head">
+      <div>
+        <h1>模型供应商</h1>
+        <div class="desc">已启用 <b>3</b> 个，共 <b>5</b> 个。密钥只写入本机 SQLite，不上传。（团队版由管理员统一下发。）</div>
+      </div>
+      <div class="head-actions">
+        <button class="btn btn-line">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4v10m0 0 3.5-3.5M12 14 8.5 10.5"/><path d="M5 18h14"/></svg>
+          导入配置
+        </button>
+        <button class="btn btn-ink">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          添加供应商
+        </button>
+      </div>
+    </div>
+
+    <div class="cols">
+      <section class="providers">
+        <div class="prov-head"><span>供应商</span><span>启用</span></div>
+        <div class="prov-list">
+          <div class="prov on">
+            <div class="mono-badge">D</div>
+            <div class="pinfo"><div class="pname">DeepSeek</div><div class="pmeta">2 个模型 · 默认</div></div>
+            <span class="switch on" role="switch" aria-checked="true"></span>
+          </div>
+          <div class="prov">
+            <div class="mono-badge">O</div>
+            <div class="pinfo"><div class="pname">OpenAI</div><div class="pmeta">3 个模型</div></div>
+            <span class="switch on" role="switch" aria-checked="true"></span>
+          </div>
+          <div class="prov">
+            <div class="mono-badge">Q</div>
+            <div class="pinfo"><div class="pname">阿里云百炼</div><div class="pmeta">1 个模型</div></div>
+            <span class="switch on" role="switch" aria-checked="true"></span>
+          </div>
+          <div class="prov">
+            <div class="mono-badge">L</div>
+            <div class="pinfo"><div class="pname">本地 Ollama</div><div class="pmeta">2 个模型</div></div>
+            <span class="switch" role="switch" aria-checked="false"></span>
+          </div>
+          <div class="prov">
+            <div class="mono-badge">A</div>
+            <div class="pinfo"><div class="pname">Azure OpenAI</div><div class="pmeta">未配置</div></div>
+            <span class="switch" role="switch" aria-checked="false"></span>
+          </div>
+        </div>
+        <div class="prov-foot">上次同步：今天 14:02</div>
+      </section>
+
+      <section class="form">
+        <div class="form-inner">
+          <div class="form-head">
+            <div class="ph">
+              <div class="mono-badge">D</div>
+              <div>
+                <div class="n">DeepSeek</div>
+                <div class="s">OpenAI 兼容接口 · 已连接 12 天</div>
+              </div>
+              <span class="tag acc">默认</span>
+            </div>
+            <button class="btn btn-line">测试连接</button>
+          </div>
+
+          <div class="field">
+            <div class="label"><span>接口地址</span><span class="hint">Base URL</span></div>
+            <input class="input mono" value="https://api.deepseek.com/v1" />
+          </div>
+
+          <div class="field">
+            <div class="label"><span>API Key</span><span class="hint">保存在本机</span></div>
+            <div class="inline">
+              <input class="input mono" value="sk-••••••••••••••••••••••••7f3a" />
+              <button class="btn btn-line">显示</button>
+            </div>
+            <div class="note">密钥不会出现在日志里。导出配置时默认剔除密钥字段。</div>
+          </div>
+
+          <div class="field two">
+            <div>
+              <div class="label"><span>默认对话模型</span></div>
+              <select class="select"><option>deepseek-chat</option><option>deepseek-reasoner</option></select>
+            </div>
+            <div>
+              <div class="label"><span>最大输出</span><span class="hint">tokens</span></div>
+              <input class="input" value="8192" />
+            </div>
+          </div>
+
+          <div class="field two">
+            <div>
+              <div class="label"><span>超时</span><span class="hint">秒</span></div>
+              <input class="input" value="120" />
+            </div>
+            <div>
+              <div class="label"><span>并发</span><span class="hint">同时生成的任务数</span></div>
+              <input class="input" value="2" />
+            </div>
+          </div>
+
+          <div class="test-row">
+            <span class="test-res"><i class="dot"></i>上次测试：12 月 21 日 14:02 · 320 ms · deepseek-chat 可用</span>
+          </div>
+
+          <div class="form-foot">
+            <button class="btn btn-ghost btn-danger">删除该供应商</button>
+            <div class="save-row">
+              <button class="btn btn-ghost">取消</button>
+              <button class="btn btn-ink">保存更改</button>
+            </div>
+          </div>
+
+          <div class="hint-block">
+            <b>关于密钥：</b>书童不在前端保存任何密钥，也不通过环境变量注入。团队版请在管理端配置后统一下发，本地配置会被覆盖。
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<button class="theme-fab" id="themeBtn" aria-label="切换深浅色">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
+  <span id="themeLabel">夜</span>
+</button>
+<script>
+  const b=document.getElementById('themeBtn'),l=document.getElementById('themeLabel');
+  b.addEventListener('click',()=>{const d=document.documentElement.classList.toggle('dark');l.textContent=d?'日':'夜';});
+  document.querySelectorAll('.switch').forEach(s=>s.addEventListener('click',()=>s.classList.toggle('on')));
+</script>
+</body>
+</html>
