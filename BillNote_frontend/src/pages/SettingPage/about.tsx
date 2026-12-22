@@ -37,11 +37,6 @@ export default function AboutPage() {
           </p>
 
           <div className="mb-8 flex flex-wrap justify-center gap-2">
-            <Badge variant="secondary" asChild>
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                基于 BiliNote（MIT）的衍生版本
-              </a>
-            </Badge>
             <Badge variant="secondary">React</Badge>
             <Badge variant="secondary">FastAPI</Badge>
             <Badge variant="secondary">Docker Compose</Badge>
@@ -69,8 +64,7 @@ export default function AboutPage() {
           <h2 className="mb-6 text-center text-3xl font-bold">✨ 项目简介</h2>
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-lg">
-              书童 Pageboy 是基于开源项目 BiliNote（MIT）的衍生版本，是一个 AI 视频笔记助手，
-              支持通过哔哩哔哩、YouTube、抖音等视频链接，
+              书童 Pageboy 是一个 AI 视频笔记助手，支持通过哔哩哔哩、YouTube、抖音等视频链接，
               自动提取内容并生成结构清晰、重点明确的 Markdown
               格式笔记。支持插入截图、原片跳转等功能。
             </p>
@@ -195,13 +189,82 @@ export default function AboutPage() {
           </Tabs>
         </section>
 
-        {/* License Section */}
-        <section className="mb-8 text-center">
-          <h2 className="mb-4 text-3xl font-bold">📜 License</h2>
-          <p>基于 BiliNote（MIT）的衍生版本，同样以 MIT 发布。</p>
-          <p className="text-muted-foreground mt-2 text-sm">
-            第三方组件、字体与导出链路的许可说明见仓库 <code>NOTICE</code> 文件。
+        {/* 归属声明 */}
+        <section className="mx-auto mb-8 max-w-3xl text-sm leading-relaxed">
+          <p className="text-base font-semibold">书童 Pageboy v1.0.0</p>
+          <p className="text-muted-foreground mb-4">
+            基于{' '}
+            <a
+              className="text-blue-600 underline"
+              href="https://github.com/JefferyHcool/BiliNote/tree/726cbb6"
+              target="_blank"
+              rel="noreferrer"
+            >
+              BiliNote v2.4.4（commit 726cbb6）
+            </a>
+            二次开发
           </p>
+
+          <p>
+            本应用衍生自{' '}
+            <a
+              className="text-blue-600 underline"
+              href="https://github.com/JefferyHcool/BiliNote"
+              target="_blank"
+              rel="noreferrer"
+            >
+              JefferyHcool/BiliNote
+            </a>
+            ，遵循{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/LICENSE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              MIT 许可证
+            </a>
+            。
+          </p>
+          <p>原版权声明：Copyright (c) 2024 Jeffery Huang</p>
+          <p>
+            许可证全文见安装目录下{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/LICENSE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              LICENSE
+            </a>{' '}
+            文件；本项目主要修改点见{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/NOTICE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              NOTICE
+            </a>
+            。
+          </p>
+
+          <p className="mt-4">
+            本版本为独立衍生发行版，非 BiliNote 官方版本，
+            <br />
+            与原作者无隶属、合作或背书关系，不以原作者名义提供任何服务或承诺。
+          </p>
+
+          <p className="mt-4">第三方组件与许可证：</p>
+          <p>
+            · <code>backend/app/downloaders/douyin_helper/abogus.py</code> —— GPL-3.0
+          </p>
+          <p>· PDF 导出链路 —— 含 AGPL 组件</p>
+          <p>本项目为开源软件，可自行编译与自托管，不提供闭源专有版本。</p>
+
+          <p className="mt-4">数据与密钥：</p>
+          <p>· 模型 API Key 由你自行填写，保存在本机 SQLite</p>
+          <p>· 笔记与书面原文默认留在本机，不上传第三方服务器</p>
         </section>
 
         {/* Footer */}

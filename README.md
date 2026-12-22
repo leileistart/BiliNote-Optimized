@@ -15,6 +15,10 @@
   <img src="https://img.shields.io/badge/docker-ghcr.io-blue" />
 </p>
 
+**书童（Pageboy）** 是一个可本地部署的内容加工工具：把 B 站、YouTube、抖音、快手链接、播客与本地音视频，读成两份文本——一份结构化笔记，一份去口水的书面原文，互链导出 Obsidian。
+
+本项目是 [BiliNote](https://github.com/JefferyHcool/BiliNote)（MIT，Copyright (c) 2024 Jeffery Huang）的独立衍生发行版，基线与增量见 `NOTICE`；**非官方版本，与原作者无隶属、合作或背书关系**。书童只保证一件事：结论有出处，原话能点回去。
+
 ## ✨ 项目简介
 
 BiliNote 是一个开源的 AI 视频笔记助手。你只需要粘贴一个链接（Bilibili、YouTube、抖音、快手、小红书图文、小宇宙播客，或本地视频文件），它就会自动提取音视频 / 图文内容、转写为文字、再用大模型总结成结构清晰的 Markdown 笔记。
