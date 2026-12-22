@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书童 Pageboy · 导出能力矩阵</title>
+<style>
+  :root{
+    --paper:#fbfaf7;--card:#fff;--ink:#211f1c;--ink-2:#4a453f;--muted:#777168;
+    --line:#e1dcd2;--line-soft:#efeae1;
+    --ok:#3c5a51;--ok-soft:#eef3f0;--bad:#9c3f3f;--bad-soft:#f9eeee;--mid:#8a6b35;--mid-soft:#f8f2e4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:44px 32px 64px;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.76;-webkit-font-smoothing:antialiased}
+  .page{max-width:1080px;margin:0 auto}
+  .kicker{font-size:11px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  h1{font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif;font-size:30px;line-height:1.32;margin:8px 0 10px}
+  .sub{color:var(--ink-2);font-size:14.5px;margin:0 0 6px;max-width:860px}
+  .meta{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px}
+  h2{font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif;font-size:19px;margin:30px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h2 .n{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--ok);margin-right:8px}
+  h3{font-size:14px;margin:16px 0 4px;font-weight:600}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:20px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f1eee7;padding:1px 5px;border-radius:3px}
+  .lead{background:var(--ok-soft);border-left:3px solid var(--ok);padding:12px 16px;margin:14px 0;font-size:14px}
+  .warn{background:var(--bad-soft);border-left:3px solid var(--bad);padding:12px 16px;margin:14px 0;font-size:13.5px}
+  table{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:12.5px;line-height:1.6;background:var(--card)}
+  th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line-soft)}
+  thead th{background:#f3f0e9;font-size:11.8px;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap}
+  td.k{font-weight:600;white-space:nowrap}
+  .p0,.p1,.p2,.p3,.p4{display:inline-block;font-family:ui-monospace,monospace;font-size:10.5px;padding:0 6px;border-radius:3px;border:1px solid;white-space:nowrap}
+  .p0{color:#7a3b3b;border-color:#e0c4c4;background:#f9efef}
+  .p1{color:#8a4b3b;border-color:#ddc3b7;background:#f9f0eb}
+  .p2{color:#7a6231;border-color:#ddcba6;background:#f8f2e4}
+  .p3{color:#4a5a6a;border-color:#cbd4dc;background:#eff2f4}
+  .p4{color:#6b6660;border-color:#ddd8cf;background:#f4f2ee}
+  .yes{color:var(--ok);font-weight:600}
+  .no{color:var(--bad);font-weight:600}
+  .half{color:var(--mid);font-weight:600}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+  .box{border:1px solid var(--line);border-radius:7px;background:#fff;padding:12px 14px}
+  .box h4{margin:0 0 6px;font-size:13px}
+  .box p,.box li{font-size:12.8px;color:var(--ink-2)}
+  .box ul{margin:4px 0 0;padding-left:16px}
+  .order{counter-reset:step;list-style:none;padding:0;margin:10px 0}
+  .order li{position:relative;padding:8px 0 8px 40px;border-bottom:1px solid var(--line-soft);font-size:13px}
+  .order li::before{counter-increment:step;content:counter(step);position:absolute;left:0;top:9px;width:22px;height:22px;border-radius:50%;background:var(--ok-soft);color:var(--ok);font-size:11px;display:flex;align-items:center;justify-content:center;border:1px solid #bfd0c8}
+  .order b{display:inline-block;min-width:130px}
+  .foot{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:18px}
+  @media (max-width:860px){body{padding:26px 14px 48px}.grid2{grid-template-columns:1fr}h1{font-size:24px}table{font-size:12px}}
+  @media print{body{background:#fff;padding:0;font-size:10pt}.page{max-width:none}h2{page-break-after:avoid}table,.box{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="kicker">导出能力 · 矩阵与优先级</div>
+  <h1>五种导出：一种能用，两种必 500，两种还没有</h1>
+  <p class="sub">现状核对到方法级：Markdown 前端可用；Word 与 PNG 的方法不存在，接线即 500；PDF 有实现但走 markdown_pdf（内含 PyMuPDF，AGPL），且当前没有任何路由调用；金句图卡完全空白。</p>
+  <div class="meta">依据：backend/app/utils/export.py · BillNote_frontend MarkdownViewer.tsx · requirements.txt　·　只做能力评估，不改代码</div>
+
+  <div class="lead">
+    优先级：<b>Markdown 加固 → PDF（WeasyPrint）→ 金句图卡 → PNG 长图 → Word</b>。<br>
+    理由：Markdown 已在用且现在就有丢图 bug；PDF 最通用、还能顺手清掉 AGPL 依赖；图卡纯前端、传播价值高但要等设计规格；长图复用图卡渲染层；Word 需求最窄、保真最差、成本最高，用 PDF 顶住。
+  </div>
+
+  <h2><span class="n">01</span>矩阵</h2>
+  <table>
+    <thead>
+      <tr><th>格式</th><th>用途</th><th>现状</th><th>成本</th><th>主要风险</th><th>优先级</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="k">Markdown<br><span style="font-weight:400;color:#777168">.md</span></td>
+        <td>二次编辑、Obsidian / Notion 归档、喂给其他模型</td>
+        <td class="half">前端可用<br><code>MarkdownViewer.tsx:398</code><br>单文件；文件名直接用视频标题；图片仍是 <code>/static/</code> 路径</td>
+        <td>0.5–1 人日</td>
+        <td>离线打开丢图；标题含 <code>/ : * ?</code> 时下载失败；长标题截断</td>
+        <td><span class="p0">P0</span></td>
+      </tr>
+      <tr>
+        <td class="k">PDF<br><span style="font-weight:400;color:#777168">.pdf</span></td>
+        <td>存档、打印、发给不看 Markdown 的人</td>
+        <td class="half">后端有 <code>_to_pdf</code>，但无路由调用；依赖 <code>markdown_pdf</code> → PyMuPDF（AGPL）</td>
+        <td>3–4 人日</td>
+        <td>系统库依赖（pango/cairo/gdk-pixbuf）；不执行 JS，导图需预渲染；多图长文内存与耗时；分页断图</td>
+        <td><span class="p1">P1</span></td>
+      </tr>
+      <tr>
+        <td class="k">金句图卡<br><span style="font-weight:400;color:#777168">.png</span></td>
+        <td>社交分享、引用卡片、传播</td>
+        <td class="no">无</td>
+        <td>2–3 人日<br><span style="color:#777168">不含设计规格</span></td>
+        <td>长引文溢出与断行；中文字体体积与授权；多尺寸适配；深浅主题一致性</td>
+        <td><span class="p2">P2</span></td>
+      </tr>
+      <tr>
+        <td class="k">PNG 长图<br><span style="font-weight:400;color:#777168">.png</span></td>
+        <td>手机阅读、整篇分享（微信 / 小红书）</td>
+        <td class="no"><code>_to_image</code> 缺失<br>接线即 500；前端无出图依赖</td>
+        <td>2 人日<br><span style="color:#777168">复用图卡后 1 人日</span></td>
+        <td>canvas 单边约 16384px 上限；超长文内存；跨域图片；CJK 字体在 foreignObject 的兼容性</td>
+        <td><span class="p3">P3</span></td>
+      </tr>
+      <tr>
+        <td class="k">Word<br><span style="font-weight:400;color:#777168">.docx</span></td>
+        <td>办公场景编辑与批注；B 端交付</td>
+        <td class="no"><code>_to_word</code> 缺失<br>接线即 500；<code>python-docx 1.2.0</code> 已在依赖</td>
+        <td>3–4 人日</td>
+        <td>版式保真差（Markdown 没有分页语义）；代码块与表格错位；用户会拿它和网页逐像素比</td>
+        <td><span class="p4">P4</span></td>
+      </tr>
+      <tr>
+        <td class="k">导图<br><span style="font-weight:400;color:#777168">svg/png/html/xmind</span></td>
+        <td>结构复习、贴进文档</td>
+        <td class="yes">已可用<br><code>MarkmapComponent.tsx</code> 前端导出</td>
+        <td>—</td>
+        <td>与笔记导出相互独立，本轮不并入优先级</td>
+        <td><span class="p3">已有</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="warn">
+    <b>先修一个「假功能」：</b>三个方法缺失本身还没造成故障，因为 <code>ExportUtils</code> 目前没有任何调用方（全仓库只有它自己引用）。但只要接上导出路由，Word 与 PNG 就是稳定 500。上线前必须二选一：<b>补齐实现</b>，或<b>从能力列表里删掉</b>——不要让界面出现一个必然失败的按钮。
+  </div>
+
+  <h2><span class="n">02</span>逐项：现状与路线</h2>
+
+  <h3>Markdown（P0）</h3>
+  <ul>
+    <li><b>现状：</b>前端 <code>Blob</code> 直接下载，文件名取视频标题拼 <code>.md</code>，未做字符清洗；正文里的图片仍是 <code>/static/screenshots/...</code>，换设备打开就是空图。</li>
+    <li><b>顺带说明：</b>仓库里<b>没有</b> Obsidian 双文件互链的实现（全仓库搜不到 obsidian）。如果这是既定能力，需要先补；如果只是外部工作流，文档里不要写成已有。</li>
+    <li><b>做法：</b>文件名清洗（去非法字符、限长 80、空标题回退「未命名」）；导出时把图片转 base64 内联，或输出 zip 并在 md 里用相对路径；若要做双文件，固定为 <code>标题-笔记.md</code> + <code>标题-原文.md</code>，frontmatter 互链。</li>
+    <li><b>验收：</b>断网打开 md，截图仍在；标题含 <code>/ : * ? " &lt; &gt; |</code> 也能正常下载。</li>
+  </ul>
+
+  <h3>PDF（P1）</h3>
+  <ul>
+    <li><b>现状：</b><code>_to_pdf</code> 存在，用 <code>markdown_pdf.MarkdownPdf</code>；该方法内部经 PyMuPDF 处理页面，PyMuPDF 是 AGPL-3.0——作为网络服务使用会触发 AGPL 的提供源码义务。当前也没有路由调用它。</li>
+    <li><b>做法：</b>去掉 <code>markdown_pdf</code>，改 <code>markdown-it-py</code> 把 Markdown 转 HTML → 套一份打印用 CSS → <b>WeasyPrint</b>（BSD-3，已在 <code>requirements.txt</code>）渲染。图片走现有的 <code>_replace_static_paths_with_absolute</code> 转 base64。<code>@page</code> 里做页边距与页脚（标题与页码），标题设 <code>break-after: avoid</code>，图片设 <code>break-inside: avoid</code>。</li>
+    <li><b>字体：</b>内嵌思源宋体 / Noto Serif CJK 子集，避免服务器无中文字体时变成方块。这是最容易漏的一步。</li>
+    <li><b>不含 JS：</b>WeasyPrint 不执行 JavaScript，导图、mermaid 必须在渲染前转成 SVG/PNG 再嵌入。</li>
+    <li><b>风险：</b>Windows 桌面端需要 pango / cairo / gdk-pixbuf，打包成本常被低估；Docker 镜像需加系统包。若桌面端暂不打包，可先只对 Web 端开放 PDF。</li>
+    <li><b>顶住方案：</b>前端 <code>window.print()</code> + 一份 <code>@media print</code> 样式，0.5 人日即可交付「能打印成 PDF」，缺点是文件名与页眉不受控。可作为 PDF 后端上线前的过渡。</li>
+  </ul>
+
+  <h3>金句图卡（P2）</h3>
+  <ul>
+    <li><b>现状：</b>没有。前端也没有 html-to-image / html2canvas 之类的依赖。</li>
+    <li><b>做法：</b>纯前端渲染，不进后端。用 canvas 2D 手动排版：测量换行、限制最大行数、超出省略，底部放来源与时间戳。字体用设计指定的中文衬线体，导出前等 <code>document.fonts.ready</code>。</li>
+    <li><b>为什么不走服务端：</b>服务端出图要么引入无头浏览器（约 300MB 起），要么把 HTML 栅格化（又会拉回 PyMuPDF）。图卡数量少、样式固定，前端足够，且所见即所得。</li>
+    <li><b>尺寸由设计定：</b>建议 3:4（1080×1440）、1:1、16:9 三档；我只负责能力与优先级，排版规范不在这里定。</li>
+    <li><b>风险：</b>中文字体文件 5–15MB，必须子集化；长引文会溢出，需要「最多 N 行 + 省略号 + 可手动删句」；深浅主题各一套时注意对比度。</li>
+  </ul>
+
+  <h3>PNG 长图（P3）</h3>
+  <ul>
+    <li><b>现状：</b><code>_to_image</code> 缺失；前端没有整篇 DOM 出图能力。导图 PNG 已有（SVG 序列化 → canvas），思路可复用但不能直接搬到长文。</li>
+    <li><b>做法：</b>优先前端 <code>html-to-image</code>（MIT）把笔记 DOM 渲染成 PNG，复用图卡的字体与画布设置。超高文章按小节分片导出，或降 DPR 到 2 以下。</li>
+    <li><b>风险：</b>Chrome canvas 单边约 16384px、总面积也有上限，40 分钟视频的笔记很容易超；跨域图片会污染画布，需走后端代理（已有 <code>image_proxy</code>）；SVG foreignObject 内嵌中文字体在 Safari 上不稳定。</li>
+    <li><b>顺序理由：</b>它复用图卡的渲染层，先做图卡，长图的边际成本才降到 1 人日左右。</li>
+  </ul>
+
+  <h3>Word（P4）</h3>
+  <ul>
+    <li><b>现状：</b><code>_to_word</code> 未定义；<code>python-docx</code> 已在依赖里，说明当初打算做。</li>
+    <li><b>做法：</b>Markdown AST → docx 元素映射：标题样式、有序/无序列表、表格、代码块（等宽 + 底纹）、图片（按页宽缩放）。导图先转 PNG 再插入。</li>
+    <li><b>为什么不优先：</b>用户要 Word 通常是为了「改」与「批注」；如果只是「发给人看」，PDF 更保真且成本更低。而 Markdown 没有分页与浮动布局语义，转 Word 必然有损，用户容易失望。</li>
+    <li><b>建议：</b>除非 B 端明确需要批注或模板套用，否则本期不做；把它从导出菜单里移除，比做一个半成品更稳。</li>
+  </ul>
+
+  <h2><span class="n">03</span>依赖与许可证</h2>
+  <table>
+    <thead><tr><th>依赖</th><th>许可证</th><th>用途</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td class="k">WeasyPrint 65.1</td><td>BSD-3</td><td>HTML → PDF</td><td class="yes">保留，PDF 主路线</td></tr>
+      <tr><td class="k">markdown_pdf 1.7</td><td>MIT（但硬依赖 PyMuPDF）</td><td>现有 PDF 实现</td><td class="no">移除</td></tr>
+      <tr><td class="k">PyMuPDF 1.25.3</td><td>AGPL-3.0</td><td>间接被 markdown_pdf 使用</td><td class="no">移除（全仓库无直接调用）</td></tr>
+      <tr><td class="k">python-docx 1.2.0</td><td>MIT</td><td>Word 导出</td><td class="half">保留，本期不接线</td></tr>
+      <tr><td class="k">markdown-it-py 3.0.0</td><td>MIT</td><td>Markdown → HTML</td><td class="yes">保留</td></tr>
+      <tr><td class="k">html-to-image（拟新增）</td><td>MIT</td><td>前端长图</td><td class="half">图卡落地后再评估</td></tr>
+    </tbody>
+  </table>
+  <p>只改 <code>export.py</code> 一处引用，就能把 <code>markdown_pdf</code> 与 <code>PyMuPDF</code> 从 <code>requirements.txt</code> 一起摘掉——这也是 PDF 优先于其他格式的一个隐藏收益。</p>
+
+  <h2><span class="n">04</span>建议的落地顺序</h2>
+  <ol class="order">
+    <li><b>Markdown 加固</b>文件名清洗、图片内联、双文件（若要做）｜0.5–1 人日｜无依赖，当天可交付</li>
+    <li><b>决定假功能去留</b>补齐或删除 Word / PNG 的能力声明与菜单项｜0.2 人日｜避免上线 500</li>
+    <li><b>PDF 后端</b>WeasyPrint 直连、字体内嵌、分页样式、路由接线｜3–4 人日｜同时摘掉 AGPL 依赖；桌面端打包另计</li>
+    <li><b>金句图卡</b>等设计规格 → 前端 canvas 渲染 + 三种尺寸｜2–3 人日｜纯前端，可与 PDF 并行</li>
+    <li><b>PNG 长图</b>复用图卡渲染层，处理分片与超长｜1–2 人日｜必须在图卡之后</li>
+    <li><b>Word</b>仅在 B 端提出批注需求时启动｜3–4 人日｜否则不做</li>
+  </ol>
+  <p><b>最小顶住方案：</b>第 1、2 步合计不到 1.5 人日，先把「能用的更稳、假的先下架」，界面上的导出项就都可信了；PDF 与图卡再按上面的顺序推进。</p>
+
+  <h2><span class="n">05</span>验收标准</h2>
+  <table>
+    <thead><tr><th>项</th><th>验收方式</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Markdown</td><td>断网打开导出的 md，截图可见；含特殊字符的标题可正常下载</td></tr>
+      <tr><td class="k">PDF</td><td>30 分钟以上、含 20 张截图的笔记能导出；中文无方块；标题不被页尾截断；页码正确</td></tr>
+      <tr><td class="k">图卡</td><td>最长一句（约 120 字）不溢出；三种尺寸各出一张；深浅主题对比度达 WCAG AA</td></tr>
+      <tr><td class="k">长图</td><td>50 分钟视频的笔记可完整导出，或明确提示「过长，已分 N 张」</td></tr>
+      <tr><td class="k">通用</td><td>导出菜单里不存在会 500 的项；失败时有中性错误提示与重试</td></tr>
+    </tbody>
+  </table>
+
+  <h2><span class="n">06</span>需要你拍板</h2>
+  <ol>
+    <li><b>Word 是否本期保留</b>——不做就从菜单里删；做则要接受版式有损。</li>
+    <li><b>PDF 是否只对 Web 端开放</b>——桌面端要额外解决 GTK 依赖，可延后。</li>
+    <li><b>图卡是否要「选中几句」</b>——单句还是多句拼一张，直接决定排版难度与成本（多句要多一套自适应版式）。</li>
+    <li><b>Obsidian 双文件互链是否为既定能力</b>——若是，需要先补实现，再谈加固。</li>
+  </ol>
+
+  <div class="foot">
+    <span>书童 Pageboy · 导出能力矩阵</span>
+    <span>依据：export.py（_to_pdf 已实现，_to_html/_to_word/_to_image 缺失）· requirements.txt · MarkdownViewer.tsx</span>
+    <span>未改动任何代码</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书童 Pageboy · 三份文本的概念图</title>
+<style>
+  :root {
+    --paper:#fbfaf7; --card:#fff; --ink:#211f1c; --ink-2:#4a453f; --muted:#777168;
+    --line:#e1dcd2; --line-soft:#efeae1;
+    --final:#3c5a51; --final-soft:#eef3f0;
+    --mid:#8a6a2f; --mid-soft:#f8f1e2;
+    --raw:#5f6b76; --raw-soft:#eff2f4;
+    --warn:#8a4b3b; --warn-soft:#f9f0eb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:44px 32px 64px;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.76;-webkit-font-smoothing:antialiased}
+  .page{max-width:1000px;margin:0 auto}
+  .kicker{font-size:11px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  h1{font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif;font-size:30px;line-height:1.32;margin:8px 0 10px}
+  .sub{color:var(--ink-2);font-size:14.5px;margin:0 0 6px;max-width:840px}
+  .meta{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:26px}
+  h2{font-family:"Songti SC","Noto Serif CJK SC",Georgia,serif;font-size:19px;margin:32px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h2 .n{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--final);margin-right:8px}
+  h3{font-size:14.5px;margin:18px 0 6px;font-weight:600}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:20px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:#f1eee7;padding:1px 5px;border-radius:3px}
+  .lead{background:var(--final-soft);border-left:3px solid var(--final);padding:12px 16px;margin:14px 0;font-size:14px}
+  .warnbox{background:var(--warn-soft);border-left:3px solid var(--warn);padding:12px 16px;margin:14px 0;font-size:13.5px}
+  table{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:12.8px;line-height:1.62;background:var(--card)}
+  th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line-soft)}
+  thead th{background:#f3f0e9;font-size:12px;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap}
+  td.k{white-space:nowrap;font-weight:600}
+  .yes{color:var(--final);font-weight:600}
+  .no{color:#9a938a}
+  .flow{margin:16px 0 6px}
+  .row{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:stretch}
+  .node{border:1px solid var(--line);border-radius:7px;padding:11px 14px;background:#fff}
+  .node .name{font-size:15px;font-weight:700;letter-spacing:.02em}
+  .node .en{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);margin-left:6px;letter-spacing:.06em}
+  .node .def{font-size:12.5px;color:var(--ink-2);margin-top:3px}
+  .node .badge{float:right;font-size:10px;padding:1px 6px;border-radius:3px;border:1px solid;margin-top:2px}
+  .node.raw{border-color:#cbd4dc;background:var(--raw-soft)}
+  .node.raw .badge{color:var(--raw);border-color:#c3ced7}
+  .node.mid{border-color:#e0cda6;background:var(--mid-soft)}
+  .node.mid .badge{color:var(--mid);border-color:#dcc79b}
+  .node.final{border-color:#b9cbc2;background:var(--final-soft)}
+  .node.final .badge{color:var(--final);border-color:#a9c0b6}
+  .anno{font-size:12.5px;color:var(--ink-2);padding:2px 0 2px 14px;border-left:2px solid var(--line-soft)}
+  .anno b{color:var(--ink)}
+  .arrowrow{display:grid;grid-template-columns:340px 1fr;gap:18px;margin:4px 0}
+  .arrow{display:flex;align-items:center;justify-content:center;height:34px;color:var(--muted);font-size:11.5px}
+  .arrow .line{width:1px;height:34px;background:#cfc8bd;position:relative}
+  .arrow .line::after{content:"";position:absolute;left:-3px;bottom:-1px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid #cfc8bd}
+  .arrow .lbl{font-size:11px;color:var(--ink-2);background:#fff;border:1px solid var(--line);border-radius:4px;padding:1px 7px;margin-left:8px;white-space:nowrap}
+  .src{display:flex;gap:8px;margin-left:0}
+  .src .tag{font-size:11.5px;border:1px solid var(--line);background:#fff;border-radius:5px;padding:3px 9px;color:var(--ink-2)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+  .box{border:1px solid var(--line);border-radius:7px;background:#fff;padding:12px 14px}
+  .box h4{margin:0 0 6px;font-size:13px}
+  .box p,.box li{font-size:12.8px;color:var(--ink-2)}
+  .box ul{margin:4px 0 0;padding-left:16px}
+  .versus{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font-size:12.5px;margin:8px 0}
+  .vs{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:#fff}
+  .chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink-2)}
+  .foot{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:18px}
+  @media (max-width:820px){
+    body{padding:26px 16px 48px}
+    .row,.arrowrow,.grid2,.versus{grid-template-columns:1fr}
+    .arrow{justify-content:flex-start}
+    h1{font-size:24px}
+  }
+  @media print{body{background:#fff;padding:0;font-size:10.5pt}.page{max-width:none}h2{page-break-after:avoid}table,.box{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="kicker">概念清理 · 三份文本</div>
+  <h1>笔记、原文、转写：三个东西，不是两个</h1>
+  <p class="sub">现在界面上只有「原文」和「问答」，而「原文」同时指着两份不同的文字：给人读的书面稿，和给机器看的识别结果。这份文档把它们拆开，给出唯一命名、出现位置，以及「对照」到底对照什么。</p>
+  <div class="meta">配套：书童-理想信息架构图.html · 书童-导出能力矩阵.html　·　只做定义，不改代码</div>
+
+  <div class="lead">
+    一句话：<b>转写是机器的记录，原文是给人读的整理稿，笔记是最终产物。</b>三者是一条流水线，不是三个并列的标签。
+  </div>
+
+  <h2><span class="n">01</span>三个东西各自是什么</h2>
+  <table>
+    <thead><tr><th>界面词</th><th>是什么</th><th>谁生成</th><th>给谁看</th><th>默认是否出现</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="k">笔记</td>
+        <td>结构化的总结：分节、要点、时间戳、截图，最终可导出的那份 Markdown</td>
+        <td>大模型，读取「原文」后生成</td>
+        <td>人，主要阅读对象</td>
+        <td class="yes">是，阅读页主栏</td>
+      </tr>
+      <tr>
+        <td class="k">原文</td>
+        <td>去口水、补标点、按意思分段的书面稿；保留时间戳，不总结、不改观点</td>
+        <td>大模型对「转写」做一次轻加工</td>
+        <td>人，用来核对与引用</td>
+        <td class="yes">是，阅读页右栏 tab</td>
+      </tr>
+      <tr>
+        <td class="k">转写</td>
+        <td>语音识别或平台字幕的原始结果：断句碎、无标点或标点随意、含识别错误与口头语</td>
+        <td>转写引擎（Whisper / Groq / 必剪 / 快手）或平台字幕</td>
+        <td>机器，以及需要查错的用户</td>
+        <td class="no">否，藏在「原文」面板的次级入口</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>命名只用这三个词。<b>不用</b>「总结」「书面原文」「转写结果」「字幕」「速览」「简报」——它们要么是动作，要么是同一件事的第二个名字。</p>
+
+  <h2><span class="n">02</span>谁由谁生成</h2>
+  <div class="flow">
+
+    <div class="row">
+      <div class="node">
+        <div class="name">来源</div>
+        <div class="def">平台字幕，或下载音频后做语音识别</div>
+      </div>
+      <div class="anno"><b>不产出界面词。</b>用户不需要知道这一层叫「字幕」还是「ASR」，只需要知道「有没有拿到文字」。</div>
+    </div>
+
+    <div class="arrowrow">
+      <div class="arrow"><div class="line"></div><span class="lbl">识别 / 抓取，不加工</span></div>
+      <div></div>
+    </div>
+
+    <div class="row">
+      <div class="node raw">
+        <span class="badge">机器产物 · 默认隐藏</span>
+        <div class="name">转写<span class="en">raw transcript</span></div>
+        <div class="def">逐段文字 + 起止时间；不改写、不删口头语</div>
+      </div>
+      <div class="anno"><b>它是证据，不是读物。</b>用于查「刚才那句到底说了什么」，以及整理失败时兜底。界面上只在原文面板的「查看原始转写」里出现。</div>
+    </div>
+
+    <div class="arrowrow">
+      <div class="arrow"><div class="line"></div><span class="lbl">整理：去口水、补标点、按意思分段，不改意思</span></div>
+      <div></div>
+    </div>
+
+    <div class="row">
+      <div class="node mid">
+        <span class="badge">中间产物 · 给人读</span>
+        <div class="name">原文<span class="en">clean transcript</span></div>
+        <div class="def">可读的书面稿，带时间戳；可被引用、可被对照</div>
+      </div>
+      <div class="anno"><b>它的身份是矛盾的，所以最需要说清：</b>流程上是中间产物，阅读上是成品之一。因此它在界面上有位置（右栏 tab），但不进笔记库。</div>
+    </div>
+
+    <div class="arrowrow">
+      <div class="arrow"><div class="line"></div><span class="lbl">生成：分节、提炼、按需配截图</span></div>
+      <div></div>
+    </div>
+
+    <div class="row">
+      <div class="node final">
+        <span class="badge">最终产物</span>
+        <div class="name">笔记<span class="en">note</span></div>
+        <div class="def">结构化 Markdown，含时间戳与截图，可导出、可提问</div>
+      </div>
+      <div class="anno"><b>只有它进笔记库。</b>原文与转写是这一篇的附件，随笔记一起删除，不单独成条目。</div>
+    </div>
+
+  </div>
+
+  <div class="warnbox">
+    <b>与代码的差距（必须说清）：</b>「原文」这一层<b>目前不存在</b>。现在的链路是「字幕 / 识别 → 直接交给模型写笔记」，中间没有整理步骤。<code>note.py</code> 拿到的 <code>TranscriptResult</code> 只有 <code>full_text</code> 与 <code>segments</code>，界面把这份原始结果直接叫成了「原文」。<br>
+    另外，<code>routers/note.py</code> 里有个变量叫 <code>cleaned_segments</code>，但它只做字段挑选（给插件预取用），不是文本清洗，不要被名字误导。
+  </div>
+
+  <h2><span class="n">03</span>每个词出现在哪些位置</h2>
+  <table>
+    <thead><tr><th>位置</th><th>笔记</th><th>原文</th><th>转写</th></tr></thead>
+    <tbody>
+      <tr><td class="k">阅读页右栏 tab</td><td class="no">—</td><td class="yes">原文</td><td class="no">不占 tab</td></tr>
+      <tr><td class="k">阅读页主栏</td><td class="yes">默认视图；切到「导图」时仍在同一篇内</td><td class="no">—</td><td class="no">—</td></tr>
+      <tr><td class="k">原文面板顶部</td><td class="no">—</td><td class="yes">标题「原文」，副标「已整理 · 126 段 · 43:12」</td><td class="yes">右上角文字链「原始转写」</td></tr>
+      <tr><td class="k">原始转写视图</td><td class="no">—</td><td class="no">—</td><td class="yes">标题「原始转写」，说明「机器识别，未校对」，附「用这份文字重新整理」</td></tr>
+      <tr><td class="k">导出文件名</td><td class="yes">《标题》-笔记.md</td><td class="yes">《标题》-原文.md</td><td class="yes">《标题》-转写.txt（可选，默认不勾）</td></tr>
+      <tr><td class="k">笔记库条目</td><td class="yes">标题、平台、时长、生成于</td><td class="no">作为属性存在，不是条目</td><td class="no">同左</td></tr>
+      <tr><td class="k">笔记库状态</td><td class="yes">已生成 / 已更新（第 N 版）</td><td class="no">不做状态</td><td class="no">不做状态</td></tr>
+      <tr><td class="k">任务步骤条</td><td class="yes">生成笔记</td><td class="yes">整理原文</td><td class="yes">转写（仅这一步显示引擎名）</td></tr>
+      <tr><td class="k">设置</td><td class="no">—</td><td class="yes">模型组内：「整理原文」开关与所用模型</td><td class="yes">「转写与下载」组：引擎、模型大小</td></tr>
+      <tr><td class="k">问答引用</td><td class="yes">引用落在笔记小节</td><td class="yes">引用落在原文时间戳</td><td class="no">不引用原始转写</td></tr>
+    </tbody>
+  </table>
+
+  <h2><span class="n">04</span>「对照」对照的是哪两份</h2>
+  <div class="grid2">
+    <div class="box">
+      <h4>对照 = 笔记 ↔ 原文</h4>
+      <p>这是默认、也是唯一叫「对照」的视图。</p>
+      <div class="versus">
+        <span class="chip">笔记</span><span class="vs">↔</span><span class="chip">原文</span>
+      </div>
+      <ul>
+        <li>两份都给人读，句子可对齐</li>
+        <li>都带时间戳，锚点一致</li>
+        <li>左边看到结论，右边看到原话</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h4>核对 = 原文 ↔ 转写（不叫对照）</h4>
+      <p>只在怀疑「整理改错了」时用，入口在原文面板右上角。</p>
+      <div class="versus">
+        <span class="chip">原文</span><span class="vs">↔</span><span class="chip">转写</span>
+      </div>
+      <ul>
+        <li>逐段并排，标出被删的口头语</li>
+        <li>不进入常规阅读路径</li>
+        <li>不允许在笔记里直接引用转写</li>
+      </ul>
+    </div>
+  </div>
+  <p><b>兜底：</b>如果「整理原文」失败，右栏仍显示转写，但标题必须是「原始转写」并带「未校对」角标，且「对照」入口置灰——不能拿机器文本来冒充可对照的书面稿。</p>
+
+  <h2><span class="n">05</span>失败时怎么说（三种断点，三句话）</h2>
+  <table>
+    <thead><tr><th>断在哪</th><th>手上有什么</th><th>提示</th><th>可做的动作</th></tr></thead>
+    <tbody>
+      <tr><td class="k">没拿到文字</td><td>无</td><td>没有拿到文字：平台无字幕，音频转写失败。</td><td>重试转写 / 换引擎</td></tr>
+      <tr><td class="k">整理失败</td><td>有转写</td><td>转写已保存，原文没有整理成功。</td><td>重新整理 / 查看原始转写</td></tr>
+      <tr><td class="k">写笔记失败</td><td>有原文</td><td>原文已保存，笔记没有生成。</td><td>只重试生成笔记 / 导出原文</td></tr>
+    </tbody>
+  </table>
+  <p>这三句话的共同点：<b>先说你手上还剩什么</b>，再说缺什么。用户最怕的是不知道刚才那几分钟有没有白费。</p>
+
+  <h2><span class="n">06</span>要落地，差哪一步</h2>
+  <p>目标命名要成立，只差一个「整理」步骤。两个选择：</p>
+  <table>
+    <thead><tr><th>方案</th><th>做法</th><th>成本</th><th>代价</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="k">A · 先改词，后补功能</td>
+        <td>界面现在就把「原文」改成「转写（未校对）」，等整理步骤上线后再放出「原文」</td>
+        <td>约 0.5 人日（纯文案）</td>
+        <td>短期内阅读页少一个可读文本，设计稿若已画「原文」tab 会有一次返工</td>
+      </tr>
+      <tr>
+        <td class="k">B · 先补整理，再上三词</td>
+        <td>在转写之后加一次轻量模型调用，产出并缓存原文（失败则回退转写并标注）</td>
+        <td>约 2-3 人日（提示词、存储、失败回退、进度文案）</td>
+        <td>每次生成多一次模型调用：token 与耗时增加，长视频更明显</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><b>建议 B，但分两步走：</b>先把整理做成可失败的独立步骤（不阻塞笔记，笔记仍可直接读转写），再统一界面词。这样既不会出现「叫原文其实是机器稿」，也不会让整理失败拖垮整条生成链。</p>
+  <p>顺带一个收益：笔记如果读的是整理后的原文，分节与提炼质量会明显好于直接读碎句转写——这一步不只是为了命名。</p>
+
+  <h2><span class="n">07</span>需要你拍板</h2>
+  <ol>
+    <li><b>「原文」是否只指书面稿</b>（推荐是）。若你希望它继续泛指一切文字，那三个词就退化成两个，本方案作废。</li>
+    <li><b>整理步骤失败时是否阻塞笔记</b>（推荐不阻塞，降级读转写）。</li>
+    <li><b>转写是否对用户开放</b>（推荐开放但藏二级入口）。完全隐藏会让「整理改错了」无法申诉。</li>
+  </ol>
+
+  <div class="foot">
+    <span>书童 Pageboy · 三份文本概念图</span>
+    <span>依据：note.py 转写链路 · transcriber_model.py 数据结构 · transcriptViewer.tsx 现有展示</span>
+    <span>未改动任何代码</span>
+  </div>
+</div>
+</body>
+</html>
