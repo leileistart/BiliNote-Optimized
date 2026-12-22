@@ -10,6 +10,10 @@ load_dotenv()
 
 logger = get_logger(__name__)
 
+# PDF 导出链路（markdown_pdf / weasyprint）目前已知会失败，先用开关把入口隐藏起来，
+# 不对外暴露；修好后把这里改成 True 即可恢复。
+PDF_EXPORT_ENABLED = False
+
 # 项目根路径（无论你在哪里运行）
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -181,8 +185,10 @@ class ExportUtils:
 
     def export(self, output_format: str, title: str, content: str) -> str:
         """
-        导出内容为指定格式
-        支持格式：pdf, html, word/docx, image/png
+        导出内容为指定格式。
+
+        只保留 PDF 实现（word / png / html 三个方法从来不存在，调用即 AttributeError），
+        且 PDF 在修好之前由 PDF_EXPORT_ENABLED 关掉，不对外开放。
         """
         content = content.strip()
 
@@ -192,19 +198,16 @@ class ExportUtils:
 
         output_format = output_format.lower()
 
-        try:
-            if output_format == "pdf":
-                save_path = self._to_pdf(content, title)
-            elif output_format == "html":
-                save_path = self._to_html(content, title)
-            elif output_format in ["word", "docx"]:
-                save_path = self._to_word(content, title)
-            elif output_format in ["image", "png"]:
-                save_path = self._to_image(content, title)
-            else:
-                supported_formats = ["pdf", "html", "word/docx", "image/png"]
-                raise ValueError(f"不支持的导出格式: {output_format}. 支持的格式: {', '.join(supported_formats)}")
+        if output_format != "pdf":
+            raise ValueError(
+                f"不支持的导出格式: {output_format}。当前只保留 PDF 导出，且暂未开放"
+            )
 
+        if not PDF_EXPORT_ENABLED:
+            raise ValueError("PDF 导出暂未开放（导出链路修复中，入口已隐藏）")
+
+        try:
+            save_path = self._to_pdf(content, title)
             logger.info(f"导出完成: {save_path}")
             return save_path
 
@@ -214,16 +217,14 @@ class ExportUtils:
 
     def get_supported_formats(self):
         """
-        返回支持的导出格式列表
+        返回当前真正对外开放的导出格式列表。
+
+        Word / PNG 只有菜单占位、后端从未实现（`_to_word` / `_to_image` 不存在），已移除；
+        PDF 的实现保留，但在修好之前不对外暴露，所以这里返回空表。
         """
-        return {
-            "pdf": "PDF 文档",
-            "html": "HTML 网页",
-            "word": "Word 文档 (.docx)",
-            "docx": "Word 文档 (.docx)",
-            "image": "PNG 图片",
-            "png": "PNG 图片"
-        }
+        if not PDF_EXPORT_ENABLED:
+            return {}
+        return {"pdf": "PDF 文档"}
     def debug_paths(self):
         """
         调试方法：打印重要路径信息

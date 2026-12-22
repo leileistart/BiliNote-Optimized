@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BiliNote 本地启动器（Windows / macOS / Linux 通用）。
+"""书童 Pageboy 本地启动器（Windows / macOS / Linux 通用）。
 
 职责：
 1. 以本文件位置推导项目根目录，不依赖盘符或当前工作目录；
@@ -103,7 +103,7 @@ def configure_output_encoding() -> None:
 
 
 def launcher_log_path() -> Path:
-    return LOG_DIR / "BiliNote-{}.log".format(datetime.datetime.now().strftime("%Y%m%d"))
+    return LOG_DIR / "Pageboy-{}.log".format(datetime.datetime.now().strftime("%Y%m%d"))
 
 
 def service_log_path(name: str) -> Path:
@@ -655,9 +655,9 @@ def probe_frontend(url: str, timeout: float = 2.0) -> bool:
     status, body = result
     if status != 200:
         return False
-    # 正常情况标题里有 BiliNote；用户自定义标题时再用 Vite 的 #root 兜底。
+    # 正常情况标题里有 Pageboy；用户自定义标题时再用 Vite 的 #root 兜底。
     lowered = body.lower()
-    return b"BiliNote" in body or b'id="root"' in lowered
+    return b"Pageboy" in body or b'id="root"' in lowered
 
 
 def probe_with_retry(probe, url: str, seconds: int) -> bool:
@@ -834,7 +834,7 @@ def open_browser(url: str) -> None:
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="BiliNote 本地启动器：检查依赖并启动后端 + 前端。",
+        description="书童 Pageboy 本地启动器：检查依赖并启动后端 + 前端。",
     )
     parser.add_argument(
         "--python",
@@ -873,7 +873,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def run(args: argparse.Namespace) -> int:
     ensure_log_dir()
     log("=" * 64)
-    log("BiliNote 本地启动器")
+    log("书童 Pageboy 本地启动器")
     log("项目根目录：{}".format(ROOT))
     log("启动日志：{}".format(launcher_log_path()))
     validate_layout()
@@ -888,10 +888,10 @@ def run(args: argparse.Namespace) -> int:
     if is_port_open(backend_port_number):
         if probe_with_retry(probe_backend, backend_url, 5):
             backend_ready = True
-            log("检测到已有 BiliNote 后端在端口 {} 运行，复用该实例。".format(backend_port_number))
+            log("检测到已有 Pageboy 后端在端口 {} 运行，复用该实例。".format(backend_port_number))
         else:
             raise StartupError(
-                "端口 {} 已被占用，但不是可用的 BiliNote 后端。".format(backend_port_number),
+                "端口 {} 已被占用，但不是可用的 Pageboy 后端。".format(backend_port_number),
                 [
                     port_owner_hint(backend_port_number),
                     "请关闭占用该端口的程序，或在 .env 中修改 BACKEND_PORT 后重试。",
@@ -902,10 +902,10 @@ def run(args: argparse.Namespace) -> int:
     if is_port_open(frontend_port_number):
         if probe_with_retry(probe_frontend, frontend_url, 5):
             frontend_ready = True
-            log("检测到已有 BiliNote 前端在端口 {} 运行，复用该实例。".format(frontend_port_number))
+            log("检测到已有 Pageboy 前端在端口 {} 运行，复用该实例。".format(frontend_port_number))
         else:
             raise StartupError(
-                "端口 {} 已被占用，但不是可用的 BiliNote 前端。".format(frontend_port_number),
+                "端口 {} 已被占用，但不是可用的 Pageboy 前端。".format(frontend_port_number),
                 [
                     port_owner_hint(frontend_port_number),
                     "请关闭占用该端口的程序，或在 .env 中修改 VITE_FRONTEND_PORT 后重试。",
@@ -972,7 +972,7 @@ def run(args: argparse.Namespace) -> int:
             open_browser("http://localhost:{}/".format(frontend_port_number))
 
         log("=" * 64)
-        log("BiliNote 启动完成")
+        log("书童 Pageboy 启动完成")
         log("前端页面：http://localhost:{}/".format(frontend_port_number))
         log("后端健康检查：{}".format(backend_url))
         log("启动日志：{}".format(launcher_log_path()))

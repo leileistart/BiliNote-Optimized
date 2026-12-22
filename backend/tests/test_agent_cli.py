@@ -98,7 +98,7 @@ def test_submit_prints_task_id(capsys):
 
     assert code == bilinote.EXIT_OK
     assert "abc" in out
-    assert "bilinote status abc" in out
+    assert "pageboy status abc" in out
     assert client.submitted["note_style_type"] == "tutorial"
     assert client.submitted["note_depth"] == "deep"
 

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title BiliNote (Docker GPU版) 启动器
+title 书童 Pageboy（Docker GPU版）启动器
 cd /d "%~dp0"
 
 if not exist "%~dp0docker-compose.gpu.yml" (
@@ -25,7 +25,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Docker 已就绪，正在启动 BiliNote（GPU版，会用你的 RTX 4080）...
+echo Docker 已就绪，正在启动 书童 Pageboy（GPU版，会用你的 RTX 4080）...
 docker compose -f docker-compose.gpu.yml up -d
 if errorlevel 1 (
     echo.

@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title BiliNote (Docker GPU版) 停止器
+title 书童 Pageboy（Docker GPU版）停止器
 cd /d "%~dp0"
 
 if not exist "%~dp0docker-compose.gpu.yml" (
@@ -12,7 +12,7 @@ if not exist "%~dp0docker-compose.gpu.yml" (
     exit /b 1
 )
 
-echo 正在停止 BiliNote（GPU版）容器...
+echo 正在停止 书童 Pageboy（GPU版）容器...
 docker compose -f docker-compose.gpu.yml down
 if errorlevel 1 (
     echo.
@@ -22,6 +22,6 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo 已停止。想再用时双击 "启动Docker版BiliNote.bat" 即可。
+echo 已停止。想再用时双击 "启动Docker版书童.bat" 即可。
 echo （直接关掉 Docker Desktop 软件也行，效果一样）
 pause

@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableExtensions
-title BiliNote 启动器
+title 书童 Pageboy 启动器
 cd /d "%~dp0"
 
 REM 以脚本自身所在目录作为项目根目录，不再写死盘符路径。
@@ -19,7 +19,7 @@ for /f "delims=" %%P in ('where py 2^>nul') do call :try_python_py "%%P"
 
 if not defined PYTHON_EXE (
     echo.
-    echo [错误] 未检测到可运行的 Python 解释器，BiliNote 无法启动。
+    echo [错误] 未检测到可运行的 Python 解释器，书童 Pageboy 无法启动。
     echo.
     echo 启动器本身需要 Python 3.7+，后端需要 Python 3.11+。
     echo 请安装 Python 3.11 或更高版本：
@@ -38,21 +38,21 @@ if not defined PYTHON_EXE (
     exit /b 1
 )
 
-if not exist "%ROOT%scripts\launch_bilinote.py" (
+if not exist "%ROOT%scripts\launch_pageboy.py" (
     echo.
-    echo [错误] 未找到启动器脚本："%ROOT%scripts\launch_bilinote.py"
+    echo [错误] 未找到启动器脚本："%ROOT%scripts\launch_pageboy.py"
     echo 请确认本脚本位于仓库根目录，且 scripts 目录完整。
     echo.
     if not defined CI pause
     exit /b 1
 )
 
-"%PYTHON_EXE%" %PYTHON_ARGS% "%ROOT%scripts\launch_bilinote.py" %*
+"%PYTHON_EXE%" %PYTHON_ARGS% "%ROOT%scripts\launch_pageboy.py" %*
 set "EXITCODE=%ERRORLEVEL%"
 
 echo.
 if not "%EXITCODE%"=="0" (
-    echo [失败] BiliNote 启动失败（退出码 %EXITCODE%）。
+    echo [失败] 书童 Pageboy 启动失败（退出码 %EXITCODE%）。
     echo 日志目录："%ROOT%logs"
     echo 如果上方没有中文原因，可能是 Python 虚拟环境损坏。
     echo 可尝试删除 backend\venv 后重新创建，详见日志。

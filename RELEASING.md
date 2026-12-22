@@ -75,7 +75,7 @@ CI 默认会创建 / 更新 `vX.Y.Z` 对应的 Release。如果你想自己写 r
 2. Tag: 选 `vX.Y.Z`
 3. Title: `vX.Y.Z`
 4. Body: 直接贴 [`CHANGELOG.md`](./CHANGELOG.md) 的对应段
-5. CI 跑完后 Release 页面会自动出现 `bilinote-extension-X.Y.Z.zip` / `.xpi` / `.crx`
+5. CI 跑完后 Release 页面会自动出现 `pageboy-extension-X.Y.Z.zip` / `.xpi` / `.crx`
 
 ## 6. 上传到各商店（人工）
 

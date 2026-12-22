@@ -63,8 +63,8 @@ class BiliNoteClient:
                 response = client.request(method, url, headers=self._headers(), **kwargs)
         except httpx.HTTPError as e:
             raise BiliNoteError(
-                f"连不上 BiliNote 后端（{self.server}）：{e}。"
-                "请确认后端已启动，或用 `bilinote config --server <地址>` 修改服务地址",
+                f"连不上 Pageboy 后端（{self.server}）：{e}。"
+                "请确认后端已启动，或用 `pageboy config --server <地址>` 修改服务地址",
                 code="backend_unreachable",
             ) from e
 
