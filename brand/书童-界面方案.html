@@ -206,6 +206,7 @@
     <a href="#p-narrow">窄屏</a>
     <a href="#p-tokens">关键值</a>
     <a href="#p-diff">与现状差异</a>
+    <a href="#p-response">回应 r2</a>
   </nav>
   <button class="tbtn" id="themeBtn">
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
@@ -575,7 +576,7 @@
 
 <section class="doc-sec" id="p-library">
   <div class="sec-title"><span class="no">03</span><h2>笔记库：像书架，而不是表格</h2></div>
-  <p class="sec-lead">“我读过什么”应该一眼看见，而不是逐行读表头。所以笔记库做成书架：<b>书脊朝外，按月份分层</b>，标题竖排；抽出的一本会亮出标题、字数与动作。代价是扫描长标题变慢——用悬停展开和搜索来补。</p>
+  <p class="sec-lead">“我读过什么”应该一眼看见，而不是逐行读表头。<b>定位校准见附录 A：默认改为卡片，书架降为可选视图，本节保留为方向 B 的样子。</b>原先笔记库做成书架：<b>书脊朝外，按月份分层</b>，标题竖排；抽出的一本会亮出标题、字数与动作。代价是扫描长标题变慢——用悬停展开和搜索来补。</p>
 
   <h3>方向对比：同一页的两种结构</h3>
   <div class="dirs">
@@ -1061,10 +1062,354 @@
   <p class="note">不改：后端下载 / 转写 / 总结流程、LLM 密钥存储方式、插件与后端协议。</p>
 </section>
 
+<style>
+  /* 附录 A */
+  .apx .sec-title .no{color:var(--accent)}
+  .stack2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0 4px}
+  .dc{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:hidden}
+  .dc-hd{display:flex;justify-content:space-between;align-items:baseline;padding:10px 13px;border-bottom:1px solid var(--line);font-size:10.5px;color:var(--muted)}
+  .dc-hd b{font-family:var(--font-serif);font-size:13px;color:var(--fg);font-weight:600}
+  .dc-stage{height:236px;background:var(--bg);padding:16px;overflow:hidden;position:relative}
+  .dc-cap{padding:10px 13px;border-top:1px solid var(--line);font-size:10.5px;line-height:1.8;color:var(--fg-2)}
+  .dc-cap em{font-style:normal;color:var(--accent)}
+  .stripA{display:flex;gap:9px;margin-top:26px}
+  .rcard{width:136px;flex:none;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow:hidden}
+  .rcard .th{height:70px;border-bottom:1px solid var(--line);background:var(--surface-3);position:relative}
+  .rcard .th::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 46%,color-mix(in srgb,var(--fg) 7%,transparent) 46%,color-mix(in srgb,var(--fg) 7%,transparent) 54%,transparent 54%)}
+  .rcard .bd{padding:7px 8px 8px}
+  .rcard .ti{font-family:var(--font-serif);font-size:10.5px;line-height:1.45;height:31px;overflow:hidden;color:var(--fg)}
+  .rcard .cv{font-size:8.5px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .rcard .cv b{color:var(--fg-2);font-weight:500}
+  .stage-label{font-size:9.5px;color:var(--muted);letter-spacing:.1em}
+  .viewtog{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;margin-bottom:12px}
+  .viewtog span{padding:3px 8px;font-size:9.5px;color:var(--muted)}
+  .viewtog span.on{background:var(--surface-2);color:var(--fg)}
+  .verdict-box{margin-top:16px;border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:var(--r-sm);padding:12px 14px;font-size:11.5px;line-height:1.9;color:var(--fg-2);background:var(--surface)}
+  .verdict-box b{color:var(--fg);font-weight:500}
+
+  /* A2 一线朱 */
+  .thread3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  .td{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:14px 14px 14px 18px;position:relative;height:168px}
+  .td .vl{position:absolute;left:0;top:16px;width:1px;background:var(--accent)}
+  .td .t{font-size:10px;color:var(--muted);letter-spacing:.06em}
+  .td .n{font-family:var(--font-serif);font-size:15px;margin-top:8px;line-height:1.5}
+  .td .s{font-size:9.5px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+  .td .pct{position:absolute;left:6px;font-size:8px;color:var(--accent);font-variant-numeric:tabular-nums}
+
+  /* A3 金句卡 */
+  .qcards{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-top:16px}
+  .qcard{width:300px;height:400px;background:var(--bg);border:1px solid var(--line);position:relative;padding:34px 30px;display:flex;flex-direction:column;flex:none}
+  .qcard.sq{width:340px;height:340px}
+  .qcard .fr{position:absolute;inset:12px;border:1px solid var(--line);pointer-events:none;opacity:.75}
+  .qcard .mk{width:18px;height:18px;color:var(--fg)}
+  .qcard .qh{font-size:9px;letter-spacing:.14em;color:var(--muted);margin-top:12px}
+  .qcard .qt{font-family:var(--font-serif);font-size:18px;line-height:1.85;margin-top:18px;padding-left:12px;border-left:1px solid var(--accent)}
+  .qcard .qt.long{font-size:15px;line-height:1.9}
+  .qcard .qs{font-size:9px;color:var(--muted);margin-top:14px;line-height:1.8;font-variant-numeric:tabular-nums}
+  .qcard .ft{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .qcard .ft .sig{font-size:8px;letter-spacing:.06em;color:var(--muted)}
+  .qcard .ft .sig b{font-family:var(--font-serif);font-size:10px;color:var(--fg);font-weight:600;letter-spacing:.08em}
+  .qitem{display:flex;gap:9px;margin-top:12px}
+  .qitem .no{font-family:var(--font-mono);font-size:8px;color:var(--muted);padding-top:3px}
+  .qitem .tx{font-family:var(--font-serif);font-size:12.5px;line-height:1.75;color:var(--fg)}
+  .qsep{height:1px;background:var(--line);margin-top:12px}
+  .qnum{display:flex;gap:8px;margin-top:10px}
+  .qnum .k{font-family:var(--font-mono);font-size:8px;color:var(--accent);padding-top:2px}
+  .qnum .v{font-family:var(--font-serif);font-size:11.5px;line-height:1.7;color:var(--fg-2)}
+  .qcard .ch{font-family:var(--font-serif);font-size:15px;font-weight:600;line-height:1.5;margin-top:10px}
+  .qcard .ch span{display:block;font-family:var(--font-ui);font-size:8px;letter-spacing:.12em;color:var(--muted);font-weight:400;margin-bottom:4px}
+  .qlabel{font-size:9.5px;color:var(--muted);text-align:center;margin-top:8px;letter-spacing:.04em}
+  .cardcol{width:340px}
+  .cardcol .qcard{width:300px;margin:0 auto}
+  .cardcol.sq .qcard{width:340px}
+</style>
+
+<section class="doc-sec apx" id="p-response">
+  <div class="sec-title"><span class="no">A</span><h2>评审回应 r2</h2></div>
+  <p class="sec-lead">两个疑问都成立，而且指向同一件事：<b>材质是对的，容器说过头了</b>。纸墨让笔记显得可读、可存；但书脊、书架、按月分层把产品说成“书房”。下面是定位的两个方向、一个记忆点方案，以及金句卡的视觉规格。<b>不推翻前面四页</b>，改动集中在这一节与之后的落地。</p>
+
+  <h3>A1 · 定位：把“书”拆成三层</h3>
+  <table class="tok">
+    <thead><tr><th style="width:110px">层</th><th style="width:340px">界面里的表现</th><th>判断</th></tr></thead>
+    <tbody>
+      <tr><td>材质</td><td>纸白、墨字、宋体正文、1px 线、编号、页边留白</td><td><b>保留。</b>它说的是“成品、可读、可存”——正好是音视频总结要交付的东西。</td></tr>
+      <tr><td>容器</td><td>竖排书脊、书架层板、按月分层、抽出的一本、空位</td><td><b>收掉。</b>它把产品说成“书房/阅读器”，与“看完一个视频”没有关系。</td></tr>
+      <tr><td>人格</td><td>“书童”、入口那句“剩下的我来”</td><td><b>保留名字，收掉演出。</b>助理只在入口出现一次，不在每个角落说话，不做吉祥物。</td></tr>
+    </tbody>
+  </table>
+  <p>产品真正的动词链是：<b>看 / 听（输入）→ 整理（动作）→ 读（输出）</b>。界面应该把这条转换讲出来，而不是展示一个藏书空间。建议把“正在读”“最近读的”改为“正在整理”“最近整理完的”，卡片上直接写 <b>32:14 视频 → 2,846 字笔记</b>。</p>
+
+  <div class="stack2">
+    <div class="dc">
+      <div class="dc-hd"><b>方向 A · 读完了</b><span>卡片 · 无书架</span></div>
+      <div class="dc-stage">
+        <div class="stage-label">最近整理完的</div>
+        <div class="stripA">
+          <div class="rcard"><div class="th"></div><div class="bd"><div class="ti">为什么我们读不完一本书</div><div class="cv"><b>32:14</b> 视频 → <b>2,846</b> 字</div></div></div>
+          <div class="rcard"><div class="th"></div><div class="bd"><div class="ti">用十年做一把椅子</div><div class="cv"><b>58:02</b> 视频 → <b>4,120</b> 字</div></div></div>
+          <div class="rcard"><div class="th"></div><div class="bd"><div class="ti">没有商店的街</div><div class="cv"><b>12:40</b> 视频 → <b>1,204</b> 字</div></div></div>
+        </div>
+      </div>
+      <div class="dc-cap"><em>取舍：</em>缩略图好认、标题不截断、30 篇以上仍然好扫；代价是更接近常见的卡片流，需要用“朱线”和版式细节找回识别度。</div>
+    </div>
+    <div class="dc">
+      <div class="dc-hd"><b>方向 B · 书架降为视图</b><span>默认网格</span></div>
+      <div class="dc-stage">
+        <div class="viewtog"><span class="on">网格</span><span>书架</span></div>
+        <div class="mB" style="height:150px">
+          <div class="sp2 hi"><div class="tt">为什么我们读不完一本书</div><div class="mm">32:14 · 2,846 字</div></div>
+          <div class="sp2">用十年做一把椅子</div>
+          <div class="sp2">没有商店的街</div>
+          <div class="sp2">海德格尔导读</div>
+          <div class="sp2">一条河的三十年</div>
+        </div>
+      </div>
+      <div class="dc-cap"><em>取舍：</em>保留书架的独特感，但明确它只是“笔记库”的一种视图；首屏不出现书籍意象，用户不点就不会遇到。</div>
+    </div>
+  </div>
+
+  <h3>方向 A 的隐喻替换表</h3>
+  <table class="tok">
+    <thead><tr><th style="width:150px">现在</th><th style="width:260px">换成</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td>竖排书脊</td><td>16:10 横版卡片：封面帧 + 标题 2 行 + 时长→字数</td><td>视频缩略图是最强的识别物；标题可以完整读，不靠悬停。</td></tr>
+      <tr><td>书架层板、按月分层</td><td>“最近整理完的”一排 + 按时间倒序的网格</td><td>用户找的是“上周看的那个视频”，不是“十一月那一层”。</td></tr>
+      <tr><td>抽出的一本</td><td>卡片 hover 升起 1px 线，点开进阅读页</td><td>不需要“抽书”这个动作隐喻，点击已经足够。</td></tr>
+      <tr><td>书脊旁的“空位”</td><td>“本周整理 3 篇 · 还有 0 篇未读”</td><td>用数字代替形容词，也代替空间隐喻。</td></tr>
+      <tr><td>朱砂书签＝未读</td><td>未读点 + “上次读到”的朱线</td><td>朱砂回到“位置”语义，不再兼任藏书标记。</td></tr>
+      <tr><td>“正在读 / 最近读的”</td><td>“正在整理 / 最近整理完的”</td><td>“读”留给输出；输入是看和听，动作是整理。</td></tr>
+      <tr><td>首屏书架</td><td>入口 + 进行中 + 最近 3 张卡片</td><td>首屏回答“我能放什么进来”，不是“我的藏书”。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>方向 B 的隐喻替换表</h3>
+  <table class="tok">
+    <thead><tr><th style="width:150px">现在</th><th style="width:260px">换成</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td>书架是唯一视图</td><td>书架降为笔记库的第二种视图，默认网格</td><td>把隐喻从“默认”降为“可选”，不让所有人先读一张书架。</td></tr>
+      <tr><td>首屏书架</td><td>首屏只留入口、进行中、最近 3 张卡片</td><td>首屏不出现书籍意象，定位不被误读。</td></tr>
+      <tr><td>竖排书脊</td><td>只在书架视图保留，悬停时向右展开</td><td>承认它的扫描成本，用交互补偿。</td></tr>
+      <tr><td>按月分层</td><td>网格按“本周 / 更早”，书架视图内保留月份</td><td>结构跟着视图走，不把一种视图的规则塞给另一种。</td></tr>
+      <tr><td>“书架”</td><td>“书架视图”或“书脊视图”，入口写清“视图”</td><td>名字本身告诉用户这是一个选项，不是产品定位。</td></tr>
+      <tr><td>书童口吻</td><td>与 A 相同：只在入口出现一次</td><td>人格不随视图变化，避免两套声音。</td></tr>
+      <tr><td>抽出的一本</td><td>书架视图内保留</td><td>视图内部自洽，不影响默认路径。</td></tr>
+    </tbody>
+  </table>
+
+  <div class="verdict-box"><b>更稳的是 A。</b>三个理由：首屏叙事更准（放进来什么，而不是藏了什么）；识别资产更强（视频缩略图比书脊好认）；规模更稳（30 篇以上，卡片仍可扫，书脊要悬停）。B 不是错，但它把“书架”留成了默认路径上的第二选择——如果确实舍不得这个视觉，建议按 B 做，但书架必须是<b>可选视图</b>，且首屏永不出现。</div>
+
+  <h3 style="margin-top:44px">A2 · 记忆点：一线朱</h3>
+  <p>只增加一个视觉装置，其余全部保持克制：<b>一条 1px 的朱砂竖线，只回答“读到哪儿”</b>。它不是装饰，不描边、不发光、不加圆头；长度只由进度或位置决定。全站每屏最多一条。</p>
+
+  <div class="thread3">
+    <div class="td"><span class="vl" style="height:96px"></span><div class="t">生成页 · 正在整理</div><div class="n">转写第 3 段。</div><div class="s">58% · 18:42 / 32:14</div><span class="pct" style="bottom:40px">58%</span></div>
+    <div class="td"><span class="vl" style="height:112px"></span><div class="t">阅读页 · 读到这儿</div><div class="n" style="font-size:13px;color:var(--fg-2)">一本书你只读到第三章……</div><div class="s">第 2 节 / 共 5 节 · 38%</div></div>
+    <div class="td"><span class="vl" style="height:24px"></span><div class="t">笔记库 · 上次读到</div><div class="n" style="font-size:13px">为什么我们读不完一本书</div><div class="s">32:14 视频 → 2,846 字</div><div class="s" style="color:var(--accent)">停在 04:12</div></div>
+  </div>
+  <p class="qlabel" style="text-align:left;margin-top:10px">同一条线，三种位置；它随内容走，不随品牌走。</p>
+
+  <table class="tok">
+    <thead><tr><th style="width:140px">规则</th><th>做法</th></tr></thead>
+    <tbody>
+      <tr><td>出现的位置</td><td>只允许三处：生成页进行中卡片左缘、阅读页正文栏左缘、笔记库“上次读到”的卡片左缘。别处不出现。</td></tr>
+      <tr><td>长度</td><td>生成页 = 进度（高度随百分比，400ms linear）；阅读页 = 阅读进度；卡片 = 固定 24px 短段，表示停在哪里。</td></tr>
+      <tr><td>粗细与颜色</td><td>1px（Retina 下 2px 物理像素），朱砂 <span class="mono">#A8442A</span>；暗色 <span class="mono">#C9704F</span>。不加渐变、不加 glow。</td></tr>
+      <tr><td>数量</td><td>每屏 ≤1 条；列表里只有一张卡片带短段；阅读页只有正文栏一条。</td></tr>
+      <tr><td>例外</td><td>Logo 里的书签是品牌资产，不参与此规则；错误态用砖红，不与朱线同时出现。</td></tr>
+    </tbody>
+  </table>
+  <p>为什么它不破坏克制：面积不到一屏的 0.3%，没有动画（除首次进度的 400ms 线性增长），含义单一（位置），并且每次都在帮读者定位。它比“到处点朱砂”更像一个记忆点——像书里那条丝带书签，你只在需要的地方看到它。</p>
+
+  <h3>渐变与纹理</h3>
+  <table class="tok">
+    <thead><tr><th style="width:150px">项</th><th style="width:110px">结论</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>装饰性渐变</td><td>禁止</td><td>按钮、背景、标题、卡片一律纯色。渐变一出现，“AI 味”就回来了。</td></tr>
+      <tr><td>图片遮罩</td><td>允许（唯一）</td><td>缩略图上压字时，底部黑色 0→55%，高度不超过图高的 40%。</td></tr>
+      <tr><td>长文淡出</td><td>允许</td><td>滚动容器底部 24px 的 <span class="mono">mask-image</span>，提示还有内容。</td></tr>
+      <tr><td>纸纹 / 噪点</td><td>不做</td><td>1440 宽屏上会显脏，导出图压缩后出现色带，暗色下像屏幕没擦干净。纸感由暖白与 1px 线承担。</td></tr>
+      <tr><td>半透明叠加</td><td>受限</td><td>只用于 hover（墨 3–4%）与选中（纸背）。不用毛玻璃、不用模糊。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>图表配色</h3>
+  <table class="tok">
+    <thead><tr><th style="width:150px">元素</th><th style="width:250px">日读</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><td>主序列</td><td><span class="mono">#23221E</span> 墨</td><td>柱/线都用墨；一屏只讲一个主要指标。</td></tr>
+      <tr><td>次序列</td><td><span class="mono">#55524A</span> / <span class="mono">#CFC8B8</span></td><td>最多三条序列，用明度区分，不用色相。</td></tr>
+      <tr><td>高亮序列</td><td><span class="mono">#A8442A</span> 朱砂</td><td>只允许一条；高亮的含义是“当前/本期”。</td></tr>
+      <tr><td>网格与坐标</td><td><span class="mono">#DCD6C9</span> 1px</td><td>只留水平网格；不画纵网格；刻度字号 10.5。</td></tr>
+      <tr><td>面积填充</td><td>墨 6%</td><td>折线图可以填充，柱状图不填。</td></tr>
+      <tr><td>语义色</td><td>苔绿 / 砖红</td><td>只用于“涨/跌”差值文字，不用于整条序列。</td></tr>
+      <tr><td>禁止</td><td>—</td><td>彩虹色、饼图超过 4 块、3D、渐变、阴影、双 Y 轴。</td></tr>
+      <tr><td>暗色</td><td><span class="mono">#E9E5DA</span> / <span class="mono">#C9704F</span></td><td>网格 <span class="mono">#2C2A24</span>；面积填充 月白 8%。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>动效</h3>
+  <table class="tok">
+    <thead><tr><th style="width:130px">令牌</th><th style="width:80px">时长</th><th style="width:250px">曲线</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>hover</td><td class="num">120ms</td><td class="mono">ease-out</td><td>变色、下划线、按钮底色</td></tr>
+      <tr><td>press</td><td class="num">160ms</td><td class="mono">cubic-bezier(.2,0,0,1)</td><td>标签切换、开关</td></tr>
+      <tr><td>panel</td><td class="num">180ms</td><td class="mono">cubic-bezier(.2,0,0,1)</td><td>抽屉、详情侧栏、下拉</td></tr>
+      <tr><td>overlay</td><td class="num">240ms</td><td class="mono">进 .2,0,0,1 / 出 .4,0,1,1</td><td>Toast、对话框（位移 ≤8px）</td></tr>
+      <tr><td>progress</td><td class="num">400ms</td><td class="mono">linear</td><td>朱线高度、进度数字</td></tr>
+      <tr><td>thread</td><td class="num">600ms</td><td class="mono">linear</td><td>首次进入阅读页，朱线从 0 长到当前进度，只走一次</td></tr>
+      <tr><td>breathe</td><td class="num">2000ms</td><td class="mono">ease-in-out</td><td>唯一循环：进行中的点，透明度 1→.35→1</td></tr>
+      <tr><td>reduced</td><td class="num">1ms</td><td>—</td><td><span class="mono">prefers-reduced-motion</span> 下保留状态、去掉位移与呼吸</td></tr>
+    </tbody>
+  </table>
+  <p>禁止：spring / bounce、视差、进入视口位移、数字滚动、列表逐项错峰（超过 3 项时不做 stagger）。</p>
+
+  <h3>暗色对应值</h3>
+  <table class="tok">
+    <thead><tr><th style="width:120px">令牌</th><th style="width:130px">日读</th><th style="width:130px">夜读</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td>bg</td><td class="mono">#F6F4EF</td><td class="mono">#141310</td><td>暖黑，不用纯黑</td></tr>
+      <tr><td>surface</td><td class="mono">#FCFBF7</td><td class="mono">#1C1B17</td><td>卡片、输入、浮层</td></tr>
+      <tr><td>surface-2</td><td class="mono">#F1EEE6</td><td class="mono">#232219</td><td>hover、代码块</td></tr>
+      <tr><td>line</td><td class="mono">#DCD6C9</td><td class="mono">#2C2A24</td><td>1px 分隔</td></tr>
+      <tr><td>line-2</td><td class="mono">#CFC8B8</td><td class="mono">#39362D</td><td>表头线、强调分隔</td></tr>
+      <tr><td>fg</td><td class="mono">#23221E</td><td class="mono">#E9E5DA</td><td>月白，不用纯白</td></tr>
+      <tr><td>fg-2</td><td class="mono">#55524A</td><td class="mono">#B4AFA2</td><td>次级正文</td></tr>
+      <tr><td>muted</td><td class="mono">#6E695E</td><td class="mono">#8A8477</td><td>元信息</td></tr>
+      <tr><td>ink</td><td class="mono">#26251F</td><td class="mono">#E9E5DA</td><td>主按钮底</td></tr>
+      <tr><td>ink-fg</td><td class="mono">#FAF8F2</td><td class="mono">#191813</td><td>主按钮字（反相）</td></tr>
+      <tr><td>accent</td><td class="mono">#A8442A</td><td class="mono">#C9704F</td><td>朱线、时间点</td></tr>
+      <tr><td>accent-soft</td><td class="mono">#F3E4DC</td><td class="mono">#33231C</td><td>朱点外环</td></tr>
+      <tr><td>info</td><td class="mono">#3D5A73</td><td class="mono">#7E9BB4</td><td>链接</td></tr>
+      <tr><td>ok</td><td class="mono">#4F6B4F</td><td class="mono">#8AA183</td><td>完成</td></tr>
+      <tr><td>warn</td><td class="mono">#8A6A2F</td><td class="mono">#C0A168</td><td>注意</td></tr>
+      <tr><td>danger</td><td class="mono">#9C3A32</td><td class="mono">#CE7C72</td><td>失败</td></tr>
+      <tr><td>图片</td><td>100%</td><td>亮度 92% + 1px 白 6%</td><td>避免暗底上的亮截图刺眼</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="a3" style="margin-top:44px">A3 · 金句分享卡：三种版式</h3>
+  <p>卡片不是海报，是笔记的切片：<b>纸底、宋体、一条朱线或一组朱色序号</b>，不加水彩、不放平台 UI、不放二维码。所有版式共用 1080 宽，导出 PNG；下图是比例示意，字号见规格表。</p>
+
+  <div class="qcards">
+    <div class="cardcol">
+      <div class="qcard">
+        <span class="fr"></span>
+        <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
+        <div class="qh">读到 07:38</div>
+        <div class="qt long">一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。</div>
+        <div class="qs">《为什么我们读不完一本书》<br />哔哩哔哩 · 慢读实验室 · 07:38</div>
+        <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
+      </div>
+      <div class="qlabel">单句卡 · 3:4 · 1080 × 1440</div>
+    </div>
+
+    <div class="cardcol">
+      <div class="qcard">
+        <span class="fr"></span>
+        <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
+        <div class="qh">同一支视频里的三句</div>
+        <div class="qitem"><span class="no" style="color:var(--accent)">01</span><span class="tx">读不完，不是你慢。</span></div>
+        <div class="qsep"></div>
+        <div class="qitem"><span class="no" style="color:var(--accent)">02</span><span class="tx">把书读完，和把书用上，是两件事。</span></div>
+        <div class="qsep"></div>
+        <div class="qitem"><span class="no" style="color:var(--accent)">03</span><span class="tx">读不完是一道算术题，不是品格问题。</span></div>
+        <div class="qs">《为什么我们读不完一本书》 · 04:12 / 07:38</div>
+        <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
+      </div>
+      <div class="qlabel">三句卡 · 3:4 · 1080 × 1440</div>
+    </div>
+
+    <div class="cardcol">
+      <div class="qcard">
+        <span class="fr"></span>
+        <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
+        <div class="qh">章节摘要 · 02</div>
+        <div class="ch"><span>第二章</span>三个数字</div>
+        <div class="qnum"><span class="k">01</span><span class="v">4.7 本 · 人均年阅读量</span></div>
+        <div class="qnum"><span class="k">02</span><span class="v">12.0 万字 · 单本平均篇幅</span></div>
+        <div class="qnum"><span class="k">03</span><span class="v">23 分钟 · 一次打断的重入</span></div>
+        <div class="qs">《为什么我们读不完一本书》 · 09:20–11:05</div>
+        <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
+      </div>
+      <div class="qlabel">章末摘要卡 · 3:4 · 1080 × 1440</div>
+    </div>
+  </div>
+
+  <div class="qcards" style="margin-top:26px">
+    <div class="cardcol sq">
+      <div class="qcard sq">
+        <span class="fr"></span>
+        <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
+        <div class="qh">读到 07:38</div>
+        <div class="qt" style="font-size:19px">读不完是一道算术题，<br />不是品格问题。</div>
+        <div class="qs">《为什么我们读不完一本书》 · 32:14 → 2,846 字</div>
+        <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
+      </div>
+      <div class="qlabel">单句卡 · 1:1 · 1080 × 1080</div>
+    </div>
+    <div style="flex:1;min-width:360px;padding-top:6px">
+      <h4 style="margin-top:0">版式规格</h4>
+      <table class="tok" style="margin-top:6px">
+        <thead><tr><th style="width:100px">版式</th><th style="width:110px">尺寸 / 边距</th><th style="width:120px">金句</th><th>朱砂与署名</th></tr></thead>
+        <tbody>
+          <tr><td>单句 3:4</td><td class="num">1080×1440 / 96</td><td>42 / 64，≤4 行（84 字）</td><td>左 1px 朱线；出处 18/28；署名右下 16</td></tr>
+          <tr><td>单句 1:1</td><td class="num">1080×1080 / 96</td><td>44 / 66，≤3 行（63 字）</td><td>同上；行距更松</td></tr>
+          <tr><td>三句 3:4</td><td class="num">1080×1440 / 96</td><td>28 / 46，每句 ≤2 行（36 字）</td><td>序号 01–03 朱色；1px 分隔线；署名右下</td></tr>
+          <tr><td>三句 1:1</td><td class="num">1080×1080 / 96</td><td>26 / 44，每句 ≤2 行</td><td>同上，句间留白收 8px</td></tr>
+          <tr><td>章末 3:4</td><td class="num">1080×1440 / 96</td><td>标题 48 / 64；条目 26 / 42，≤5 条</td><td>序号朱色；出处一行；署名右下</td></tr>
+          <tr><td>章末 1:1</td><td class="num">1080×1080 / 96</td><td>标题 44 / 60；条目 24 / 38，≤4 条</td><td>同上</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h4>长句怎么处理</h4>
+  <ul>
+    <li><b>不改写、不拼接。</b>只能取原文连续片段；需要省略时只删中间，保留首尾，用「……」，不删词。</li>
+    <li><b>单句卡上限</b>：3:4 84 字、1:1 63 字。超过 120 字不进单句卡：拆成上下两张，或改用章末摘要卡。</li>
+    <li><b>三句卡</b>：每句 ≤36 字，三句合计 ≤108 字；必须来自同一支视频，序号对应时间顺序。</li>
+    <li><b>章末卡</b>：条目 ≤28 字，最多 5 条；第一条必须是该章的核心结论。</li>
+    <li><b>断行</b>：按标点断，不把「的 / 了 / 是」留在行首；最后一行至少 4 字，避免孤字。</li>
+  </ul>
+
+  <h4>水印与署名</h4>
+  <ul>
+    <li>位置：右下角，压在安全边距内；格式为标记 16px + 「书童 Pageboy」16px，灰墨，不加粗。</li>
+    <li>团队版写「书童 Pageboy（团队版）」，字号不变，括号用全角。</li>
+    <li>作者 / 频道名放出处行，不放水印；水印不出现网址、二维码与“扫码”。</li>
+    <li>金句延伸到右下时，署名移到左下，与安全边距对齐；不得压在文字上。</li>
+    <li>导出图不带播放器控件、不带进度条、不带平台角标。</li>
+  </ul>
+
+  <h3>A4 · 这轮能定 / 要等全量规范</h3>
+  <div class="stack2">
+    <div class="dc">
+      <div class="dc-hd"><b>这轮能定</b><span>可直接进开发</span></div>
+      <div style="padding:14px 16px;font-size:11.5px;line-height:1.95;color:var(--fg-2)">
+        1. 定位走方向 A：首屏与笔记库默认用卡片，书架降级为可选视图。<br />
+        2. 动词改口：正在整理 / 最近整理完的 / 32:14 → 2,846 字。<br />
+        3. 记忆点只用「一线朱」，三处位置与长度规则。<br />
+        4. 渐变、纹理、图表、动效、暗色五组值。<br />
+        5. 金句卡三种版式、两种尺寸、截断与水印规则。
+      </div>
+    </div>
+    <div class="dc">
+      <div class="dc-hd"><b>等全量规范</b><span>下一轮</span></div>
+      <div style="padding:14px 16px;font-size:11.5px;line-height:1.95;color:var(--fg-2)">
+        1. 书架视图是否真的保留——看使用数据再定。<br />
+        2. 缩略图抓帧与裁切（16:10 / 16:9、是否去黑边）。<br />
+        3. 卡片导出方式：前端 canvas 还是后端渲染。<br />
+        4. 字体授权与子集：桌面随包 vs 系统字体回退。<br />
+        5. 监控页具体图表指标；插件内的分享入口。
+      </div>
+    </div>
+  </div>
+</section>
+
 <div style="padding:40px 0 56px;display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
   <div>
     <div style="font-family:var(--font-serif);font-size:19px;font-weight:600">把看不完的，交给书童。</div>
-    <div style="font-size:10.5px;color:var(--muted);margin-top:6px">评审稿 r1 · 2025-12-22 · 下一步：确认方向后补图标、插画、动效与逐组件规范</div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px">评审稿 r2 · 2025-12-22 · 定位按方向 A 校准（书架降为可选视图），其余四页不变</div>
   </div>
   <div style="font-size:10px;color:var(--muted);text-align:right;line-height:1.9">桌面样张按 1440 × 900 绘制，已等比缩放<br />全部离线内联，无外链字体与图片</div>
 </div>
