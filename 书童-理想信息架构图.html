@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书童 Pageboy · 理想信息架构示意图</title>
+<style>
+  :root {
+    --paper: #fbfaf7;
+    --card: #ffffff;
+    --ink: #211f1c;
+    --ink-2: #4b463f;
+    --muted: #7a746b;
+    --line: #ded8cd;
+    --line-soft: #eee9df;
+    --new: #3c5a51;
+    --new-soft: #eef3f0;
+    --chg: #8a4b3b;
+    --chg-soft: #f9f0eb;
+    --keep: #5f6b76;
+    --keep-soft: #eff2f4;
+    --cut: #9c3f3f;
+    --cut-soft: #f9eeee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 32px 56px;
+    background: var(--paper); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.6;
+  }
+  .head { max-width: 1180px; margin: 0 auto 22px; }
+  .kicker { font-size: 11px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; }
+  h1 { font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif; font-size: 26px; margin: 8px 0 6px; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px auto 14px; max-width: 1180px; font-size: 11.5px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); }
+  .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .dot.new { background: var(--new); }
+  .dot.chg { background: var(--chg); }
+  .dot.keep { background: var(--keep); }
+  .dot.cut { background: var(--cut); }
+  .scroll { max-width: 1180px; margin: 0 auto; overflow-x: auto; }
+  .canvas {
+    position: relative; width: 1180px; height: 760px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+    background-image: radial-gradient(#e6e0d5 0.7px, transparent 0.7px);
+    background-size: 18px 18px;
+  }
+  .canvas > svg.links { position: absolute; inset: 0; width: 1180px; height: 760px; pointer-events: none; }
+  .card {
+    position: absolute; background: var(--card); border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px 12px; box-shadow: 0 1px 0 rgba(0,0,0,.02);
+  }
+  .card h2 { font-size: 13.5px; margin: 0 0 2px; font-weight: 700; letter-spacing: .01em; }
+  .card .role { font-size: 10.5px; color: var(--muted); margin-bottom: 8px; }
+  .card ul { margin: 0; padding: 0; list-style: none; }
+  .card li {
+    font-size: 11.5px; line-height: 1.5; color: var(--ink-2);
+    padding: 3px 0 3px 10px; border-left: 2px solid var(--line-soft); margin-bottom: 3px;
+  }
+  .card li b { font-weight: 600; color: var(--ink); }
+  .tag { display: inline-block; font-size: 9.5px; line-height: 1.5; padding: 0 5px; border-radius: 3px; border: 1px solid; margin-left: 4px; vertical-align: 1px; white-space: nowrap; }
+  .tag.new { color: var(--new); border-color: #b9cbc2; background: var(--new-soft); }
+  .tag.chg { color: var(--chg); border-color: #ddc3b7; background: var(--chg-soft); }
+  .tag.keep { color: var(--keep); border-color: #cbd4dc; background: var(--keep-soft); }
+  .tag.cut { color: var(--cut); border-color: #e2c4c4; background: var(--cut-soft); text-decoration: line-through; }
+  .card.is-new { border-color: #b9cbc2; }
+  .card.is-chg { border-color: #ddc3b7; }
+  .entry { position: absolute; width: 220px; height: 56px; background: #fff; border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-2); }
+  .navbar { position: absolute; left: 40px; top: 100px; width: 1100px; height: 52px; border: 1px solid var(--line); background: #fff; border-radius: 6px; }
+  .pill { position: absolute; top: 11px; height: 29px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; border: 1px solid #b9cbc2; background: var(--new-soft); color: var(--new); }
+  .pill.keep { border-color: #cbd4dc; background: var(--keep-soft); color: var(--keep); }
+  .navnote { position: absolute; top: 117px; font-size: 11px; color: var(--muted); }
+  .caption { position: absolute; left: 40px; top: 168px; font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+  .flowlabel { position: absolute; font-size: 9.5px; color: var(--muted); background: var(--paper); padding: 0 4px; }
+  .grouprow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .grouprow span { font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; color: var(--ink-2); background: #faf8f3; }
+  .foot { max-width: 1180px; margin: 16px auto 0; display: flex; flex-wrap: wrap; gap: 18px; font-size: 11.5px; color: var(--muted); }
+  .foot b { color: var(--ink-2); font-weight: 600; }
+  @media print {
+    body { padding: 0; background: #fff; }
+    .canvas { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div class="kicker">理想信息架构 · 示意图</div>
+  <h1>书童 Pageboy：三个入口、三项导航、两种文本</h1>
+  <p class="sub">一级导航只有书桌、笔记库、设置。阅读页不占导航位，从笔记库或书桌进入。任务是状态，不是页面。</p>
+</div>
+
+<div class="legend">
+  <span class="chip"><i class="dot new"></i>新增</span>
+  <span class="chip"><i class="dot chg"></i>改造</span>
+  <span class="chip"><i class="dot keep"></i>保留</span>
+  <span class="chip"><i class="dot cut"></i>砍掉</span>
+  <span class="chip">实线 = 主流程</span>
+  <span class="chip">虚线 = 自动写入 / 反向进入</span>
+</div>
+
+<div class="scroll">
+<div class="canvas">
+
+  <svg class="links" viewBox="0 0 1180 760" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="#a9a29a"/>
+      </marker>
+    </defs>
+    <!-- 入口汇入导航 -->
+    <path d="M150 64 V100" stroke="#cfc8bd" stroke-width="1" fill="none"/>
+    <path d="M390 64 V100" stroke="#cfc8bd" stroke-width="1" fill="none"/>
+    <path d="M630 64 V100" stroke="#cfc8bd" stroke-width="1" fill="none"/>
+    <!-- 书桌 → 阅读页 -->
+    <path d="M360 300 H414" stroke="#a9a29a" stroke-width="1.2" fill="none" marker-end="url(#ah)"/>
+    <!-- 笔记库 → 阅读页（打开） -->
+    <path d="M830 250 H776" stroke="#a9a29a" stroke-width="1.2" fill="none" marker-end="url(#ah)" stroke-dasharray="4 3"/>
+    <!-- 阅读页 → 笔记库（自动入库） -->
+    <path d="M776 430 H824" stroke="#a9a29a" stroke-width="1.2" fill="none" marker-end="url(#ah)" stroke-dasharray="4 3"/>
+    <!-- 书桌 → 任务抽屉 -->
+    <path d="M205 520 V539" stroke="#a9a29a" stroke-width="1.2" fill="none" marker-end="url(#ah)"/>
+    <!-- 设置 → 数据 -->
+    <path d="M785 620 H824" stroke="#a9a29a" stroke-width="1.2" fill="none" marker-end="url(#ah)"/>
+  </svg>
+
+  <!-- 入口层 -->
+  <div class="entry" style="left:40px; top:8px;">Web 端</div>
+  <div class="entry" style="left:280px; top:8px;">浏览器插件<span class="tag chg">改造</span></div>
+  <div class="entry" style="left:520px; top:8px;">桌面端<span class="tag keep">保留</span></div>
+  <div class="entry" style="left:760px; top:8px; width:380px; justify-content:flex-start; padding:0 14px; line-height:1.45; font-size:11.5px; color:#5f5a53;">
+    三个入口共用同一套页面与文案；插件只做快入口：提交、看进度、打开侧边栏
+  </div>
+
+  <!-- 一级导航 -->
+  <div class="navbar"></div>
+  <div class="pill" style="left:60px; width:150px;">书桌</div>
+  <div class="pill keep" style="left:226px; width:150px;">笔记库</div>
+  <div class="pill keep" style="left:392px; width:150px;">设置</div>
+  <div class="navnote" style="left:560px;">关于收进设置页底部</div>
+  <div class="navnote" style="left:852px;">全局动作：贴链接　·　搜索（⌘K）</div>
+  <div class="caption">一级导航 3 项。阅读页不占导航位，靠「打开一篇笔记」进入。</div>
+
+  <!-- 书桌 -->
+  <div class="card is-new" style="left:40px; top:190px; width:320px; height:330px;">
+    <h2>书桌 <span class="tag new">新首页</span></h2>
+    <div class="role">生成入口优先；回访用户向下就能看到最近的笔记</div>
+    <ul>
+      <li><b>贴链接</b>　首屏第一焦点，回车即提交<span class="tag chg">改造</span></li>
+      <li><b>进行中 1</b>　步骤 + 百分比 + 已等待，可展开日志</li>
+      <li><b>最近 6 篇</b>　标题 / 平台 · 时长 / 生成于</li>
+      <li><b>空态三段</b>　事实 → 平台 → 品牌句</li>
+      <li><b>失败可重试</b>　原因 + 下一步 + 重试，不换页</li>
+    </ul>
+  </div>
+
+  <!-- 阅读页 -->
+  <div class="card is-new" style="left:420px; top:190px; width:350px; height:330px;">
+    <h2>阅读页 <span class="tag new">新路由</span></h2>
+    <div class="role">/note/:taskId　可刷新、可分享、可深链到某个时间点</div>
+    <ul>
+      <li><b>顶栏</b>　返回 · 标题 · 平台 · 时长 · 版本 · 视图</li>
+      <li><b>主栏</b>　笔记（Markdown），默认视图</li>
+      <li><b>整栏切换</b>　导图（全宽，不挤在右栏）</li>
+      <li><b>右栏两个 tab</b>　原文 ｜ 问答，可收起</li>
+      <li><b>时间戳联动</b>　点笔记里的 12:30，右栏原文滚到该段</li>
+    </ul>
+  </div>
+
+  <!-- 笔记库 -->
+  <div class="card" style="left:830px; top:190px; width:310px; height:330px;">
+    <h2>笔记库 <span class="tag keep">保留</span></h2>
+    <div class="role">只装已完成的笔记；过程与失败不进这里</div>
+    <ul>
+      <li><b>搜索</b>　标题与正文首段</li>
+      <li><b>筛选</b>　平台 · 时间；排序：最近生成</li>
+      <li><b>列表项</b>　标题 / 平台 · 时长 / 生成于 / 模型</li>
+      <li><b>批量</b>　导出 .md · 删除（二次确认）</li>
+      <li><b>空态</b>　还没有笔记。去书桌贴一个链接。</li>
+    </ul>
+  </div>
+
+  <!-- 任务抽屉 -->
+  <div class="card is-chg" style="left:40px; top:545px; width:320px; height:150px;">
+    <h2>任务 <span class="tag chg">降级为抽屉</span></h2>
+    <div class="role">从「进行中」打开；不是一级导航</div>
+    <ul>
+      <li>全部任务：排队中 / 准备原文 / 生成笔记 / 已保存 / 失败</li>
+      <li>失败项：原因 + 下一步 + 重试 + 日志</li>
+      <li>完成后自动进笔记库 <span class="tag cut">生成历史</span></li>
+    </ul>
+  </div>
+
+  <!-- 设置 -->
+  <div class="card is-chg" style="left:420px; top:545px; width:350px; height:150px;">
+    <h2>设置 <span class="tag chg">按影响面分组</span></h2>
+    <div class="role">3 组 + 关于；不再按技术组件平铺</div>
+    <div class="grouprow">
+      <span>生成：模型供应商 / 默认选项 / 提示词</span>
+      <span>素材：音频转写 / 下载与登录</span>
+      <span>应用：外观 / 存储与清理 / 运行状态</span>
+      <span>关于：版本 / 许可 / 仓库 / 署名</span>
+    </div>
+  </div>
+
+  <!-- 数据 -->
+  <div class="card is-new" style="left:830px; top:545px; width:310px; height:150px;">
+    <h2>数据层 <span class="tag new">新表</span></h2>
+    <div class="role">现在笔记只存在于浏览器本地，理想版要落服务端</div>
+    <ul>
+      <li>笔记索引表：标题 / 平台 / 时长 / 模型 / 状态</li>
+      <li>笔记 JSON + 原文缓存（已有文件）</li>
+      <li>向量索引、供应商 Key、任务映射</li>
+    </ul>
+  </div>
+
+</div>
+</div>
+
+<div class="foot">
+  <span><b>读法</b>　从左到右是入口与页面，从下到上是数据供给。</span>
+  <span><b>砍掉</b>　工作台 / 经典页面 / 任务坞 / 简报 / 知识库 / 生成历史 / 原文参照 / 输出形式 / AI 问答 / 关于页营销板块。</span>
+  <span><b>原则</b>　书童只说话，不改事实：页面名朴素，功能名唯一，任务只是状态。</span>
+</div>
+
+</body>
+</html>
