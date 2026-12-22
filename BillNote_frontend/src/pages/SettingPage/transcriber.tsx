@@ -1,0 +1,982 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Input } from '@/components/ui/input'
+import { AudioLines, AlertTriangle, CheckCircle2, Cpu, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw, ShieldAlert, Zap, Package } from 'lucide-react'
+import { toast } from 'react-hot-toast'
+import {
+  getTranscriberConfig,
+  updateTranscriberConfig,
+  getModelsStatus,
+  downloadModel,
+  addWhisperModel,
+  deleteWhisperModel,
+  getWhisperLocalModels,
+  setWhisperLocalModelDir,
+  TranscriberConfig,
+  ModelStatus,
+  WhisperDeviceStatus,
+  WhisperLocalModelsResponse,
+} from '@/services/transcriber'
+import {
+  applyRecommendation,
+  getSystemCapabilities,
+  recheckSystemCapabilities,
+  setSafeMode,
+  SystemCapabilitiesResponse,
+} from '@/services/system'
+
+const isWhisperType = (type: string) =>
+  type === 'fast-whisper' || type === 'mlx-whisper'
+
+export default function Transcriber() {
+  const [config, setConfig] = useState<TranscriberConfig | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [selectedType, setSelectedType] = useState('')
+  const [selectedModelSize, setSelectedModelSize] = useState('')
+  const [modelStatuses, setModelStatuses] = useState<ModelStatus[]>([])
+  const [mlxModelStatuses, setMlxModelStatuses] = useState<ModelStatus[]>([])
+  const [, setMlxAvailable] = useState(false)
+  // 自定义模型表单
+  const [newModelName, setNewModelName] = useState('')
+  const [newModelTarget, setNewModelTarget] = useState('')
+  const [addingModel, setAddingModel] = useState(false)
+  // 本地模型目录（指向已有模型所在的根目录，避免重复下载）
+  const [localModels, setLocalModels] = useState<WhisperLocalModelsResponse | null>(null)
+  const [localDirInput, setLocalDirInput] = useState('')
+  const [savingDir, setSavingDir] = useState(false)
+  const localDirTouchedRef = useRef(false)
+  // 实际转写设备（GPU/CPU）+ cuDNN/cuBLAS 预检：缺库时后端会自动回退 CPU，
+  // 这里把「当前用哪个设备、为什么」显示出来，避免用户以为 GPU 生效却在首次转写崩溃。
+  const [gpuStatus, setGpuStatus] = useState<WhisperDeviceStatus | null>(null)
+  const [checkingGpu, setCheckingGpu] = useState(false)
+  // 系统能力探测（驱动 / 显存 / 各运行库 / 安全模式 / 档位推荐 / GPU 加速包）
+  const [capabilities, setCapabilities] = useState<SystemCapabilitiesResponse | null>(null)
+  const [safeModeBusy, setSafeModeBusy] = useState(false)
+  const [applyingRecommendation, setApplyingRecommendation] = useState(false)
+  // 已提示过的下载失败 key（whisper 用 model_size，mlx 用 mlx-{size}）。
+  // null 表示尚未首次加载——首次加载只建立基线、不对历史失败弹窗。
+  const prevFailedRef = useRef<Set<string> | null>(null)
+
+  // 重新拉取配置（不重置用户当前的选择），用于增删自定义模型后刷新下拉与列表
+  const reloadConfig = useCallback(async () => {
+    try {
+      const data = await getTranscriberConfig()
+      setConfig(data)
+      if (data.device) setGpuStatus(data.device)
+    } catch {
+      // 静默
+    }
+  }, [])
+
+  const fetchModelsStatus = useCallback(async () => {
+    try {
+      const data = await getModelsStatus()
+      setModelStatuses(data.whisper)
+      setMlxModelStatuses(data.mlx_whisper)
+      setMlxAvailable(data.mlx_available)
+
+      // 下载失败主动提示：只对「本次新出现的失败」弹一次，避免轮询期间反复弹窗
+      const failedNow = new Map<string, ModelStatus>()
+      data.whisper.forEach(m => m.failed && failedNow.set(m.model_size, m))
+      data.mlx_whisper.forEach(m => m.failed && failedNow.set(`mlx-${m.model_size}`, m))
+      if (prevFailedRef.current === null) {
+        // 首次加载：建立基线，不对进入页面前就已失败的项弹窗（仍会在列表里红字展示）
+        prevFailedRef.current = new Set(failedNow.keys())
+      } else {
+        failedNow.forEach((m, key) => {
+          if (!prevFailedRef.current!.has(key)) {
+            const detail = m.error ? `：${m.error.slice(0, 120)}` : ''
+            toast.error(`模型 ${m.model_size} 下载失败${detail}`, { duration: 6000 })
+          }
+        })
+        prevFailedRef.current = new Set(failedNow.keys())
+      }
+    } catch {
+      // 静默失败，不阻塞主流程
+    }
+  }, [])
+
+  // 重新检测 GPU 运行库（cuDNN 9 / cuBLAS 12）：放好 DLL 后点一下即可，无需重启。
+  // 走 /system_capabilities/recheck：一次拿到「设备 + 驱动/显存/缺失项 + 安全模式」。
+  const handleRecheckGpu = useCallback(async () => {
+    setCheckingGpu(true)
+    try {
+      const data = await recheckSystemCapabilities()
+      setCapabilities(data)
+      setGpuStatus(data.device as WhisperDeviceStatus)
+      toast.success(
+        data.device.device === 'cuda'
+          ? 'CUDA 运行库齐全，将使用 GPU 转写'
+          : `将使用 CPU 转写：${data.device.reason.split('\n')[0]}`,
+      )
+    } catch {
+      toast.error('设备与运行库检测失败')
+    } finally {
+      setCheckingGpu(false)
+    }
+  }, [])
+
+  // 安全模式开关：关闭 = 重新启用 GPU（同时清掉 7 天冷却）
+  const handleToggleSafeMode = useCallback(async (enabled: boolean) => {
+    setSafeModeBusy(true)
+    try {
+      const data = await setSafeMode(enabled)
+      setCapabilities(data)
+      setGpuStatus(data.device as WhisperDeviceStatus)
+      toast.success(enabled ? '已开启安全模式（CPU + tiny）' : '已重新启用 GPU，下次转写生效')
+    } catch {
+      toast.error('安全模式切换失败')
+    } finally {
+      setSafeModeBusy(false)
+    }
+  }, [])
+
+  // 采用硬件推荐档位（首次让用户确认）
+  const handleApplyRecommendation = useCallback(async () => {
+    setApplyingRecommendation(true)
+    try {
+      const data = await applyRecommendation(capabilities?.recommendation?.model_size)
+      toast.success(`已采用推荐档位 ${data.recommendation.model_size}`)
+      setSelectedModelSize(data.recommendation.model_size)
+      const cfg = await getTranscriberConfig()
+      setConfig(cfg)
+      if (cfg.device) setGpuStatus(cfg.device)
+      const caps = await getSystemCapabilities()
+      setCapabilities(caps)
+      await fetchModelsStatus()
+    } catch {
+      toast.error('采用推荐档位失败')
+    } finally {
+      setApplyingRecommendation(false)
+    }
+  }, [capabilities?.recommendation?.model_size, fetchModelsStatus])
+
+  // 本地模型目录：拉取实际检查路径 + 检测到的模型（GET 每次都会重新扫描）
+  const fetchLocalModels = useCallback(async () => {
+    try {
+      const data = await getWhisperLocalModels()
+      setLocalModels(data)
+      if (!localDirTouchedRef.current) setLocalDirInput(data.configured_dir)
+    } catch {
+      // 静默：老版本后端没有该接口时不影响其余功能
+    }
+  }, [])
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await getTranscriberConfig()
+        setConfig(data)
+        setSelectedType(data.transcriber_type)
+        setSelectedModelSize(data.whisper_model_size)
+        if (data.device) setGpuStatus(data.device)
+      } catch {
+        toast.error('获取转写器配置失败')
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+    fetchModelsStatus()
+    fetchLocalModels()
+    // 系统能力（驱动/显存/缺失项/安全模式/推荐档位/GPU 加速包）：失败静默，不影响转写配置
+    getSystemCapabilities()
+      .then(data => {
+        setCapabilities(data)
+        setGpuStatus(data.device as WhisperDeviceStatus)
+      })
+      .catch(() => {})
+  }, [fetchModelsStatus, fetchLocalModels])
+
+  // 有下载中的模型时自动轮询状态
+  useEffect(() => {
+    const hasDownloading =
+      modelStatuses.some(m => m.downloading) || mlxModelStatuses.some(m => m.downloading)
+    if (!hasDownloading) return
+
+    const timer = setInterval(fetchModelsStatus, 3000)
+    return () => clearInterval(timer)
+  }, [modelStatuses, mlxModelStatuses, fetchModelsStatus])
+
+  // 本地模型目录：拉取实际检查路径 + 检测到的模型（GET 每次都会重新扫描）
+  const handleSaveLocalDir = async () => {
+    setSavingDir(true)
+    try {
+      const data = await setWhisperLocalModelDir(localDirInput.trim())
+      localDirTouchedRef.current = false
+      setLocalModels(data)
+      setLocalDirInput(data.configured_dir)
+      const readyCount = Object.keys(data.resolved || {}).length
+      toast.success(
+        readyCount > 0
+          ? `已保存，检测到 ${readyCount} 个可用本地模型`
+          : '已保存，但该目录下没找到含 model.bin 的模型',
+      )
+      await fetchModelsStatus()
+      await reloadConfig()
+    } catch {
+      // 后端的具体错误（目录不存在等）已由请求拦截器 toast
+    } finally {
+      setSavingDir(false)
+    }
+  }
+
+  const handleSave = async () => {
+    // 切到本地 whisper 引擎且选了未下载的模型时，提前 confirm，避免用户保存后到首次任务才发现要下 GB 级模型
+    if (isWhisperType(selectedType)) {
+      const pool = selectedType === 'mlx-whisper' ? mlxModelStatuses : modelStatuses
+      const target = pool.find(m => m.model_size === selectedModelSize)
+      if (target && !target.downloaded && !target.downloading) {
+        const sizeHint: Record<string, string> = {
+          'tiny': '~75MB',
+          'base': '~150MB',
+          'small': '~500MB',
+          'medium': '~1.5GB',
+          'large-v3': '~3GB',
+          'large-v3-turbo': '~1.6GB',
+        }
+        const ok = window.confirm(
+          `选择 ${selectedType} / ${selectedModelSize} 后，首次转写时会下载该模型（${sizeHint[selectedModelSize] || '体积未知'}）。\n` +
+          `网络较差时容易中断；推荐改用 Groq / 必剪 / 快手 等在线引擎。\n\n` +
+          '继续保存吗？',
+        )
+        if (!ok) return
+      }
+    }
+
+    setSaving(true)
+    try {
+      const payload: { transcriber_type: string; whisper_model_size?: string } = {
+        transcriber_type: selectedType,
+      }
+      if (isWhisperType(selectedType)) {
+        payload.whisper_model_size = selectedModelSize
+      }
+      await updateTranscriberConfig(payload)
+      toast.success('转写器配置已保存')
+    } catch {
+      toast.error('保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDownload = async (modelSize: string, transcriberType: string) => {
+    try {
+      await downloadModel({ model_size: modelSize, transcriber_type: transcriberType })
+      toast.success(`模型 ${modelSize} 开始下载`)
+      // 立即刷新状态
+      setTimeout(fetchModelsStatus, 1000)
+    } catch {
+      toast.error('下载请求失败')
+    }
+  }
+
+  const handleAddCustomModel = async () => {
+    const name = newModelName.trim()
+    const target = newModelTarget.trim()
+    if (!name || !target) {
+      toast.error('请填写模型名称和 HF repo_id / 本地路径')
+      return
+    }
+    setAddingModel(true)
+    try {
+      await addWhisperModel({ name, target })
+      toast.success(`已添加自定义模型 ${name}`)
+      setNewModelName('')
+      setNewModelTarget('')
+      await reloadConfig()
+      await fetchModelsStatus()
+    } catch {
+      // 后端的具体错误（如重名）已由请求拦截器 toast，这里不重复提示
+    } finally {
+      setAddingModel(false)
+    }
+  }
+
+  const handleDeleteCustomModel = async (name: string) => {
+    try {
+      await deleteWhisperModel(name)
+      toast.success(`已删除自定义模型 ${name}`)
+      // 删的正好是当前选中的，回退到 tiny，避免选中一个不存在的名称
+      if (selectedModelSize === name) setSelectedModelSize('tiny')
+      await reloadConfig()
+      await fetchModelsStatus()
+    } catch {
+      // 拦截器已提示
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-neutral-400" />
+      </div>
+    )
+  }
+
+  if (!config) {
+    return <div className="p-6 text-center text-neutral-500">无法加载配置</div>
+  }
+
+  const currentModels = selectedType === 'mlx-whisper' ? mlxModelStatuses : modelStatuses
+  // 老版本后端 / 探测失败时字段可能缺省，统一兜底成空数组，避免渲染直接白屏
+  const missingDlls = gpuStatus?.precheck?.missing ?? []
+  const cudaSearchDirs = capabilities?.capabilities?.checked_paths ?? gpuStatus?.precheck?.search_dirs ?? []
+  const capsDetail = capabilities?.capabilities
+  const safeMode = capabilities?.safe_mode
+  const cooldown = capabilities?.cooldown
+  const recommendation = capabilities?.recommendation
+  const gpuPack = capabilities?.gpu_pack
+
+  return (
+    <div className="space-y-6 p-6">
+      <div>
+        <h2 className="text-2xl font-semibold">音频转写配置</h2>
+        <p className="mt-1 text-sm text-neutral-500">
+          选择视频音频转写为文字所使用的引擎，保存后对新任务立即生效
+        </p>
+      </div>
+
+      {/* 转写引擎选择 */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <AudioLines className="h-5 w-5" />
+            转写引擎
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">转写器类型</label>
+            <Select value={selectedType} onValueChange={setSelectedType}>
+              <SelectTrigger className="w-full max-w-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {config.available_types.map(t => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {isWhisperType(selectedType) && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Whisper 模型大小</label>
+              <Select value={selectedModelSize} onValueChange={setSelectedModelSize}>
+                <SelectTrigger className="w-full max-w-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {config.whisper_model_sizes.map(size => {
+                    const status = currentModels.find(m => m.model_size === size)
+                    return (
+                      <SelectItem key={size} value={size}>
+                        <span className="flex items-center gap-2">
+                          {size}
+                          {status?.downloaded && (
+                            <CheckCircle2 className="h-3 w-3 text-green-500" />
+                          )}
+                        </span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-neutral-400">
+                模型越大精度越高，但速度更慢、占用更多显存
+              </p>
+            </div>
+          )}
+
+          {selectedType === 'mlx-whisper' && !config.mlx_whisper_available && (
+            <Alert variant="warning" className="text-sm">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>
+                MLX Whisper 当前不可用。需要 macOS 平台并安装{' '}
+                <code className="rounded bg-neutral-100 px-1">pip install mlx_whisper</code>，
+                安装后重启后端生效。
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <Button onClick={handleSave} disabled={saving || (selectedType === 'mlx-whisper' && !config.mlx_whisper_available)} className="mt-2">
+            {saving ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            保存配置
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* 设备与性能：本次实际设备 + 硬件探测明细 + 安全模式 + 档位推荐 + GPU 加速包入口。
+          2.5.0 实机就是「日志说用 GPU、第一次转写后端直接退出」，所以这里必须能看到
+          到底用什么设备、为什么、缺什么、查了哪些路径，并且能自助修复。 */}
+      {isWhisperType(selectedType) && gpuStatus && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+              <Cpu className="h-5 w-5" />
+              设备与性能
+              <Badge
+                variant={gpuStatus.device === 'cuda' ? 'default' : 'secondary'}
+                className={gpuStatus.device === 'cuda' ? 'bg-green-500 hover:bg-green-600' : ''}
+              >
+                {gpuStatus.device === 'cuda' ? 'GPU 加速' : 'CPU 转写'}
+              </Badge>
+              {safeMode?.active && (
+                <Badge variant="destructive" className="flex items-center gap-1">
+                  <ShieldAlert className="h-3 w-3" />
+                  安全模式
+                </Badge>
+              )}
+              {cooldown?.active && (
+                <Badge variant="outline" className="flex items-center gap-1">
+                  冷却 {cooldown.remaining_days} 天
+                </Badge>
+              )}
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={handleRecheckGpu} disabled={checkingGpu}>
+              {checkingGpu ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-1 h-4 w-4" />
+              )}
+              重新检测
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              设备策略：<span className="font-mono">WHISPER_DEVICE={gpuStatus.mode}</span>（auto = 探测通过才用
+              GPU；cpu = 始终 CPU；cuda = 强制 GPU，缺运行库时返回错误而不是让后端崩溃）
+            </p>
+            <p className="text-xs leading-relaxed">{gpuStatus.reason}</p>
+
+            {/* 硬件明细：驱动 / 显存 / 探测错误码 */}
+            {capsDetail && (
+              <div className="grid gap-1 text-xs sm:grid-cols-2">
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">探测结论</span>
+                  <span className={`font-mono ${capsDetail.ok ? 'text-green-600' : 'text-amber-600'}`}>
+                    {capsDetail.ok ? 'ok' : (capsDetail.reason_code || 'cpu')}
+                  </span>
+                </div>
+                {capsDetail.gpu_name && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">显卡</span>
+                    <span className="truncate text-right">{capsDetail.gpu_name}</span>
+                  </div>
+                )}
+                {capsDetail.vram_mb ? (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">显存</span>
+                    <span className="font-mono">{capsDetail.vram_mb} MB</span>
+                  </div>
+                ) : null}
+                {capsDetail.driver_version && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">显卡驱动</span>
+                    <span className="font-mono">{capsDetail.driver_version}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">探测时间</span>
+                  <span className="font-mono">
+                    {capsDetail.probed_at}
+                    {capsDetail.cached ? '（缓存）' : ''}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {gpuStatus.forced_cuda_failed && (
+              <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
+                已强制 <code>WHISPER_DEVICE=cuda</code>，但探测未通过，本次任务会直接报错中止（后端不会退出）。
+                删掉该环境变量（或改成 auto）即可自动回退 CPU。
+              </div>
+            )}
+
+            {safeMode?.active && (
+              <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
+                <div className="flex items-center gap-1 font-medium">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  安全模式已开启（自动 CPU + {safeMode.model_size || 'tiny'}）
+                </div>
+                <p className="mt-1">{safeMode.reason}</p>
+                <p className="mt-1 opacity-80">
+                  连续异常次数：{safeMode.crash_count}。确认驱动/运行库已修好后，可以重新启用 GPU。
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2 h-7 px-2 text-xs"
+                  disabled={safeModeBusy}
+                  onClick={() => handleToggleSafeMode(false)}
+                >
+                  {safeModeBusy ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Zap className="mr-1 h-3 w-3" />}
+                  重新启用 GPU
+                </Button>
+              </div>
+            )}
+
+            {!safeMode?.active && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  disabled={safeModeBusy}
+                  onClick={() => handleToggleSafeMode(true)}
+                >
+                  <ShieldAlert className="mr-1 h-3 w-3" />
+                  开启安全模式（CPU + tiny）
+                </Button>
+                {cooldown?.active && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    disabled={safeModeBusy}
+                    onClick={() => handleToggleSafeMode(false)}
+                  >
+                    清除 GPU 冷却（到 {cooldown.until}）
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* 按硬件推荐档位：首次让用户确认，避免默认档位与显存不匹配 */}
+            {recommendation && (
+              <div className="rounded-md border border-border p-2 text-xs leading-relaxed">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    硬件推荐档位：
+                    <span className="font-mono font-medium">{recommendation.model_size}</span>
+                    <span className="text-muted-foreground">（{recommendation.device === 'cuda' ? 'GPU' : 'CPU'}）</span>
+                  </span>
+                  {recommendation.confirmed ? (
+                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                      已确认
+                    </Badge>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      disabled={applyingRecommendation}
+                      onClick={handleApplyRecommendation}
+                    >
+                      {applyingRecommendation ? (
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      ) : (
+                        <Save className="mr-1 h-3 w-3" />
+                      )}
+                      采用推荐（{recommendation.model_size}）
+                    </Button>
+                  )}
+                </div>
+                <p className="text-muted-foreground mt-1">{recommendation.reason}</p>
+              </div>
+            )}
+
+            {missingDlls.length > 0 && (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+                <div className="flex items-center gap-1 font-medium">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  缺少 CUDA 运行库（已自动回退 CPU，不会崩溃）
+                </div>
+                <div className="mt-1 break-all font-mono">{missingDlls.join('、')}</div>
+                <p className="mt-1">
+                  把 cuDNN 9 的 <code>bin</code> 目录复制到安装目录{' '}
+                  <code>_internal\cudnn\bin</code>，cuBLAS 12 的复制到{' '}
+                  <code>_internal\cublas\bin</code>（或加入系统 PATH），然后点「重新检测」。
+                </p>
+              </div>
+            )}
+
+            {cudaSearchDirs.length > 0 && (
+              <details className="rounded-md border border-border px-3 py-2 text-xs">
+                <summary className="text-muted-foreground cursor-pointer select-none">
+                  已检查的运行库目录（{cudaSearchDirs.filter(d => d.exists).length}/
+                  {cudaSearchDirs.length} 存在）
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {cudaSearchDirs.slice(0, 30).map(dir => (
+                    <li key={`${dir.source}-${dir.path}`} className="flex items-start gap-1 break-all">
+                      {dir.exists ? (
+                        <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
+                      )}
+                      <span className="font-mono">{dir.path}</span>
+                      <span className="shrink-0 text-neutral-400">[{dir.source}]</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {/* GPU 加速包：本期只做检测与入口，不构建安装包、不随主包分发 */}
+            {gpuPack && (
+              <div className="rounded-md border border-border p-2 text-xs leading-relaxed">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Package className="h-3.5 w-3.5" />
+                  <span className="font-medium">GPU 加速包</span>
+                  <Badge variant={gpuPack.installed ? 'default' : 'secondary'} className="h-5 px-1.5 text-[10px]">
+                    {gpuPack.installed ? '已就绪' : '未安装'}
+                  </Badge>
+                  {gpuPack.version && <span className="font-mono text-muted-foreground">{gpuPack.version}</span>}
+                  {gpuPack.size_hint_mb ? (
+                    <span className="text-muted-foreground">约 {gpuPack.size_hint_mb}MB</span>
+                  ) : null}
+                </div>
+                <p className="text-muted-foreground mt-1">{gpuPack.note}</p>
+                {Object.keys(gpuPack.targets || {}).length > 0 && (
+                  <ul className="text-muted-foreground mt-1 space-y-0.5">
+                    {Object.entries(gpuPack.targets || {}).map(([key, target]) => (
+                      <li key={key} className="font-mono">
+                        {target}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {gpuPack.missing.length > 0 && (
+                  <p className="mt-1 break-all">
+                    仍缺：<span className="font-mono">{gpuPack.missing.join('、')}</span>
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={handleRecheckGpu}
+                    disabled={checkingGpu}
+                  >
+                    <RefreshCw className="mr-1 h-3 w-3" />
+                    重新检测
+                  </Button>
+                  {gpuPack.download_url ? (
+                    <a
+                      className="text-xs underline underline-offset-2"
+                      href={gpuPack.download_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      下载 GPU 加速包
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">暂未提供离线包（本期只做检测与入口）</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 本地模型目录（fast-whisper）：已有模型直接复用，不重新下载 */}
+      {selectedType === 'fast-whisper' && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FolderOpen className="h-5 w-5" />
+              本地模型目录
+              <span className="text-sm font-normal text-neutral-400">
+                已有模型直接复用，不重新下载
+                {localModels ? ` · 已检测 ${Object.keys(localModels.resolved || {}).length} 个可用` : ''}
+              </span>
+            </CardTitle>
+            <Button size="sm" variant="outline" onClick={() => fetchLocalModels()}>
+              <RefreshCw className="mr-1 h-4 w-4" />
+              重新扫描
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* 输入框放最前：长说明折叠起来，窗口不最大化时也不用先滚动才能填路径 */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                placeholder="例如 D:\Pageboy\backend\models\whisper（留空恢复默认）"
+                value={localDirInput}
+                onChange={e => {
+                  localDirTouchedRef.current = true
+                  setLocalDirInput(e.target.value)
+                }}
+                className="flex-1"
+              />
+              <Button onClick={handleSaveLocalDir} disabled={savingDir}>
+                {savingDir ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-1 h-4 w-4" />
+                )}
+                保存并扫描
+              </Button>
+            </div>
+
+            <details className="rounded-md border border-border px-3 py-2 text-sm">
+              <summary className="text-muted-foreground cursor-pointer select-none text-xs">
+                目录结构说明（子文件夹需含 model.bin，支持 whisper- / faster-whisper- 前缀）
+              </summary>
+              <div className="text-muted-foreground mt-2 text-xs leading-relaxed">
+                把已有模型文件夹放进同一个「模型根目录」即可（每个模型一个子文件夹，例如{' '}
+                <code className="rounded bg-muted px-1">whisper-base</code>、
+                <code className="rounded bg-muted px-1">whisper-large-v3-turbo</code>
+                ），子文件夹里需要有 <code className="rounded bg-muted px-1">model.bin</code>。
+                保存后会自动识别 <code className="rounded bg-muted px-1">whisper-</code> /{' '}
+                <code className="rounded bg-muted px-1">faster-whisper-</code> 这类前缀并归一化，
+                检测到可用模型后不会再联网下载。留空则扫描安装版默认目录（见下方「实际检查路径」）。
+              </div>
+            </details>
+
+            {localModels && (
+              <p className="text-xs text-muted-foreground">
+                当前生效目录：
+                <span className="font-mono break-all">{localModels.effective_dir || '（未设置）'}</span>
+                {Object.keys(localModels.resolved || {}).length === 0
+                  ? '（该目录下还没有带 model.bin 的模型，下面列出了实际检查过的全部路径）'
+                  : ''}
+              </p>
+            )}
+
+            {localModels && (
+              <div className="space-y-3">
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">实际检查路径</div>
+                  <ul className="mt-1 space-y-1">
+                    {localModels.search_dirs.map(dir => (
+                      <li key={dir.path} className="flex items-start gap-2 break-all text-xs">
+                        {dir.exists ? (
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-500" />
+                        ) : (
+                          <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-300" />
+                        )}
+                        <span className={dir.exists ? 'font-mono' : 'font-mono text-neutral-400'}>
+                          {dir.path}
+                          {!dir.exists && '（不存在）'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <div className="text-xs font-medium text-neutral-500">检测到的模型</div>
+                  {localModels.models.length === 0 ? (
+                    <p className="mt-1 text-xs text-neutral-400">
+                      没有检测到模型文件夹（子文件夹里需要有 model.bin）
+                    </p>
+                  ) : (
+                    <ul className="mt-1 space-y-1">
+                      {localModels.models.map(model => (
+                        <li
+                          key={`${model.name}-${model.path}`}
+                          className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs"
+                        >
+                          <span className="font-medium">{model.name}</span>
+                          {model.complete ? (
+                            <Badge variant="default" className="bg-green-500 hover:bg-green-600">
+                              已就绪
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">缺 model.bin</Badge>
+                          )}
+                          {model.source === 'hf_cache' && (
+                            <Badge variant="secondary">HF 缓存布局</Badge>
+                          )}
+                          <span className="break-all font-mono text-neutral-400">{model.path}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-2 text-xs text-neutral-400">
+                    上方「Whisper 模型大小」要选与本地目录一致的档位（目录叫 whisper-base 就选 base），
+                    否则首次转写仍会去下载另一个档位。
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Whisper 模型管理 */}
+      {isWhisperType(selectedType) && currentModels.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Download className="h-5 w-5" />
+              模型管理
+              <span className="text-sm font-normal text-neutral-400">
+                {selectedType === 'mlx-whisper' ? 'MLX Whisper' : 'Faster Whisper'}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {currentModels.map(model => (
+                <div
+                  key={model.model_size}
+                  className="rounded-md border px-4 py-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="font-medium">{model.model_size}</span>
+                      {model.downloaded ? (
+                        <Badge variant="default" className="bg-green-500 hover:bg-green-600">
+                          已下载
+                        </Badge>
+                      ) : model.downloading ? (
+                        <Badge variant="secondary" className="flex items-center gap-1">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          下载中
+                        </Badge>
+                      ) : model.failed ? (
+                        <Badge variant="destructive" className="flex items-center gap-1" title={model.error}>
+                          <XCircle className="h-3 w-3" />
+                          下载失败
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">未下载</Badge>
+                      )}
+                    </div>
+                    {!model.downloaded && !model.downloading && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDownload(model.model_size, selectedType)}
+                      >
+                        <Download className="mr-1 h-4 w-4" />
+                        {model.failed ? '重试' : '下载'}
+                      </Button>
+                    )}
+                  </div>
+                  {model.failed && model.error && (
+                    <p className="mt-2 break-all text-xs text-red-500" title={model.error}>
+                      {model.error}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 自定义 Whisper 模型（仅 fast-whisper：名称不符合内置 Systran 约定的模型在此登记映射） */}
+      {selectedType === 'fast-whisper' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Boxes className="h-5 w-5" />
+              自定义模型
+              <span className="text-sm font-normal text-neutral-400">
+                登记名称不符合内置约定的模型
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Alert className="text-sm">
+              <AlertDescription>
+                填 <strong>HF repo_id</strong>（如{' '}
+                <code className="rounded bg-neutral-100 px-1">Systran/faster-whisper-large-v3</code>
+                ，会自动下载）或<strong>本地模型目录</strong>（如{' '}
+                <code className="rounded bg-neutral-100 px-1">/app/backend/models/my-whisper</code>
+                ，目录内需含 <code className="rounded bg-neutral-100 px-1">model.bin</code>，下载会跳过）。
+                添加后即可在上方「模型大小」下拉中选用。Docker 部署请把模型目录挂载进容器（见 README 的{' '}
+                <code className="rounded bg-neutral-100 px-1">models</code> 卷）。
+              </AlertDescription>
+            </Alert>
+
+            {config.whisper_custom_models &&
+            Object.keys(config.whisper_custom_models).length > 0 ? (
+              <div className="space-y-2">
+                {Object.entries(config.whisper_custom_models).map(([name, target]) => {
+                  const status = modelStatuses.find(m => m.model_size === name)
+                  return (
+                    <div
+                      key={name}
+                      className="flex items-center justify-between gap-3 rounded-md border px-4 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 font-medium">
+                          {name}
+                          {status?.downloaded && (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                          )}
+                          {status?.downloading && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-neutral-400" />
+                          )}
+                          {status?.failed && (
+                            <XCircle className="h-3.5 w-3.5 text-red-500" />
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-neutral-400" title={target}>
+                          {target}
+                        </div>
+                        {status?.failed && status?.error && (
+                          <div className="truncate text-xs text-red-500" title={status.error}>
+                            {status.error}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-500 hover:text-red-600"
+                        onClick={() => handleDeleteCustomModel(name)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-neutral-400">还没有自定义模型</p>
+            )}
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                placeholder="模型名称（自定义，如 my-large-v3）"
+                value={newModelName}
+                onChange={e => setNewModelName(e.target.value)}
+                className="sm:max-w-[220px]"
+              />
+              <Input
+                placeholder="HF repo_id 或本地路径"
+                value={newModelTarget}
+                onChange={e => setNewModelTarget(e.target.value)}
+                className="flex-1"
+              />
+              <Button onClick={handleAddCustomModel} disabled={addingModel}>
+                {addingModel ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="mr-1 h-4 w-4" />
+                )}
+                添加
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}

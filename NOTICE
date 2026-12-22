@@ -1,0 +1,51 @@
+NOTICE
+======
+
+书童 / Pageboy
+-------------
+
+本项目（书童 / Pageboy，仓库 leileistart/BiliNote-Optimized）是开源项目 BiliNote 的衍生版本，
+不是 BiliNote 官方发行版，与上游作者无隶属关系。
+
+上游项目
+--------
+
+  BiliNote
+  https://github.com/JefferyHcool/BiliNote
+  Copyright (c) 2024 Jeffery Huang
+  License: MIT（全文见本仓库 LICENSE）
+
+衍生基线
+--------
+
+  上游版本：v2.4.4
+  上游提交：726cbb6
+  本次改名基线：origin/integration/note-style-device（67a6f58）
+
+上游 MIT 许可证与本仓库 LICENSE 中的原始版权声明保持不变；本仓库仅在版权行后追加了
+本项目（衍生版本）的版权说明，未修改许可证正文。
+
+第三方组件许可
+--------------
+
+1. backend/app/downloaders/douyin_helper/abogus.py
+
+   该文件来自 JoeanAmier/TikTokDownloader，按 GNU General Public License v3.0 授权，
+   文件头部的原始作者与许可声明必须保留。分发包含该文件的二进制或源码时，须同时遵守
+   GPL-3.0 的相应义务。
+
+2. PDF 导出链路
+
+   PDF 导出经由 markdown_pdf → weasyprint / PyMuPDF 实现。其中 PyMuPDF 采用
+   AGPL-3.0 授权；以网络服务方式向用户提供包含该组件的功能时，须遵守 AGPL-3.0
+   关于提供对应源码的要求。若需以非 AGPL 方式分发，应替换该组件或改为独立进程调用。
+
+3. 字体
+
+   backend/fonts/arial.ttf 为专有字体（Arial），不随本项目以 MIT 授权分发；
+   详见仓库内关于字体替换的说明。
+
+商标与品牌
+----------
+
+BiliNote 名称及相关素材归其原作者所有，本项目仅在前述归属声明与兼容性说明中引用。
