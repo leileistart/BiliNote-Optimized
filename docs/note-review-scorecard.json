@@ -661,6 +661,123 @@
         "r4_unified": "本轮起 <60 字/分 = R4 命中，取消意图例外；R5 已同步改判为打回（v1_1_restated）",
         "double_counting": "删段在 rho 与 deleted_segments 已各扣一次，g 再扣属三重计分"
       }
+    },
+    {
+      "round_id": "R7",
+      "reviewed_at": "2026-12-22",
+      "rubric_version": "v1.1",
+      "git_ref": "feat/note-output-v2-verbatim @ c256ee7（据 self-check）",
+      "prompt_version": "round7 通用笔记·详细档",
+      "reviewer": "独立评委（按 rubric v1.1）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round7-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "template": "general-xl / 详细档",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "body_chars": 8338,
+        "chapter_count": 15
+      },
+      "companion_files": [
+        "verbatim.md（25,521 汉字 / 97 话轮 / md5 ffdc32d8…）",
+        "self-check.md（仅参考）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 0.967,
+        "Dmin_chars_per_min": 85.7,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 15,
+        "E_misquotes": 0,
+        "M_table_term_defects": 0,
+        "hollow_chapters": 0,
+        "timestamp_drift_over_30s": 0,
+        "near_duplicate_spans": 0,
+        "intra_chapter_restatements": 2,
+        "rho_retention": 0.986,
+        "g_8gram": 0.919,
+        "g_8gram_with_labels": 0.893,
+        "third_person_ratio": 0.0,
+        "deleted_segments": 0,
+        "speaker_labels": "[主持人]46 / [嘉宾]51",
+        "verbatim_md5": "ffdc32d81d063d4f44c43878e9977683",
+        "zero_8gram_sentences": {
+          "sentences": 160,
+          "chars": 6298,
+          "of_body": 8338,
+          "ratio_upper_bound": 0.755
+        },
+        "explanatory_padding_estimate": 0.26,
+        "narrative_attribution_errors": 6,
+        "restored_windows": {
+          "24-27min": "8/8",
+          "39-42min": "7/8",
+          "45-48min": "6/8"
+        },
+        "quotes_found_in_verbatim": 15
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 4,
+          "evidence": "空洞章 0、无整章缺主题；15 章 85.7-108.5 字/分，5 章 <90（§7 85.7 最低），Dmin 未达 120；正文含约 26% 解释性补写，真实转述密度约 68 字/分",
+          "evidence_ref": "summary.md §7 137-156 行、§9 177-190 行"
+        },
+        "D2_structure": {
+          "score": 4,
+          "evidence": "15 章标题全主题化，但 §12「工具迷恋与发布阈值」塞入第三主题动机顺序 → T=14.5/15=0.967",
+          "evidence_ref": "summary.md §12 229-246 行"
+        },
+        "D3_readability": {
+          "score": 4,
+          "evidence": "20 字重复 0；§12 同章同义复述 2 处（「这条线他自己也常用来判断要不要折腾」/「这条线他自己也用」）",
+          "evidence_ref": "summary.md §12 末两段"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "Q=15、E=0、Ts=0；15/15 同时在转写与 verbatim 内逐字定位，05:25 与 41:00 已恢复",
+          "evidence_ref": "summary.md 全部 > 引文行"
+        },
+        "D5_integrity": {
+          "score": 3,
+          "evidence": "6 处把推断写成讲者主张（十分钟/几个小时、三步、分钟级、一个下午、两类反馈、投资vs消费）；Lawrence 1 处写法不一",
+          "evidence_ref": "summary.md §7/§8/§9/§12"
+        },
+        "D6_verbatim": {
+          "score": 5,
+          "evidence": "rho=0.986、g=0.919（剥标签）、第一人称带 97 话轮标记、0 整段删除、三个旧缺口窗口恢复 8/8 7/8 6/8；660 句中仅 2 句 cov<0.3 且为真实口语",
+          "evidence_ref": "verbatim.md 全文；md5 ffdc32d8…"
+        }
+      },
+      "scores": {
+        "summary_S": 4.0,
+        "verbatim_V": 5.0,
+        "total_T": 4.15,
+        "percent": 83
+      },
+      "weighted_total": 4.15,
+      "percent": 83,
+      "redlines_hit": [],
+      "verdict": "pass",
+      "verdict_note": "S=4.00 ≥3.75 且每维 ≥3；V=5 ≥3.5；0 红线 → 通过。未达优秀（要求 S≥4.25 且每维 ≥4），差在 D5=3、D1=4、D2=4。",
+      "delta_vs_previous": {
+        "summary_S": -0.12,
+        "verbatim_V": 3.0,
+        "total_T": 0.35,
+        "percent": 7,
+        "note": "S 略降（D5 4→3、D2 5→4），V 从 2 升到 5（真重建），T 首次越过 4.0"
+      },
+      "checks": {
+        "rebuild": "rho 0.986 / g 0.919（剥标签）；24-27min 8/8、39-42min 7/8、45-48min 6/8 恢复（未命中片段均含已删的「对吧」）",
+        "padding": "严格口径 160 句/6,298 字/75.5% 无 8-gram 命中（上限）；抽 20 句 13有据/4解释/3编造 → 约 26% 无原句对应，远超 5%；不影响 D6/R7（补写全在总结侧），影响 D5 与 D1 密度含金量",
+        "quotes": "15/15 在原文内定位，05:25 与 41:00 已恢复；时间码 15/15 ≤30s",
+        "turns": "97 轮；16:32 与 47:08 抢话处理正确；同标签连续仍 8 处（自检称已合并不成立），为断句切开非错标",
+        "density_structure": "15 章 85.7-108.5（排除引文行），5 章 <90；自检 90.1-113.8 系把引文行计入正文；§12 590 字确实塞入第三主题动机顺序"
+      },
+      "rule_defects_exposed": [
+        "D6 5 档的 rho 上限 0.95 会误伤近乎全保留的稿子（本轮 rho 0.986），应改为单边下限",
+        "D1 无「补写比例」判据，密度可通过注水达标；建议加「无原句对应句占比 ≤5%」或把补写计入 D5",
+        "R4 的 60 字/分与 D1 复用同一阈值，仍属篇幅代理；本轮 R4 未触发，问题暂缓",
+        "自检 check_note_density 把 > 引文行计入正文字数，与 rubric §8 口径不一致（8,606 vs 8,338）"
+      ]
     }
   ],
   "round_template": {
