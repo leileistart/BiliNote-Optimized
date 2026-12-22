@@ -260,8 +260,8 @@ export default function Briefing() {
                 <p className="text-base font-medium">{scheduleText}</p>
                 <p className="text-muted-foreground max-w-sm text-sm">
                   {isDaily
-                    ? '今天还没有简报。到了时间，BiliNote 会把今天新增的笔记整理成一篇文章。'
-                    : '这周还没有回顾。到了时间，BiliNote 会把本周新增的笔记整理成一篇周报。'}
+                    ? '今天还没有简报。到了时间，Pageboy 会把今天新增的笔记整理成一篇文章。'
+                    : '这周还没有回顾。到了时间，Pageboy 会把本周新增的笔记整理成一篇周报。'}
                 </p>
                 <Button variant="outline" size="sm" onClick={load} className="mt-2">
                   <RefreshCw className="mr-1 h-4 w-4" />

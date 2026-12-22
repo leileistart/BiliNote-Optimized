@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "BiliNote",
+  "productName": "Pageboy",
   "version": "2.5.0",
-  "identifier": "com.jefferyhuang.bilinote",
+  "identifier": "app.pageboy.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3015",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "BiliNote",
+        "title": "Pageboy",
         "width": 1600,
         "height": 1000,
         "minWidth": 960,
@@ -47,11 +47,11 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "publisher": "BiliNote",
+    "publisher": "Pageboy",
     "copyright": "Copyright © 2024 Jeffery Huang",
     "category": "Productivity",
     "shortDescription": "把视频链接转成带截图和时间戳的 Markdown 笔记",
-    "longDescription": "BiliNote 把 B 站、YouTube、抖音、快手链接或本地视频转成带截图、时间戳、思维导图的 Markdown 笔记。安装后双击桌面或开始菜单的 BiliNote 即可使用，无需另装 Python / Node.js。",
+    "longDescription": "Pageboy 把 B 站、YouTube、抖音、快手链接或本地视频转成带截图、时间戳、思维导图的 Markdown 笔记。安装后双击桌面或开始菜单的 Pageboy 即可使用，无需另装 Python / Node.js。",
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper",

@@ -27,7 +27,7 @@ export function diagnoseStartupFailure(
     reasons.push({
       key: 'path_non_ascii',
       title: '安装路径含中文',
-      detail: `当前路径「${env.exe_path}」含有中文或其它非 ASCII 字符，后端解压 _internal 依赖时经常直接失败。请把 BiliNote 安装到纯英文路径（例如 C:\\BiliNote）。`,
+      detail: `当前路径「${env.exe_path}」含有中文或其它非 ASCII 字符，后端解压 _internal 依赖时经常直接失败。请把 Pageboy 安装到纯英文路径（例如 C:\\Pageboy）。`,
     })
   }
 
@@ -35,7 +35,7 @@ export function diagnoseStartupFailure(
     reasons.push({
       key: 'path_space',
       title: '安装路径含空格',
-      detail: `当前路径「${env.exe_path}」含有空格，PyInstaller sidecar 在这种路径下偶尔启动失败。建议改到无空格目录（例如 C:\\BiliNote）。`,
+      detail: `当前路径「${env.exe_path}」含有空格，PyInstaller sidecar 在这种路径下偶尔启动失败。建议改到无空格目录（例如 C:\\Pageboy）。`,
     })
   }
 
@@ -46,7 +46,7 @@ export function diagnoseStartupFailure(
       detail:
         `后端无法绑定 127.0.0.1:${env.port}，常见原因是上次异常退出残留的后端进程，或其它程序占用了该端口。` +
         `可在任务管理器里结束占用进程（或结束残留的 BiliNoteBackend）后点「重试」；` +
-        `也可以设置环境变量 BACKEND_PORT=8484 换一个端口后重新打开 BiliNote。`,
+        `也可以设置环境变量 BACKEND_PORT=8484 换一个端口后重新打开 Pageboy。`,
     })
   }
 
@@ -55,7 +55,7 @@ export function diagnoseStartupFailure(
       key: 'webview2_missing',
       title: '缺少 Edge WebView2 运行时',
       detail:
-        'BiliNote 桌面窗口依赖 Microsoft Edge WebView2 才能显示界面。请安装「Microsoft Edge WebView2 Runtime」后重新打开；' +
+        'Pageboy 桌面窗口依赖 Microsoft Edge WebView2 才能显示界面。请安装「Microsoft Edge WebView2 Runtime」后重新打开；' +
         'Windows 10/11 通常已自带，缺失多见于精简版系统。',
     })
   }
@@ -74,7 +74,7 @@ export function diagnoseStartupFailure(
     reasons.push({
       key: 'missing_dependency',
       title: '后端依赖缺失或损坏',
-      detail: `启动日志里出现了依赖加载错误：${depLine.trim()}。通常是安装包解压不完整（缺 _internal 目录）或缺系统运行库，建议重新安装 BiliNote。`,
+      detail: `启动日志里出现了依赖加载错误：${depLine.trim()}。通常是安装包解压不完整（缺 _internal 目录）或缺系统运行库，建议重新安装 Pageboy。`,
     })
   }
 

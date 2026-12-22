@@ -108,7 +108,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
             <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-xl">
               <img src={logo} alt="logo" className="h-full w-full object-contain" />
             </div>
-            <span className="truncate text-base font-bold text-gray-800 dark:text-gray-100">BiliNote</span>
+            <span className="truncate text-base font-bold text-gray-800 dark:text-gray-100">Pageboy</span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {/* 移动端也要能直达工作台，不再依赖宽屏侧栏 */}
@@ -189,7 +189,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-2xl">
                   <img src={logo} alt="logo" className="h-full w-full object-contain" />
                 </div>
-                <div className="truncate text-xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
+                <div className="truncate text-xl font-bold text-gray-800 dark:text-gray-100">Pageboy</div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <ThemeToggle />

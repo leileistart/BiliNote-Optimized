@@ -28,7 +28,7 @@ const SettingLayout = ({ Menu }: ISettingLayoutProps) => {
           <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl">
             <img src={logo} alt="logo" className="h-full w-full object-contain" />
           </div>
-          <span className="truncate text-base font-bold text-gray-800 dark:text-gray-100">BiliNote</span>
+          <span className="truncate text-base font-bold text-gray-800 dark:text-gray-100">Pageboy</span>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <ViewSwitch />
@@ -63,7 +63,7 @@ const SettingLayout = ({ Menu }: ISettingLayoutProps) => {
             <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl">
               <img src={logo} alt="logo" className="h-full w-full object-contain" />
             </div>
-            <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
+            <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">Pageboy</div>
           </div>
           <div className="flex items-center gap-1">
             <ThemeToggle />

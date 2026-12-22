@@ -79,7 +79,7 @@ const WorkbenchLayout: FC = () => {
             <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl">
               <img src={logo} alt="logo" className="h-full w-full object-contain" />
             </div>
-            <div className="text-xl font-bold text-gray-800 dark:text-gray-100">BiliNote</div>
+            <div className="text-xl font-bold text-gray-800 dark:text-gray-100">Pageboy</div>
           </div>
 
           {/* 生成 / 工作台双入口：与生成页左侧栏同一套切换 */}
@@ -127,7 +127,7 @@ const WorkbenchLayout: FC = () => {
               <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl">
                 <img src={logo} alt="logo" className="h-full w-full object-contain" />
               </div>
-              <span className="text-base font-bold">BiliNote</span>
+              <span className="text-base font-bold">Pageboy</span>
             </div>
 
             <div className="relative flex min-w-0 flex-1 items-center md:max-w-xl">

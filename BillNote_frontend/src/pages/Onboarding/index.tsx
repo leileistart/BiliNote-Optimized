@@ -217,7 +217,7 @@ const Onboarding = () => {
         <div className="flex items-center gap-3 mb-4">
           <img src={logo} alt="logo" className="h-10 w-10" />
           <div>
-            <h1 className="text-xl font-bold">欢迎使用 BiliNote</h1>
+            <h1 className="text-xl font-bold">欢迎使用 书童 Pageboy</h1>
             <p className="text-xs text-muted-foreground">三步配置后就可以开始把视频转笔记，每一步都可以稍后再弄。</p>
           </div>
         </div>
@@ -319,7 +319,7 @@ const Onboarding = () => {
                     <p className="text-xs leading-relaxed">
                       下载视频、抽取音频、截取画面都需要 FFmpeg。请点击下面的按钮下载官方压缩包，
                       解压后把其中的 <code>ffmpeg.exe</code> 放到「安装目录\ffmpeg\」文件夹里
-                      （安装目录就是 BiliNote 主程序所在的文件夹），然后点「我已放好，重新检测」。
+                      （安装目录就是 Pageboy 主程序所在的文件夹），然后点「我已放好，重新检测」。
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -371,7 +371,7 @@ const Onboarding = () => {
               YouTube 一般不需要 cookie。先跳过也没问题，到时再去配。
             </p>
             <div className="rounded bg-muted p-3 text-xs text-muted-foreground">
-              提示：插件版（<a className="text-blue-600 underline" href="https://github.com/JefferyHcool/BiliNote/tree/develop/BillNote_extension" target="_blank" rel="noreferrer">BillNote_extension</a>）支持一键 cookie 同步；桌面版需手动复制。
+              提示：插件版（<a className="text-blue-600 underline" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">BillNote_extension</a>）支持一键 cookie 同步；桌面版需手动复制。
             </div>
             <div className="flex gap-2 justify-between items-center">
               <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>

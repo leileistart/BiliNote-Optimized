@@ -92,7 +92,7 @@ BiliNote 是一个开源的 AI 视频笔记助手。你只需要粘贴一个链�
 ### 方式一：Docker 部署（推荐）
 
 ```bash
-docker pull ghcr.io/jefferyhcool/bilinote:latest
+docker pull ghcr.io/<your-org>/pageboy:latest
 
 docker run -d -p 3015:80 \
   -v bilinote-data:/app/backend/data \
@@ -100,8 +100,10 @@ docker run -d -p 3015:80 \
   -v bilinote-static:/app/backend/static \
   -v bilinote-models:/app/backend/models \
   --name bilinote \
-  ghcr.io/jefferyhcool/bilinote:latest
+  ghcr.io/<your-org>/pageboy:latest
 ```
+
+> 待填：`<your-org>` 需在 CI 推送镜像后替换为实际组织名；卷名与容器名暂沿用 `bilinote-*` 以兼容既有部署。
 
 四个卷分别持久化：笔记数据库、供应商配置、截图、转写模型缓存。访问 `http://localhost:3015`。
 

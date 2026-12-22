@@ -106,7 +106,7 @@ pub fn run() {
                         kind: "install_path".to_string(),
                         title: "检测到可能导致后端启动失败的安装路径".to_string(),
                         detail: format!(
-                            "{}。\n建议把 BiliNote 重新安装到一个纯英文、无空格、可写的路径下（如 C:\\BiliNote\\）。\n当前路径：{}\n日志位置：{}",
+                            "{}。\n建议把 Pageboy 重新安装到一个纯英文、无空格、可写的路径下（如 C:\\Pageboy\\）。\n当前路径：{}\n日志位置：{}",
                             problems.join("；"),
                             diag.exe_path,
                             log_file.display()
@@ -131,7 +131,7 @@ pub fn run() {
                     StartupWarning {
                         kind: "webview2_missing".to_string(),
                         title: "缺少 Microsoft Edge WebView2 运行时".to_string(),
-                        detail: "BiliNote 桌面窗口依赖 WebView2 才能显示界面。\n安装「Microsoft Edge WebView2 Runtime」（Windows 10/11 通常已自带），装好后重新打开 BiliNote。\n也可以在浏览器里直接用 Web 版（后端起来后访问 http://127.0.0.1:8483）。".to_string(),
+                        detail: "Pageboy 桌面窗口依赖 WebView2 才能显示界面。\n安装「Microsoft Edge WebView2 Runtime」（Windows 10/11 通常已自带），装好后重新打开 Pageboy。\n也可以在浏览器里直接用 Web 版（后端起来后访问 http://127.0.0.1:8483）。".to_string(),
                         exe_path: diag.exe_path.clone(),
                         path_has_non_ascii: diag.path_has_non_ascii,
                         path_has_space: diag.path_has_space,
@@ -167,7 +167,7 @@ pub fn run() {
                         app.handle(),
                         StartupWarning {
                             kind: "port_recovered".to_string(),
-                            title: format!("端口 {} 被上次残留的 BiliNote 后端占用，已自动清理", port),
+                            title: format!("端口 {} 被上次残留的 Pageboy 后端占用，已自动清理", port),
                             detail: format!(
                                 "已结束残留进程 {}（PID {}），继续启动本次后端。\n如果多次出现，说明上次退出时后端没有正常结束；可以点「打开日志」查看退出原因。\n日志位置：{}",
                                 occupant_name,
@@ -200,7 +200,7 @@ pub fn run() {
                             kind: "port_in_use".to_string(),
                             title: format!("端口 {} 已被占用", port),
                             detail: format!(
-                                "占用程序：{}。\n后端无法绑定 127.0.0.1:{}，界面会一直停在「后端未就绪」。\n处理方式任选其一：\n1) 在任务管理器里结束占用程序后点「重试」；\n2) 设置环境变量 BACKEND_PORT=8484 后重新打开 BiliNote；\n3) 如果是别的 BiliNote 实例在运行，直接使用那一个窗口即可。\n日志位置：{}",
+                                "占用程序：{}。\n后端无法绑定 127.0.0.1:{}，界面会一直停在「后端未就绪」。\n处理方式任选其一：\n1) 在任务管理器里结束占用程序后点「重试」；\n2) 设置环境变量 BACKEND_PORT=8484 后重新打开 Pageboy；\n3) 如果是别的 Pageboy 实例在运行，直接使用那一个窗口即可。\n日志位置：{}",
                                 who, port, log_file.display()
                             ),
                             exe_path: diag.exe_path.clone(),
@@ -384,9 +384,9 @@ fn update_tray_status(app: &AppHandle, status: TrayStatus) {
     };
     let _ = tray.set_icon(Some(tray_status_icon(status)));
     let tooltip = match status {
-        TrayStatus::Starting => "BiliNote · 后端启动中",
-        TrayStatus::Running => "BiliNote · 后端运行中",
-        TrayStatus::Error => "BiliNote · 后端异常，点击打开",
+        TrayStatus::Starting => "Pageboy · 后端启动中",
+        TrayStatus::Running => "Pageboy · 后端运行中",
+        TrayStatus::Error => "Pageboy · 后端异常，点击打开",
     };
     let _ = tray.set_tooltip(Some(tooltip));
 }
@@ -415,7 +415,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(tray_status_icon(TrayStatus::Starting))
-        .tooltip("BiliNote · 后端启动中")
+        .tooltip("Pageboy · 后端启动中")
         .menu(&menu)
         // 左键直接打开主窗口，菜单走右键，符合 Windows / macOS 托盘习惯
         .show_menu_on_left_click(false)

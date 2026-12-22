@@ -98,7 +98,7 @@ export default function DesktopPage() {
         {!isDesktop && (
           <Card className="mb-6 border-amber-300 bg-amber-50">
             <CardContent className="pt-6 text-sm text-amber-900">
-              当前是浏览器访问模式，开机自启只能通过桌面版 BiliNote 设置。
+              当前是浏览器访问模式，开机自启只能通过桌面版 Pageboy 设置。
             </CardContent>
           </Card>
         )}
@@ -112,7 +112,7 @@ export default function DesktopPage() {
                   开机自启
                 </CardTitle>
                 <CardDescription>
-                  开机后自动启动 BiliNote 并驻留托盘，后端与每日简报调度随应用一起运行。
+                  开机后自动启动 Pageboy 并驻留托盘，后端与每日简报调度随应用一起运行。
                 </CardDescription>
               </div>
               <div className="flex items-center gap-3">
@@ -140,7 +140,7 @@ export default function DesktopPage() {
                 {PLATFORM_HINT[platform]}。
               </p>
             )}
-            <p>关闭窗口只会把 BiliNote 收进托盘，后端继续运行；要彻底退出请用托盘菜单里的「退出」。</p>
+            <p>关闭窗口只会把 Pageboy 收进托盘，后端继续运行；要彻底退出请用托盘菜单里的「退出」。</p>
           </CardContent>
         </Card>
 

@@ -58,7 +58,7 @@ const COOKIE_GUIDES: Record<string, CookieGuide> = {
     steps: [
       '浏览器打开 xiaohongshu.com 并登录（建议用小号）。',
       '按 F12 →「Application / 应用」→「Cookies」→ https://www.xiaohongshu.com，至少复制 web_session、a1。',
-      '或者安装 BiliNote 浏览器插件，在插件「下载配置」页点「从浏览器同步」（推荐，免手抄）。',
+      '或者安装 Pageboy 浏览器插件，在插件「下载配置」页点「从浏览器同步」（推荐，免手抄）。',
       '保存后重试任务；提示登录失效时回到本页更新 Cookie。',
     ],
     privacy: '自动化访问可能触发平台风控，请使用小号并控制频率；Cookie 只写入本机后端配置。',
@@ -225,7 +225,7 @@ const DownloaderForm = () => {
               {syncOpen && (
                 <div className="border-t border-border px-3 py-2 text-sm">
                   <ol className="text-muted-foreground list-decimal space-y-1 pl-5 leading-relaxed">
-                    <li>安装 BiliNote 浏览器插件（BillNote_extension）。</li>
+                    <li>安装 Pageboy 浏览器插件（BillNote_extension）。</li>
                     <li>在浏览器里登录小红书，再打开插件的「下载配置」页。</li>
                     <li>在小红书一行点「从浏览器同步」，插件会把 Cookie 写入本机后端。</li>
                   </ol>

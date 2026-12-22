@@ -238,7 +238,7 @@ export default function Knowledge() {
             知识库
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            把 BiliNote 生成的笔记自动收进你的 Obsidian 笔记库，并每天整理一篇简报。
+            把 Pageboy 生成的笔记自动收进你的 Obsidian 笔记库，并每天整理一篇简报。
           </p>
         </header>
 
@@ -298,7 +298,7 @@ export default function Knowledge() {
             <div className="space-y-2">
               <Label htmlFor="vault-path">Obsidian 笔记库路径</Label>
               <p className="text-muted-foreground text-xs">
-                告诉 BiliNote 你的 Obsidian 笔记库放在电脑哪个文件夹，笔记会写到这里。
+                告诉 Pageboy 你的 Obsidian 笔记库放在电脑哪个文件夹，笔记会写到这里。
               </p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input

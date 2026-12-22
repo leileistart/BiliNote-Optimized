@@ -18,7 +18,7 @@ const label = computed(() => {
   if (!platform)
     return ''
   const content = CONTENT_LABELS[platform] || '视频'
-  return `用 BiliNote 总结这个${PLATFORM_LABELS[platform]}${content}`
+  return `用 Pageboy 总结这个${PLATFORM_LABELS[platform]}${content}`
 })
 
 async function trigger() {
@@ -63,7 +63,7 @@ async function trigger() {
       @click="trigger"
     >
       <span class="text-base">📝</span>
-      <span>{{ busy ? '提交中…' : 'BiliNote' }}</span>
+      <span>{{ busy ? '提交中…' : 'Pageboy' }}</span>
     </button>
   </div>
 </template>

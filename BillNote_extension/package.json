@@ -1,6 +1,6 @@
 {
   "name": "bilinote-extension",
-  "displayName": "BiliNote",
+  "displayName": "书童 Pageboy",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@9.7.1",
