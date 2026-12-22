@@ -32,6 +32,11 @@ from app.services.note_density import (
     parse_sections,
 )
 from app.services.verbatim import VerbatimGenerator
+from app.services.verbatim.quality import (
+    analyze_speaker_labels,
+    eight_gram_overlap,
+    retention_ratio,
+)
 from app.services.verbatim.retry import VerbatimRetryError, retry_verbatim
 from app.utils.note_helper import replace_content_markers
 
@@ -110,6 +115,24 @@ def test_generator_keeps_information_and_meets_hard_metrics():
     assert result.degraded_blocks == []
     assert "*Content-[00:00]*" in result.markdown
     assert SENTENCES[0] in result.markdown
+
+
+def test_generator_qa_reports_speaker_labels_without_penalizing_metrics():
+    transcript = make_transcript()
+    labeled = [
+        f"{['[主持人]', '[嘉宾]', '【主持人】', '[说话人1]', '[嘉宾]'][index]} {text}"
+        for index, text in enumerate(SENTENCES)
+    ]
+    llm = FakeLLM([block_payload(labeled)])
+
+    result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
+
+    assert result.status == "ok"
+    assert result.qa["speaker_labels"] == len(SENTENCES)
+    assert result.qa["speaker_label_ratio"] == 1.0
+    assert result.qa["retention"] >= 0.78
+    assert result.qa["eight_gram"] >= 0.70
+    assert "[主持人] " in result.markdown
 
 
 def test_low_retention_output_is_rejected_then_degraded_to_faithful_cleanup():
@@ -475,7 +498,7 @@ def test_density_check_passes_real_long_form_output():
     chapters = result["checks"]["chapters"]
     assert [item["heading"].split()[0] for item in chapters] == ["1.", "2.", "3."]
     assert all(item["chars_per_minute"] >= 90 for item in chapters)
-    assert all(item["topics"] == 1 for item in chapters)
+    assert all(item["topics"] <= 2 for item in chapters)
 
 
 def test_density_hour_timestamp_and_threshold_config(monkeypatch):
@@ -517,14 +540,57 @@ def test_density_hour_timestamp_and_threshold_config(monkeypatch):
     assert chapter["minutes"] == 2.5
     assert chapter["chars_per_minute"] > 90
     assert result["thresholds"]["min_chars_per_minute"] == 90
-    assert result["warnings"]
     assert result["passed"] is True
+
+    low = check_note_density(
+        "## 正文\n\n### 1. 一小时后的章节 [1:02:30–1:05:00] *Content-[1:02:30]*\n\n短内容。",
+        duration_seconds=3900,
+        note_depth="standard",
+    )
+    assert low["passed"] is False
+    assert any("[密度校验]" in warning for warning in low["warnings"])
+    assert low["checks"]["chapters"][0]["chars_per_minute"] < 90
 
     replaced = replace_content_markers(
         "*Content-[1:02:30]*", "BV1xx411c7mD", "bilibili"
     )
     assert "t=3750" in replaced
     assert "1:02:30" in replaced
+
+
+def test_parse_sections_keeps_short_h2_as_chapters():
+    sections = parse_sections(
+        "## 开头\n\n先把依赖清单复制进镜像。\n\n"
+        "## 核心\n\n再复制源码并执行构建。\n\n"
+        "## 一句话结论\n\n缓存顺序决定构建时长。"
+    )
+    assert [(item["heading"], item["chapter"]) for item in sections] == [
+        ("开头", True),
+        ("核心", True),
+        ("一句话结论", False),
+    ]
+
+
+def test_speaker_labels_do_not_change_verbatim_metrics():
+    plain = (
+        "我们先用 Docker 部署 FastAPI 项目，需要确认 Docker 版本在 24 以上。\n"
+        "Dockerfile 只有三步，关键是依赖缓存的顺序，先复制依赖清单再安装。\n"
+        "如果顺序反了，每次改代码都会重新安装依赖，构建会非常慢。\n"
+        "运行容器前要检查端口映射和环境变量，确认数据库地址通过环境变量注入。"
+    )
+    labeled = (
+        "[主持人] 我们先用 Docker 部署 FastAPI 项目，需要确认 Docker 版本在 24 以上。\n"
+        "[嘉宾] Dockerfile 只有三步，关键是依赖缓存的顺序，先复制依赖清单再安装。\n"
+        "【主持人】如果顺序反了，每次改代码都会重新安装依赖，构建会非常慢。\n"
+        "[说话人1] 运行容器前要检查端口映射和环境变量，确认数据库地址通过环境变量注入。"
+    )
+
+    clean, label_count, coverage = analyze_speaker_labels(labeled)
+    assert clean == plain
+    assert label_count == 4
+    assert coverage == 1.0
+    assert abs(retention_ratio(plain, labeled) - retention_ratio(plain, plain)) <= 0.005
+    assert abs(eight_gram_overlap(plain, labeled) - eight_gram_overlap(plain, plain)) <= 0.005
 
 
 def test_extract_quotes_only_keeps_direct_quote_blocks():

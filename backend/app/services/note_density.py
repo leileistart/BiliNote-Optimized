@@ -60,6 +60,10 @@ _TERM_SECTION_RE = re.compile(r"(术语|名词|关键词|关键数据|数字|数
 _CHAPTER_HEADING_RE = re.compile(r"(章节|详解|正文|第[一二三四五六七八九十\d]+[章节部分]|部分|chapter)", re.IGNORECASE)
 # 长视频正文的 H2 标题随笔记风格变化；只有这些节下的 H3 才是正文章节
 _BODY_HEADING_RE = re.compile(r"^(正文|道法术|解释|步骤|证据|原文|片段)$")
+_AUX_SECTION_RE = re.compile(
+    r"(一句话结论|结论|总结|本期看点|看点|章节导航|导航|目录|术语|名词|关键词|"
+    r"关键数据|行动建议|可执行|问题|延伸|附录|引用|来源)"
+)
 _BULLET_RE = re.compile(r"^(?:[-*+]|\d+[.、])\s+(?!\[[ xX]\])\S")
 _POINTS_HEADING = "**本章论点**"
 
@@ -238,8 +242,10 @@ def parse_sections(markdown: str) -> list[dict]:
                 "chars": count_body_chars(body),
                 "timestamps": _timestamps(match.group(2) + "\n" + body),
                 "level": 2,
-                # 正文用 H3 分章时，其余 H2（结论 / 导航 / 术语）不是章节；短内容则每个 H2 成章
-                "chapter": not has_subchapters,
+                # 正文用 H3 分章时，其余 H2（结论 / 导航 / 术语）不是章节；
+                # 短内容没有 H3 时 H2 直接成章，但辅助节仍然排除
+                "chapter": not has_subchapters
+                and not _AUX_SECTION_RE.search(match.group(2).strip()),
             }
         )
     return sections

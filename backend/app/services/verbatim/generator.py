@@ -25,6 +25,7 @@ from app.services.verbatim.prompts import (
     build_user_prompt,
 )
 from app.services.verbatim.quality import (
+    analyze_speaker_labels,
     eight_gram_overlap,
     evaluate_paragraphs,
     filler_rate,
@@ -32,6 +33,7 @@ from app.services.verbatim.quality import (
     min_retention,
     normalize_text,
     retention_ratio,
+    strip_speaker_labels,
 )
 from app.utils.logger import get_logger
 
@@ -348,7 +350,8 @@ class VerbatimGenerator:
 
         markdown = self._render(results)
         source_text = "\n".join(block.source_text for block in blocks)
-        output_text = "\n".join(result.text for result in results)
+        raw_output_text = "\n".join(result.text for result in results)
+        output_text, label_count, label_ratio = analyze_speaker_labels(raw_output_text)
         ratio = retention_ratio(source_text, output_text)
         overlap = eight_gram_overlap(source_text, output_text)
         degraded = [result.index for result in results if result.degraded]
@@ -379,7 +382,11 @@ class VerbatimGenerator:
         )
         chapters = len({result.chapter_index for result in results if result.chapter_index}) or 1
         source_chars = sum(block.source_chars for block in blocks)
-        output_chars = sum(len(paragraph.text) for result in results for paragraph in result.paragraphs)
+        output_chars = sum(
+            len(strip_speaker_labels(paragraph.text))
+            for result in results
+            for paragraph in result.paragraphs
+        )
 
         source_numbers = {
             normalize_text(item["value"]) for item in extract_number_facts(source_text, limit=40)
@@ -403,6 +410,8 @@ class VerbatimGenerator:
             "filler_rate": filler_rate(output_text),
             "number_recall": number_recall,
             "term_recall": term_recall,
+            "speaker_labels": label_count,
+            "speaker_label_ratio": label_ratio,
             "timestamp_valid": all(
                 result.paragraphs and result.paragraphs[0].ts is not None
                 for result in results

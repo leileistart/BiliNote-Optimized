@@ -28,6 +28,33 @@ _THIRD_PERSON_RE = re.compile(
     r"(?:表示|认为|提到|指出|介绍|说|强调|分享|建议|觉得|解释)"
     r"|(?:他|她)(?:表示|认为|提到|指出|强调|解释|建议)"
 )
+# 行首话轮标签：[主持人] / 【嘉宾】 / [说话人1]；时间码与 Content 标记不算标签
+_SPEAKER_LABEL_RE = re.compile(
+    r"^[ \t]*(?:\[(?!(?:\d{1,3}:\d{2})|Content-)[^\]\n]{1,24}\]"
+    r"|【(?!(?:\d{1,3}:\d{2})|Content-)[^】\n]{1,24}】)[ \t]*",
+    re.MULTILINE,
+)
+
+
+def analyze_speaker_labels(text: str) -> tuple[str, int, float]:
+    """剥离行首话轮标签，返回 (无标签文本, 标签数, 覆盖话轮比例)。"""
+    value = str(text or "")
+    label_count = len(_SPEAKER_LABEL_RE.findall(value))
+    clean = _SPEAKER_LABEL_RE.sub("", value)
+    turns = [
+        line
+        for line in clean.splitlines()
+        if line.strip()
+        and not line.lstrip().startswith("#")
+        and not line.lstrip().startswith("*Content-")
+    ]
+    coverage = round(label_count / len(turns), 4) if turns else 0.0
+    return clean, label_count, min(coverage, 1.0)
+
+
+def strip_speaker_labels(text: str) -> str:
+    """质量比对前去掉行首话轮标签，避免标签本身拉低保留率与 8-gram。"""
+    return analyze_speaker_labels(text)[0]
 
 
 def _env_float(name: str, default: float) -> float:
@@ -52,8 +79,8 @@ def normalize_text(text: str) -> str:
 
 
 def substantive_text(text: str) -> str:
-    """去掉语气词后的实义文本，用于保留率分母。"""
-    value = normalize_text(text)
+    """去掉行首话轮标签与语气词后的实义文本，用于保留率分母。"""
+    value = normalize_text(strip_speaker_labels(text))
     return _FILLER_RE.sub("", value)
 
 
@@ -76,8 +103,8 @@ def _ngrams(text: str, size: int) -> list[str]:
 
 def eight_gram_overlap(source: str, output: str, size: int = 8) -> float:
     """输出中能被原文覆盖的 8-gram 占比（查准率）。"""
-    source_norm = normalize_text(source)
-    output_norm = normalize_text(output)
+    source_norm = normalize_text(strip_speaker_labels(source))
+    output_norm = normalize_text(strip_speaker_labels(output))
     grams = _ngrams(output_norm, size)
     if not grams:
         return 1.0
@@ -99,7 +126,7 @@ def segment_coverage(
     判据：对每个实义字符 >= min_segment_chars 的分段，取 4-gram，若输出里一个都没有
     命中（命中率 < min_hit_ratio），视为整段被删。
     """
-    output_norm = normalize_text(output)
+    output_norm = normalize_text(strip_speaker_labels(output))
     output_grams = set(_ngrams(output_norm, gram))
     missing: list[str] = []
     for seg in segments or []:
@@ -120,7 +147,7 @@ def detect_third_person(source: str, output: str) -> list[str]:
     """检测原文没有、却被改写成第三人称叙述的片段。"""
     source_norm = normalize_text(source)
     hits: list[str] = []
-    for match in _THIRD_PERSON_RE.finditer(str(output or "")):
+    for match in _THIRD_PERSON_RE.finditer(strip_speaker_labels(output)):
         fragment = match.group(0)
         if normalize_text(fragment) in source_norm:
             continue
@@ -129,8 +156,8 @@ def detect_third_person(source: str, output: str) -> list[str]:
 
 
 def filler_rate(text: str) -> float:
-    """每 1000 字中的填充词数量。"""
-    norm = normalize_text(text)
+    """每 1000 字中的填充词数量（话轮标签不计入）。"""
+    norm = normalize_text(strip_speaker_labels(text))
     if not norm:
         return 0.0
     return round(len(_FILLER_RE.findall(norm)) * 1000 / len(norm), 2)
@@ -144,6 +171,7 @@ def evaluate_paragraphs(
 ) -> dict:
     """对单个块的输出做硬指标校验，返回 {passed, warnings, metrics}。"""
     joined = "\n".join(str(p or "").strip() for p in paragraphs if str(p or "").strip())
+    _, label_count, label_ratio = analyze_speaker_labels(joined)
     ratio = retention_ratio(source_text, joined)
     overlap = eight_gram_overlap(source_text, joined)
     warnings: list[str] = []
@@ -176,5 +204,7 @@ def evaluate_paragraphs(
             "filler_rate": filler_rate(joined),
             "third_person": third_person,
             "dropped_segments": dropped_segments,
+            "speaker_labels": label_count,
+            "speaker_label_ratio": label_ratio,
         },
     }
