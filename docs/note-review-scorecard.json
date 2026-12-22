@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1",
-  "rubric": "docs/note-review-rubric.md (v1.1)",
+  "schema_version": "1.2",
+  "rubric": "docs/note-review-rubric.md (v1.2)",
   "updated_at": "2026-12-22",
   "scale": {
     "dimension_min": 1,
@@ -87,6 +87,16 @@
       "id": "R7",
       "name": "原文伪造定位",
       "test": "verbatim 以“原文/逐字稿/听写稿”命名或声明，但 g<0.80、或整篇第三人称转述、或 rho<0.75、或未交付却在总结中引用“原文如此”"
+    },
+    {
+      "id": "R9",
+      "name": "用补写凑密度",
+      "test": "全部编号章 ≥90 字/分 且 U > 10% 即命中；密度未达标不触发（由 D1/R4 处理）",
+      "spec": {
+        "density_basis": "按 §8 口径排除引文行与标题行，逐章汉字/分钟，每个编号章都 ≥90 才算达标",
+        "boundary": "U = 10% 不命中（严格大于才命中）；5%-10% 只压 D1 到 4",
+        "handling": "直接判不合格，不因 S/V 高豁免；修复只能删句或用真实转述替换；把补写改成括注/脚注不可规避"
+      }
     }
   ],
   "baseline": {
@@ -806,7 +816,16 @@
       "g_8gram": null,
       "third_person_ratio": null,
       "deleted_segments": null,
-      "speaker_labels": null
+      "speaker_labels": null,
+      "U_no_source_ratio": null,
+      "U_chars_ratio": null,
+      "U_sentences": null,
+      "U_sample_20": {
+        "有据转述": null,
+        "解释性补写": null,
+        "编造具体": null
+      },
+      "A_narrative_fabrication": null
     },
     "dimensions": {
       "D1_coverage": {
@@ -846,7 +865,7 @@
     "verdict": null,
     "delta_vs_baseline": null,
     "top_fix_this_round": null,
-    "rubric_version": "v1.1",
+    "rubric_version": "v1.2",
     "scores": {
       "summary_S": null,
       "verbatim_V": null,
@@ -865,5 +884,58 @@
     "K1": "max(2, duration_min/15) <= chapter_count <= max(8, duration_min/4)；不达标 D2 上限 4",
     "K2": "duration_min>=30 时单章 >=3 分钟（末章与合规编者注除外）；不达标该章进入空洞章候选复核",
     "K3": "相邻章正文交集句子 <20%；不达标 D2 上限 4"
-  }
+  },
+  "weights_note": "v1.2 未改动权重（.20/.20/.15/.15/.15/.15），与 v1.1 相同",
+  "metrics_definitions": {
+    "U_no_source_ratio": {
+      "name": "无原句对应占比",
+      "formula": "U = 无原句对应句数 / 参与统计的正文句数",
+      "algorithm": [
+        "只取 ## N. 章内叙述段落，排除标题/引文/表格/导航/看点/结论/清单/存疑",
+        "按 。！？； 切句，汉字 <6 的句子不参与",
+        "两侧剥 ^\\[[^\\]]{1,12}\\]\\s*、删填充词（对吧/就是说/你知道/我的意思是）、去非汉字字符、统一小写",
+        "句内 8 字窗（步长 1）在归一化转写中全不命中 → 记为无原句对应",
+        "同时报 U_chars（该类字数占比）与 20 句人工抽查分类"
+      ],
+      "legal_compression": "有合法压缩不计入：只要句内存在 ≥1 个 8 字原句命中即算「有原句对应」；解释性补写计入 U 但不记 A；编造具体项同时记 U 与 A；引文走 D4 的 Q/E 不计"
+    },
+    "A_narrative_fabrication": {
+      "name": "推断写成事实处数",
+      "formula": "A = 「他提醒/他另给/他的建议是/他把…分成」等归属句式中转写无据的处数",
+      "note": "按处数计，不论句长；与 U 分开报，不互相抵扣"
+    }
+  },
+  "caps": {
+    "D1_by_U": {
+      "≤5%": 5,
+      "5%-10%": 4,
+      "10%-20%": 3,
+      ">20%": 2,
+      ">40%": 1
+    },
+    "D1_rule": "密度侧与 U 侧取较小值",
+    "D5_by_A": "A ≥ 1 → D5 上限 3（出现即封顶）",
+    "D5_by_U": {
+      "≤10%": 5,
+      "10%-20%": 3,
+      "20%-30%": 2,
+      ">30%": 1
+    },
+    "D5_rule": "A 与 U 同时触发时取更低档，不叠加扣分"
+  },
+  "redline_note": "R8 编号空置，新增红线从 R9 起，避免与既有轮次记录错位",
+  "changelog": [
+    {
+      "version": "1.2",
+      "date": "2026-12-22",
+      "changes": [
+        "新增基础量 U（无原句对应占比）与 A（推断写成事实处数），含算法与合法压缩区分",
+        "D1 按 U 封顶（5% / 10% / 20% / 40%）",
+        "D5 拆分 A 与 U 两个计数器，A≥1 即上限 3",
+        "新增红线 R9「用补写凑密度」：密度达标且 U>10%",
+        "流程增加 U/A 前置步骤；权重、S/V 门槛、组合矩阵、D2/D3/D4/D6、R1-R7 不变"
+      ],
+      "retroactive": false
+    }
+  ]
 }
