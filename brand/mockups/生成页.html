@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>书童 Pageboy · 生成页（工作台）</title>
+<title>书童 Pageboy · 生成页（1440 / 900）</title>
 <style>
   :root{
     --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
@@ -11,8 +11,8 @@
     --line:#DCD6C9; --line-2:#CFC8B8;
     --ink:#26251F; --ink-fg:#FAF8F2;
     --accent:#A8442A; --accent-soft:#F3E4DC;
-    --info:#3D5A73; --ok:#4F6B4F; --warn:#8A6A2F; --danger:#9C3A32;
-    --r-xs:3px; --r-sm:4px; --r-md:6px; --r-lg:8px;
+    --ok:#4F6B4F; --danger:#9C3A32;
+    --r-sm:4px; --r-md:6px; --r-lg:8px;
     --font-ui:"Inter","PingFang SC","HarmonyOS Sans SC","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
     --font-serif:"Source Serif 4","Noto Serif CJK SC","Songti SC","Source Han Serif SC",serif;
     --font-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
@@ -24,365 +24,246 @@
     --line:#2C2A24; --line-2:#39362D;
     --ink:#E9E5DA; --ink-fg:#191813;
     --accent:#C9704F; --accent-soft:#33231C;
-    --info:#7E9BB4; --ok:#8AA183; --warn:#C0A168; --danger:#CE7C72;
+    --ok:#8AA183; --danger:#CE7C72;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
-  body{
-    margin:0; background:var(--bg); color:var(--fg);
-    font-family:var(--font-ui); font-size:14px; line-height:1.5;
-    -webkit-font-smoothing:antialiased;
-  }
-  button,input,select,textarea{font:inherit;color:inherit}
-  svg{display:block}
+  body{margin:0;background:var(--surface-3);color:var(--fg);font-family:var(--font-ui);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
   ::selection{background:var(--accent-soft);color:var(--fg)}
 
-  .app{display:grid;grid-template-columns:300px 264px minmax(0,1fr);height:100vh;min-height:720px}
+  .device{width:100%;max-width:1440px;height:100vh;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
 
-  /* ---------- 品牌 ---------- */
-  .brand{display:flex;align-items:center;gap:8px}
-  .brand .mark{width:20px;height:20px;color:var(--fg)}
-  .wordmark{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+  /* 顶栏 */
+  .top{flex:none;height:56px;display:flex;align-items:center;gap:26px;padding:0 28px;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:8px;flex:none}
+  .brand svg{width:20px;height:20px;color:var(--fg)}
+  .wordmark{display:flex;align-items:baseline;gap:7px}
   .wordmark .zh{font-family:var(--font-serif);font-size:17px;font-weight:600;letter-spacing:.06em}
   .wordmark .en{font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .nav{display:flex;gap:2px}
+  .nav a{font-size:12.5px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:var(--r-sm)}
+  .nav a:hover{background:var(--surface-2);color:var(--fg)}
+  .nav a.on{color:var(--fg);background:var(--surface-2)}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:2px}
+  .ibtn{width:28px;height:28px;display:grid;place-items:center;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);cursor:pointer}
+  .ibtn:hover{background:var(--surface-2);color:var(--fg)}
 
-  /* ---------- 顶栏 ---------- */
-  .pane-head{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 20px;border-bottom:1px solid var(--line);flex:none}
-  .icon-row{display:flex;align-items:center;gap:2px}
-  .icon-btn{width:28px;height:28px;display:grid;place-items:center;border:0;background:none;border-radius:var(--r-sm);color:var(--muted);cursor:pointer;transition:background 120ms var(--ease),color 120ms var(--ease)}
-  .icon-btn:hover{background:var(--surface-2);color:var(--fg)}
+  /* 主列 */
+  .main{flex:1;overflow:auto;padding:52px 40px 64px}
+  .col{max-width:860px;margin:0 auto}
+  .eyebrow{font-size:10.5px;letter-spacing:.16em;color:var(--muted);margin-bottom:14px}
+  .prompt{font-family:var(--font-serif);font-size:31px;line-height:1.4;font-weight:600;letter-spacing:.01em;margin:0 0 22px}
+  .prompt .quiet{color:var(--muted);font-weight:400}
 
-  /* ---------- 左栏：表单 ---------- */
-  .left{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
-  .left-scroll{overflow:auto;padding:20px;min-height:0}
-  .field{margin-bottom:18px}
-  .label-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-  .label{font-size:12px;color:var(--fg-2);letter-spacing:.02em}
-  .label .hint{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
-  .req{color:var(--accent)}
-  .row{display:flex;gap:8px}
-  .select,.input,.textarea{
-    width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
-    padding:7px 10px;font-size:13px;outline:none;
-    transition:border-color 120ms var(--ease),box-shadow 120ms var(--ease);
-  }
-  .select:focus,.input:focus,.textarea:focus{border-color:var(--line-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 8%,transparent)}
-  .textarea{resize:none;height:64px;line-height:1.6}
-  .select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:26px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fg-2);cursor:pointer}
-  .box{width:14px;height:14px;border:1px solid var(--line-2);border-radius:2px;background:var(--surface);display:grid;place-items:center;flex:none}
-  .box.on{background:var(--ink);border-color:var(--ink)}
-  .box.on::after{content:"";width:7px;height:4px;border-left:1.5px solid var(--ink-fg);border-bottom:1.5px solid var(--ink-fg);transform:rotate(-45deg) translate(0,-1px)}
-  .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .chip{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:4px 8px;font-size:12px;color:var(--fg-2);cursor:pointer;transition:border-color 120ms var(--ease),color 120ms var(--ease)}
-  .chip.on{border-color:var(--ink);color:var(--fg);background:var(--surface-2)}
-  .divider{height:1px;background:var(--line);margin:20px 0}
-  .foot{flex:none;padding:12px 20px 16px;border-top:1px solid var(--line);background:var(--bg)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--r-md);font-size:13px;font-weight:500;border:1px solid transparent;cursor:pointer;transition:background 120ms var(--ease),border-color 120ms var(--ease),color 120ms var(--ease)}
-  .btn-primary{width:100%;height:36px;background:var(--ink);color:var(--ink-fg)}
-  .btn-primary:hover{background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
-  .btn-ghost{background:none;border-color:var(--line);color:var(--fg-2);height:36px;padding:0 14px}
-  .btn-ghost:hover{border-color:var(--line-2);color:var(--fg)}
-  .btn .spinner{width:12px;height:12px;border:1.5px solid color-mix(in srgb,var(--ink-fg) 35%,transparent);border-top-color:var(--ink-fg);border-radius:50%;animation:spin .9s linear infinite}
+  /* 输入纸 */
+  .sheet{display:flex;align-items:center;gap:10px;height:66px;padding:0 10px 0 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);transition:border-color 120ms var(--ease),box-shadow 120ms var(--ease)}
+  .sheet:focus-within{border-color:var(--line-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 7%,transparent)}
+  .platform{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--fg-2);border:0;background:none;cursor:pointer;padding:4px 6px;border-radius:var(--r-sm);flex:none}
+  .platform:hover{background:var(--surface-2)}
+  .platform .sep{color:var(--line-2)}
+  .url{flex:1;min-width:0;border:0;background:none;font-size:14px;outline:none;color:var(--fg)}
+  .url::placeholder{color:var(--muted)}
+  .go{flex:none;height:40px;padding:0 20px;border:0;border-radius:var(--r-md);background:var(--ink);color:var(--ink-fg);font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:background 120ms var(--ease)}
+  .go:hover{background:color-mix(in srgb,var(--ink) 88%,var(--bg))}
+  .go .sp{width:11px;height:11px;border:1.5px solid color-mix(in srgb,var(--ink-fg) 35%,transparent);border-top-color:var(--ink-fg);border-radius:50%;animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
-  .meta-line{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .hintrow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11px;color:var(--muted)}
+  .hintrow .k{color:var(--fg-2)}
 
-  /* ---------- 中栏：笔记库/历史 ---------- */
-  .mid{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
-  .mid-head{height:56px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);flex:none}
-  .mid-title{font-size:13px;font-weight:500;letter-spacing:.02em}
-  .count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .search{position:relative;padding:10px 14px 6px;flex:none}
-  .search input{width:100%;height:30px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-md);padding:0 10px 0 28px;font-size:12.5px;outline:none}
-  .search svg{position:absolute;left:22px;top:50%;transform:translateY(-42%);color:var(--muted)}
-  .list{overflow:auto;min-height:0;padding:2px 8px 12px}
-  .item{position:relative;padding:9px 8px 9px 10px;border-radius:var(--r-md);cursor:pointer;border-left:2px solid transparent;transition:background 120ms var(--ease)}
-  .item:hover{background:var(--surface-2)}
-  .item.active{background:var(--surface);border-left-color:var(--accent)}
-  .item .row1{display:flex;align-items:flex-start;gap:8px}
-  .thumb{width:44px;height:28px;border-radius:3px;background:var(--surface-3);border:1px solid var(--line);flex:none;overflow:hidden;position:relative}
-  .thumb::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,transparent 45%,color-mix(in srgb,var(--fg) 8%,transparent) 45%,color-mix(in srgb,var(--fg) 8%,transparent) 55%,transparent 55%)}
-  .item .title{font-size:12.5px;line-height:1.45;color:var(--fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .item .sub{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .dot{width:5px;height:5px;border-radius:50%;background:var(--muted);flex:none}
-  .dot.ok{background:var(--ok)} .dot.run{background:var(--accent)} .dot.fail{background:var(--danger)}
-  .sep{color:var(--line-2)}
+  /* 读法 */
+  .method{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:18px;font-size:12px;color:var(--muted)}
+  .method .lab{letter-spacing:.08em;font-size:10.5px;margin-right:2px}
+  .pill{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;color:var(--fg-2);font-size:11.5px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+  .pill:hover{border-color:var(--line-2);color:var(--fg)}
+  .method .edit{margin-left:auto;color:var(--muted);font-size:11.5px;text-decoration:none;border-bottom:1px solid var(--line-2);padding-bottom:1px}
+  .method .edit:hover{color:var(--fg);border-color:var(--fg-2)}
 
-  /* ---------- 右栏：预览 / 进度 ---------- */
-  .right{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
-  .right-head{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;flex:none}
-  .crumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-  .crumb b{font-weight:500;color:var(--fg);font-size:12.5px}
-  .state{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--accent);font-variant-numeric:tabular-nums}
-  .state .pulse{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:breathe 2s ease-in-out infinite}
-  @keyframes breathe{0%,100%{opacity:1}50%{opacity:.3}}
-  .canvas{flex:1;overflow:auto;padding:40px 48px 64px}
-  .stage{max-width:640px;margin:0 auto}
-
-  /* 步骤点 */
-  .steps{display:flex;align-items:flex-start;gap:0;margin-bottom:28px}
-  .step{flex:1;position:relative;display:flex;flex-direction:column;gap:9px}
+  /* 正在读 */
+  .running{margin-top:38px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:18px 20px 16px}
+  .run-head{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;letter-spacing:.1em;color:var(--muted)}
+  .run-head .r{letter-spacing:0;font-variant-numeric:tabular-nums}
+  .run-line{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-top:12px}
+  .run-line .what{font-family:var(--font-serif);font-size:19px;line-height:1.5}
+  .run-line .num{font-size:11.5px;color:var(--fg-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .bar{height:2px;background:var(--surface-3);border-radius:1px;margin-top:12px;overflow:hidden}
+  .bar i{display:block;height:100%;width:58%;background:var(--fg)}
+  .run-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .run-foot b{font-weight:500;color:var(--fg-2)}
+  .run-foot .log{border:0;background:none;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-size:11px}
+  .run-foot .log:hover{color:var(--fg)}
+  .steps{display:flex;margin-top:16px}
+  .step{flex:1;position:relative;display:flex;flex-direction:column;gap:8px}
   .step .rail{position:absolute;left:0;right:0;top:3px;height:1px;background:var(--line)}
   .step.done .rail,.step.now .rail{background:color-mix(in srgb,var(--fg) 45%,var(--line))}
-  .step .pt{width:7px;height:7px;border-radius:50%;background:var(--bg);border:1px solid var(--line-2);position:relative;z-index:1;margin-top:0}
+  .step .pt{width:7px;height:7px;border-radius:50%;background:var(--surface);border:1px solid var(--line-2);position:relative;z-index:1}
   .step.done .pt{background:var(--fg);border-color:var(--fg)}
   .step.now .pt{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-  .step .name{font-size:11px;color:var(--muted);letter-spacing:.02em}
-  .step.done .name{color:var(--fg-2)} .step.now .name{color:var(--fg)}
+  .step .nm{font-size:10.5px;color:var(--muted)}
+  .step.done .nm{color:var(--fg-2)} .step.now .nm{color:var(--fg)}
 
-  .live{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px}
-  .live .what{font-family:var(--font-serif);font-size:20px;line-height:1.4;letter-spacing:.01em}
-  .live .num{font-size:11.5px;color:var(--fg-2);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .bar{height:2px;background:var(--surface-3);border-radius:1px;overflow:hidden}
-  .bar > i{display:block;height:100%;width:58%;background:var(--fg);transition:width .4s linear}
-  .facts{display:flex;gap:20px;margin-top:10px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .facts b{font-weight:500;color:var(--fg-2)}
+  /* 书架 */
+  .shelf-head{display:flex;align-items:baseline;justify-content:space-between;margin:44px 0 14px}
+  .shelf-head .l{font-family:var(--font-serif);font-size:19px;font-weight:600;letter-spacing:.02em}
+  .shelf-head .l span{font-family:var(--font-ui);font-size:10.5px;color:var(--muted);letter-spacing:.04em;margin-left:8px;font-weight:400}
+  .shelf-head a{font-size:11.5px;color:var(--muted);text-decoration:none}
+  .shelf-head a:hover{color:var(--fg)}
+  .shelf{display:flex;align-items:flex-end;gap:9px;padding-bottom:8px;border-bottom:1px solid var(--line-2);position:relative}
+  .shelf::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:var(--line);opacity:.55}
+  .spine{position:relative;width:42px;height:158px;border:1px solid var(--line);border-radius:2px 2px 0 0;background:var(--surface);cursor:pointer;display:flex;justify-content:center;padding:12px 0 8px;transition:background 120ms var(--ease),border-color 120ms var(--ease),transform 160ms var(--ease)}
+  .spine:hover{background:var(--surface-2);border-color:var(--line-2);transform:translateY(-4px)}
+  .spine .v{writing-mode:vertical-rl;text-orientation:mixed;font-family:var(--font-serif);font-size:12px;line-height:1.45;letter-spacing:.08em;color:var(--fg-2);max-height:112px;overflow:hidden}
+  .spine .tm{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:9px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .spine .mark{position:absolute;top:0;left:10px;width:3px;height:12px;background:var(--accent);border-radius:0 0 1px 1px}
+  .spine.new{border-style:dashed;background:none;color:var(--muted);justify-content:center;align-items:center}
+  .spine.new .v{color:var(--muted);font-family:var(--font-ui);font-size:11px;letter-spacing:.1em;max-height:none}
+  .pulled{width:280px;height:158px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;flex:none}
+  .pulled .t{font-family:var(--font-serif);font-size:15.5px;line-height:1.5;font-weight:600}
+  .pulled .m{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:4px}
+  .pulled .a{display:flex;gap:8px}
+  .mini{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:none;color:var(--fg-2);font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+  .mini:hover{border-color:var(--line-2);color:var(--fg)}
+  .mini.solid{background:var(--ink);border-color:var(--ink);color:var(--ink-fg)}
+  .count{font-size:10.5px;color:var(--muted);margin-top:12px;font-variant-numeric:tabular-nums}
 
-  .stream{margin-top:30px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:hidden}
-  .stream-head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);letter-spacing:.04em}
-  .stream-head .r{font-variant-numeric:tabular-nums}
-  .stream-body{padding:14px 16px;font-family:var(--font-serif);font-size:14.5px;line-height:1.9;color:var(--fg-2);max-height:150px;overflow:hidden;mask-image:linear-gradient(180deg,#000 62%,transparent 100%)}
-  .caret{display:inline-block;width:1px;height:15px;background:var(--accent);vertical-align:-2px;margin-left:2px;animation:blink 1.1s steps(1) infinite}
-  @keyframes blink{50%{opacity:0}}
+  /* 样张控制 */
+  .ctl{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;gap:6px}
+  .ctl button{height:30px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:11px;cursor:pointer;display:flex;align-items:center;gap:6px}
+  .ctl button:hover{color:var(--fg);border-color:var(--line-2)}
+  .ctl button[aria-pressed="true"]{border-color:var(--fg-2);color:var(--fg)}
 
-  .log{margin-top:18px;border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:var(--surface)}
-  .log-head{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:8px 14px;font-size:11.5px;color:var(--fg-2);cursor:pointer}
-  .log-head .chev{color:var(--muted)}
-  .log-body{border-top:1px solid var(--line);padding:8px 14px 10px;font-family:var(--font-mono);font-size:10.5px;line-height:1.9;color:var(--muted)}
-  .log-line{display:grid;grid-template-columns:52px 10px 1fr;gap:8px}
-  .log-line .t{font-variant-numeric:tabular-nums;color:var(--muted)}
-  .log-line .i{color:var(--line-2)}
-  .log-line.ok .i{color:var(--ok)} .log-line.now .i{color:var(--accent)} .log-line.now{color:var(--fg-2)}
-  .quiet-note{margin-top:22px;font-size:11px;color:var(--muted);line-height:1.8}
-
-  /* 主题切换 */
-  .theme-fab{position:fixed;right:16px;bottom:16px;z-index:20;display:flex;align-items:center;gap:6px;height:30px;padding:0 11px 0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg-2);font-size:11.5px;cursor:pointer;box-shadow:0 1px 0 color-mix(in srgb,var(--fg) 5%,transparent)}
-  .theme-fab:hover{color:var(--fg)}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  /* 窄屏 900 */
+  .device.narrow{max-width:900px}
+  .narrow .main{padding:34px 24px 48px}
+  .narrow .prompt{font-size:26px}
+  .narrow .sheet{height:auto;flex-wrap:wrap;padding:12px;gap:8px}
+  .narrow .url{flex:1 1 100%;order:3;height:34px;border-top:1px solid var(--line);padding-top:8px}
+  .narrow .go{order:2;margin-left:auto;height:36px}
+  .narrow .method .edit{margin-left:0;order:9;flex-basis:100%}
+  .narrow .shelf{overflow-x:auto;padding-right:8px}
+  .narrow .pulled{width:250px;flex:none}
+  .narrow .top{padding:0 16px;gap:12px}
+  .narrow .wordmark .en{display:none}
+  .narrow .nav a{padding:5px 8px}
+  .narrow .run-line .what{font-size:17px}
 </style>
 </head>
 <body>
-<div class="app">
+<div class="device" id="device">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/>
+        <path d="M8.5 13.2h4.2M8.5 16.3h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
+      </svg>
+      <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
+    </div>
+    <nav class="nav">
+      <a href="#" class="on">读</a>
+      <a href="#">书架</a>
+      <a href="#">设置</a>
+    </nav>
+    <div class="top-right">
+      <button class="ibtn" id="themeBtn" title="切换深浅色">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
+      </button>
+      <button class="ibtn" title="设置">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </div>
+  </header>
 
-  <!-- 左：生成表单 -->
-  <aside class="left">
-    <div class="pane-head">
-      <div class="brand">
-        <svg class="mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M5.6 2.6h8.7l4.1 4.2v14.6H5.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M14.3 2.6v4.2h4.1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M14.9 8.7h2.8v6.5l-1.4-1.05-1.4 1.05z" fill="var(--accent)"/>
-          <path d="M8.6 13.5h4.1M8.6 16.4h5.6" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>
-        </svg>
-        <div class="wordmark"><span class="zh">书童</span><span class="en">Pageboy</span></div>
-      </div>
-      <div class="icon-row">
-        <button class="icon-btn" title="全局配置" aria-label="全局配置">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  <main class="main">
+    <div class="col">
+      <div class="eyebrow">今天要读什么</div>
+      <h1 class="prompt">把链接放这儿。<span class="quiet">剩下的我来。</span></h1>
+
+      <div class="sheet">
+        <button class="platform">
+          哔哩哔哩
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        <button class="icon-btn" title="收起工作区" aria-label="收起工作区">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg>
-        </button>
+        <span class="sep" style="color:var(--line-2)">·</span>
+        <input class="url" value="https://www.bilibili.com/video/BV1uT4y1P7CX" aria-label="视频链接" />
+        <button class="go"><span class="sp"></span>正在读</button>
       </div>
-    </div>
-
-    <div class="left-scroll">
-      <div class="field">
-        <div class="label-row"><span class="label">视频链接</span><span class="hint">支持 4 个平台</span></div>
-        <div class="row">
-          <select class="select" style="width:118px;flex:none" aria-label="平台">
-            <option>哔哩哔哩</option><option>YouTube</option><option>抖音</option><option>本地视频</option>
-          </select>
-          <input class="input" value="https://www.bilibili.com/video/BV1uT4y1P7CX" aria-label="视频链接" />
-        </div>
+      <div class="hintrow">
+        <span class="k">支持</span><span>B 站 · YouTube · 抖音 · 快手 · 本地视频</span>
+        <span style="margin-left:auto" class="k">⌘ V 粘贴</span>
       </div>
 
-      <div class="field">
-        <div class="label-row"><span class="label">模型</span><span class="hint">3 个可用</span></div>
-        <select class="select"><option>deepseek-v3 · DeepSeek</option><option>gpt-4o · OpenAI</option><option>qwen-max · 阿里云百炼</option></select>
+      <div class="method">
+        <span class="lab">读法</span>
+        <button class="pill">精简 · 800 字以内 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="pill">deepseek-v3 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="pill">截图 · 时间戳</button>
+        <a class="edit" href="#">改</a>
       </div>
 
-      <div class="field">
-        <div class="label-row"><span class="label">笔记风格</span></div>
-        <select class="select"><option>精简 · 800 字以内</option><option>详细 · 逐段整理</option><option>学术 · 保留论证结构</option></select>
-      </div>
-
-      <div class="field">
-        <div class="label-row"><span class="label">视频理解</span><span class="hint">需多模态模型</span></div>
-        <label class="check" style="margin-bottom:10px"><span class="box on"></span>抽帧交给模型看画面</label>
-        <div class="grid2">
-          <div>
-            <div class="label" style="margin-bottom:5px;font-size:11px">采样间隔</div>
-            <div class="input" style="padding:6px 10px;font-variant-numeric:tabular-nums">6 <span style="color:var(--muted);font-size:11.5px">秒</span></div>
-          </div>
-          <div>
-            <div class="label" style="margin-bottom:5px;font-size:11px">拼图</div>
-            <div class="input" style="padding:6px 10px;font-variant-numeric:tabular-nums">2 × 2</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="label-row"><span class="label">笔记格式</span><span class="hint">已选 2 项</span></div>
-        <div class="chips">
-          <button class="chip on">截图</button>
-          <button class="chip on">时间戳</button>
-          <button class="chip">要点列表</button>
-          <button class="chip">术语表</button>
-          <button class="chip">思维导图</button>
-        </div>
-      </div>
-
-      <div class="field" style="margin-bottom:0">
-        <div class="label-row"><span class="label">备注</span><span class="hint">可选</span></div>
-        <textarea class="textarea" placeholder="例如：保留所有人名与书名，不要改写成结论。"></textarea>
-      </div>
-
-      <div class="quiet-note">书童只整理，不替你下判断。生成的每一段都能回到原片位置。</div>
-    </div>
-
-    <div class="foot">
-      <button class="btn btn-primary"><span class="spinner"></span>正在读…</button>
-      <div class="meta-line"><span>已用 1 分 26 秒</span><span>队列第 1 位</span></div>
-    </div>
-  </aside>
-
-  <!-- 中：历史 -->
-  <section class="mid">
-    <div class="mid-head">
-      <span class="mid-title">笔记库</span>
-      <span class="count">12 篇</span>
-    </div>
-    <div class="search">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <input placeholder="搜索标题" />
-    </div>
-    <div class="list">
-      <div class="item active">
-        <div>
-          <div class="row1">
-            <div class="thumb"></div>
-            <div class="title">为什么我们读不完一本书</div>
-          </div>
-          <div class="sub"><i class="dot run"></i><span>转写中</span><span class="sep">·</span><span>58%</span><span class="sep">·</span><span>3 分钟前</span></div>
-        </div>
-      </div>
-
-      <div class="item">
-        <div>
-          <div class="row1">
-            <div class="thumb"></div>
-            <div class="title">用十年时间做一把椅子：木工手记</div>
-          </div>
-          <div class="sub"><i class="dot ok"></i><span>已完成</span><span class="sep">·</span><span>2,846 字</span><span class="sep">·</span><span>今天 09:12</span></div>
-        </div>
-      </div>
-
-      <div class="item">
-        <div>
-          <div class="row1">
-            <div class="thumb"></div>
-            <div class="title">城市为什么需要一条没有商店的街</div>
-          </div>
-          <div class="sub"><i class="dot ok"></i><span>已完成</span><span class="sep">·</span><span>1,204 字</span><span class="sep">·</span><span>昨天</span></div>
-        </div>
-      </div>
-
-      <div class="item">
-        <div>
-          <div class="row1">
-            <div class="thumb"></div>
-            <div class="title">海德格尔《存在与时间》导读（上）</div>
-          </div>
-          <div class="sub"><i class="dot ok"></i><span>已完成</span><span class="sep">·</span><span>5,377 字</span><span class="sep">·</span><span>12 月 19 日</span></div>
-        </div>
-      </div>
-
-      <div class="item">
-        <div>
-          <div class="row1">
-            <div class="thumb"></div>
-            <div class="title">纪录片：一条河的三十年</div>
-          </div>
-          <div class="sub"><i class="dot fail"></i><span>转写失败</span><span class="sep">·</span><span>12 月 18 日</span></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 右：进度 -->
-  <main class="right">
-    <div class="right-head">
-      <div class="crumb">
-        <span>笔记库</span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-        <b>为什么我们读不完一本书</b>
-      </div>
-      <span class="state"><i class="pulse"></i>第 3 步 / 共 5 步 · 58%</span>
-    </div>
-
-    <div class="canvas">
-      <div class="stage">
-        <div class="steps">
-          <div class="step done"><span class="rail"></span><span class="pt"></span><span class="name">解析链接</span></div>
-          <div class="step done"><span class="rail"></span><span class="pt"></span><span class="name">下载音频</span></div>
-          <div class="step now"><span class="rail"></span><span class="pt"></span><span class="name">转写文字</span></div>
-          <div class="step"><span class="rail"></span><span class="pt"></span><span class="name">总结内容</span></div>
-          <div class="step"><span class="pt"></span><span class="name">保存完成</span></div>
-        </div>
-
-        <div class="live">
-          <div class="what">正在转写第 3 段。</div>
+      <section class="running">
+        <div class="run-head"><span>正在读</span><span class="r">第 3 步 / 共 5 步 · 58%</span></div>
+        <div class="run-line">
+          <div class="what">转写第 3 段。</div>
           <div class="num">18:42 / 32:14</div>
         </div>
         <div class="bar"><i></i></div>
-        <div class="facts">
-          <span>已用 <b>1 分 26 秒</b></span>
-          <span>音频 <b>24.8 MB</b></span>
-          <span>模型 <b>faster-whisper · medium</b></span>
-          <span>预计剩余 <b>1 分 02 秒</b></span>
-        </div>
-
-        <div class="stream">
-          <div class="stream-head"><span>实时笔记 · 写作中</span><span class="r">第 2 节 / 共 5 节</span></div>
-          <div class="stream-body">
-            一、读不完，不是你慢<br />
-            视频给出的一组数字是：中国人年均读书 4.7 本，而一本书的平均篇幅是 12 万字。按每分钟 300 字计算，读完一本需要 6 小时 40 分。问题不在速度，而在于我们把“读完”当成了唯一的目标。<span class="caret"></span>
-          </div>
-        </div>
-
-        <div class="log">
-          <button class="log-head" aria-expanded="true">
-            <span>执行日志 · 4 条</span>
-            <span class="chev">收起</span>
+        <div class="run-foot">
+          <span>已用 <b>1 分 26 秒</b> · 音频 <b>24.8 MB</b> · 预计剩余 <b>1 分 02 秒</b></span>
+          <button class="log">日志 4 条
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
           </button>
-          <div class="log-body">
-            <div class="log-line ok"><span class="t">14:02:11</span><span class="i">✓</span><span>解析完成 · BV1uT4y1P7CX · 32 分 14 秒</span></div>
-            <div class="log-line ok"><span class="t">14:02:19</span><span class="i">✓</span><span>音频已下载 · m4a · 24.8 MB</span></div>
-            <div class="log-line ok"><span class="t">14:02:21</span><span class="i">✓</span><span>转写模型已载入 · faster-whisper medium</span></div>
-            <div class="log-line now"><span class="t">14:03:08</span><span class="i">◐</span><span>转写 18 分 42 秒 / 32 分 14 秒</span></div>
+        </div>
+        <div class="steps">
+          <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">解析链接</span></div>
+          <div class="step done"><span class="rail"></span><span class="pt"></span><span class="nm">下载音频</span></div>
+          <div class="step now"><span class="rail"></span><span class="pt"></span><span class="nm">转写文字</span></div>
+          <div class="step"><span class="rail"></span><span class="pt"></span><span class="nm">总结内容</span></div>
+          <div class="step"><span class="pt"></span><span class="nm">保存完成</span></div>
+        </div>
+      </section>
+
+      <div class="shelf-head">
+        <div class="l">最近读的<span>十二月 · 12 篇</span></div>
+        <a href="#">全部 12 篇</a>
+      </div>
+      <div class="shelf">
+        <div class="pulled">
+          <div>
+            <div class="t">为什么我们读不完一本书</div>
+            <div class="m">32:14 · 2,846 字 · 今天 14:06</div>
+          </div>
+          <div class="a">
+            <button class="mini solid">打开笔记</button>
+            <button class="mini">原文</button>
+            <button class="mini" title="更多">⋯</button>
           </div>
         </div>
-
-        <p class="quiet-note">可以关掉这个页面。任务在后台继续，回到笔记库时进度会接着走。</p>
+        <div class="spine" title="用十年时间做一把椅子"><span class="v">用十年时间做一把椅子</span><span class="tm">58:02</span></div>
+        <div class="spine" title="城市为什么需要一条没有商店的街"><span class="v">城市为什么需要一条没有商店的街</span><span class="tm">12:40</span></div>
+        <div class="spine" title="海德格尔《存在与时间》导读"><span class="mark"></span><span class="v">海德格尔《存在与时间》导读</span><span class="tm">1:24</span></div>
+        <div class="spine" title="一条河的三十年"><span class="v">一条河的三十年</span><span class="tm">46:22</span></div>
+        <div class="spine" title="与项飙谈附近的消失"><span class="v">与项飙谈附近的消失</span><span class="tm">1:12</span></div>
+        <div class="spine" title="家庭录像 1998"><span class="v">家庭录像 1998</span><span class="tm">08:14</span></div>
+        <div class="spine new"><span class="v">空位</span></div>
       </div>
+      <div class="count">这排书架还能放 4 本。读完的会留在原位，不会消失。</div>
     </div>
   </main>
 </div>
 
-<button class="theme-fab" id="themeBtn" aria-label="切换深浅色">
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="3.6"/></svg>
-  <span id="themeLabel">夜</span>
-</button>
-
+<div class="ctl">
+  <button id="sizeBtn" aria-pressed="false">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v2M15 19v2"/></svg>
+    <span id="sizeLabel">窄屏 900</span>
+  </button>
+</div>
 <script>
-  const btn = document.getElementById('themeBtn');
-  const label = document.getElementById('themeLabel');
-  btn.addEventListener('click', () => {
-    const dark = document.documentElement.classList.toggle('dark');
-    label.textContent = dark ? '日' : '夜';
-  });
+  const d=document.documentElement;
+  document.getElementById('themeBtn').addEventListener('click',()=>d.classList.toggle('dark'));
+  const dev=document.getElementById('device'),sb=document.getElementById('sizeBtn'),sl=document.getElementById('sizeLabel');
+  sb.addEventListener('click',()=>{const n=dev.classList.toggle('narrow');sb.setAttribute('aria-pressed',n);sl.textContent=n?'桌面 1440':'窄屏 900';});
 </script>
 </body>
 </html>
