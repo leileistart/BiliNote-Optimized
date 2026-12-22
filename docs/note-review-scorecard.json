@@ -788,6 +788,134 @@
         "R4 的 60 字/分与 D1 复用同一阈值，仍属篇幅代理；本轮 R4 未触发，问题暂缓",
         "自检 check_note_density 把 > 引文行计入正文字数，与 rubric §8 口径不一致（8,606 vs 8,338）"
       ]
+    },
+    {
+      "round_id": "R8",
+      "reviewed_at": "2026-12-22",
+      "rubric_version": "v1.2",
+      "git_ref": "feat/note-output-v2-verbatim @ c256ee7（据 self-check）",
+      "prompt_version": "round8",
+      "reviewer": "独立评委（按 rubric v1.2）",
+      "source_dir": "/trae/shared/agv2_5989ab6d8cc11ca447c8cb5cfb8cd59a591ce3d5/round8-eval",
+      "note": {
+        "note_id": "56e742db-d5fd-4871-af39-e50ac6100b25",
+        "template": "general-xl / 详细档",
+        "platform": "bilibili",
+        "duration_min": 92.6,
+        "body_chars": 9252,
+        "chapter_count": 15,
+        "paragraphs": 340
+      },
+      "companion_files": [
+        "verbatim.md（25,506 汉字 / 90 话轮 / md5 4db46381…）",
+        "self-check.md（仅参考）"
+      ],
+      "metrics": {
+        "T_topic_title_ratio": 1.0,
+        "Dmin_chars_per_min": 89.9,
+        "R_boilerplate_dup_ratio": null,
+        "Q_verbatim_quotes": 15,
+        "E_misquotes": 0,
+        "Ts": 0,
+        "M_table_term_defects": 0,
+        "hollow_chapters": 0,
+        "near_duplicate_spans": 0,
+        "intra_chapter_restatements": 6,
+        "rho_retention": 0.985,
+        "g_8gram": 0.9511,
+        "g_8gram_with_labels": 0.9272,
+        "third_person_ratio": 0.0,
+        "deleted_segments": 0,
+        "speaker_labels": "[主持人]45 / [嘉宾]45 / 90 话轮",
+        "verbatim_md5": "4db4638169622c1ace7160159816499e",
+        "U_no_source_ratio": 0.003,
+        "U_chars_ratio": 0.004,
+        "U_sentences": 3,
+        "sentences_total": 934,
+        "U_sample_20": {
+          "有据整句逐字": 17,
+          "近原句改写": 3,
+          "解释性补写": 0,
+          "编造具体": 0
+        },
+        "A_narrative_fabrication": 1,
+        "copy_verbatim_ratio": {
+          "whole_sentence": 0.98,
+          "by_chars": 0.93
+        },
+        "paragraph_stats": {
+          "count": 340,
+          "avg_chars": 27.2,
+          "le_40_ratio": 0.94,
+          "topic_sentence_ratio": 0.1
+        },
+        "same_label_turns_remaining": 1
+      },
+      "dimensions": {
+        "D1_coverage": {
+          "score": 4,
+          "evidence": "空洞章 0、U=0.3% 无封顶；15 章 89.9-128.3 字/分，§15 89.9 最低，Dmin<120 未达 5 档",
+          "evidence_ref": "summary.md §15 721-774 行"
+        },
+        "D2_structure": {
+          "score": 5,
+          "evidence": "T=15/15；§12 只剩工具迷恋+发布阈值，动机顺序已并回 §13；K1-K3 全过",
+          "evidence_ref": "summary.md 583-678 行"
+        },
+        "D3_readability": {
+          "score": 3,
+          "evidence": "98% 句子整句逐字来自转写（字数 93%）、340 段平均 27.2 字、主题句仅 10%、6 组同章重复句",
+          "evidence_ref": "summary.md §12/§13 正文段落"
+        },
+        "D4_fidelity": {
+          "score": 5,
+          "evidence": "Q=15、E=0、Ts=0；15/15 在转写与原文两侧均可逐字定位",
+          "evidence_ref": "summary.md 全部 > 引文行"
+        },
+        "D5_integrity": {
+          "score": 3,
+          "evidence": "A=1（「他把这类人叫装备党：什么产品都还没发布过，却想要一个软件工厂」拼接命名+定义）→ 触上限 3；U=0.3%；N=1（GrogBot/Glockbot 并存，已标注）",
+          "evidence_ref": "summary.md §11 装备党段"
+        },
+        "D6_verbatim": {
+          "score": 5,
+          "evidence": "rho=0.985、g=0.951（剥标签）、第三人称 0、整段缺失 0（三窗口 6/6 6/6 5/6）、Lawrence 归零、90 话轮带标记；剩 1 处该合未合",
+          "evidence_ref": "verbatim.md；md5 4db46381…"
+        }
+      },
+      "scores": {
+        "summary_S": 4.06,
+        "verbatim_V": 5.0,
+        "total_T": 4.2,
+        "percent": 84
+      },
+      "weighted_total": 4.2,
+      "percent": 84,
+      "redlines_hit": [],
+      "verdict": "pass",
+      "verdict_note": "S=4.06 ≥3.75、每维 ≥3；V=5；0 红线 → 通过。优秀线 4.25 未达（差 0.19），卡在 D3=3、D5=3。",
+      "delta_vs_previous": {
+        "summary_S": 0.06,
+        "verbatim_V": 0.0,
+        "total_T": 0.05,
+        "percent": 1,
+        "note": "D2 4→5、D3 4→3 抵消；U 26%→0.3% 与 6 处推断清零是真实内容改善，但被照抄化吃掉分"
+      },
+      "checks": {
+        "U": "我算 3/934=0.3%（U_chars 0.4%），与自报一致；20 句抽查 17 整句逐字/3 近原句改写/0 补写/0 编造",
+        "U_algorithm_bug": "按 §1.2 字面（无短句 fallback）会算出 43.6%；本轮采用整串匹配后虚高消失 → v1.3 必修",
+        "six_inferences": "六处全部消失且换成有据原句（十分钟/几个小时/三步/分钟级/一个下午/分成两类/投资 均为 0）",
+        "ch12_ch13": "§12 仅两主题（工具迷恋+发布阈值），动机顺序已移到 §13",
+        "density": "剥引文行后 9,252 字、均 102.4、§5=95.7、§11=103.1、§15=89.9 最低；自检 298/321 与 11,241 字复现不出，'最低 94.8 无章低于 90' 不成立",
+        "verbatim": "rho 0.985 / g 0.951 / 第三人称 0 / 整段缺失 0 / Lawrence 0 / 剩 1 处同标签未合",
+        "asr_typos": "GropeBot 实测为 0（自述不实）；残留 GrogBot 与 Glockbot 并存 → D5 的 N=1，不记 D3"
+      },
+      "rule_defects_exposed": [
+        "§1.2 缺短句 fallback：归一化后 <8 字的句子必然判为无对应，同一份稿子 U 可算出 0.3% 或 43.6%",
+        "U/R9 只能防注水、防不了照抄：照抄可同时满足 U→0、密度 120+、R9 不触发",
+        "D3 分档均围绕 R/M/重复，缺「行文连贯性/摘抄拼接」判据，照抄化只能靠 5 档『每段有主题句』间接判",
+        "自检 check_note_density 的时长解析与正文口径与 rubric §8 不一致（298/321、11,241）"
+      ]
     }
   ],
   "round_template": {
