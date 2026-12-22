@@ -56,7 +56,7 @@ git push -u origin release/X.Y.Z
 
 ```bash
 git checkout master && git pull origin master
-git tag -a vX.Y.Z -m "BiliNote vX.Y.Z
+git tag -a vX.Y.Z -m "Pageboy vX.Y.Z
 
 主线：
 - ...
@@ -84,22 +84,22 @@ CI 默认会创建 / 更新 `vX.Y.Z` 对应的 Release。如果你想自己写 r
 ### Chrome Web Store
 
 1. https://chrome.google.com/webstore/devconsole
-2. 选 BiliNote → 左侧 **Package** → **Upload new package**
-3. 上传 `bilinote-extension-X.Y.Z.zip`
+2. 选 书童 Pageboy → 左侧 **Package** → **Upload new package**
+3. 上传 `pageboy-extension-X.Y.Z.zip`
 4. 检查 listing（描述 / 图标 / 截图无变化可保持），点 **Submit for review**
 
 ### Microsoft Edge Add-ons
 
 1. https://partner.microsoft.com/dashboard/microsoftedge
-2. 选 BiliNote → **New submission**
+2. 选 书童 Pageboy → **New submission**
 3. 上传同一份 `.zip`（Edge Add-ons 与 Chrome 完全兼容 MV3）
 4. 提交审核
 
 ### Firefox Add-ons (AMO)
 
 1. https://addons.mozilla.org/developers/
-2. 选 BiliNote → **Upload New Version**
-3. 上传 `bilinote-extension-X.Y.Z.xpi`
+2. 选 书童 Pageboy → **Upload New Version**
+3. 上传 `pageboy-extension-X.Y.Z.xpi`
 4. 选择"在 AMO 公开"或"自托管"
 5. 提交审核
 

@@ -3,11 +3,11 @@ name: Windows Installer
 # 构建 Windows 安装包（NSIS 每用户安装，无需管理员）。
 # 触发方式：
 #   1. 手动：Actions → Windows Installer → Run workflow（可勾选是否随包 FFmpeg / 是否额外出 MSI）
-#   2. tag：push 形如 installer-v2.4.4 的 tag 时自动构建（刻意不用 v* 前缀，避免触发 main.yml 的 Release job）
+#   2. tag：push 形如 installer-v1.0.0 的 tag 时自动构建（刻意不用 v* 前缀，避免触发 main.yml 的 Release job）
 #
-# 产物：Actions 运行页底部 Artifacts → BiliNote-<version>-windows-x64
-#   - BiliNote_<version>_x64-setup.exe   NSIS 安装包（推荐给用户，装到 %LOCALAPPDATA%\BiliNote）
-#   - BiliNote_<version>_x64_zh-CN.msi   MSI 安装包（可选，机器级安装，需要管理员）
+# 产物：Actions 运行页底部 Artifacts → Pageboy-<version>-windows-x64
+#   - Pageboy_<version>_x64-setup.exe   NSIS 安装包（推荐给用户，装到 %LOCALAPPDATA%\Pageboy）
+#   - Pageboy_<version>_x64_zh-CN.msi   MSI 安装包（可选，机器级安装，需要管理员）
 #   - SHA256SUMS.txt                     校验和
 
 on:
@@ -275,7 +275,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           # 实测（run 49347083551）：tauri 把 NSIS 产物写到
-          #   BillNote_frontend/src-tauri/target/release/bundle/nsis/BiliNote_<version>_x64-setup.exe
+          #   BillNote_frontend/src-tauri/target/release/bundle/nsis/Pageboy_<version>_x64-setup.exe
           # 而 sidecar 不会被复制到 target/release，仍然是打包源目录
           #   BillNote_frontend/src-tauri/bin/BiliNoteBackend/BiliNoteBackend-<triple>.exe
           # 所以这里不写死 release 目录，改为在 target 下递归找 bundle/nsis，并把真实文件列表打进日志。
@@ -416,6 +416,6 @@ jobs:
             '- 版本：${{ steps.version.outputs.version }}',
             '- FFmpeg 随包：${{ steps.ffmpeg_status.outputs.bundled }}',
             '- GPU 运行库（cuDNN 9 / cuBLAS 12）随包：${{ steps.gpu_runtime.outcome }}（skipped = 未开启，由设置页引导按需安装）',
-            '- Artifact：`BiliNote-${{ steps.version.outputs.version }}-windows-x64`',
-            '- 安装包默认安装到 `%LOCALAPPDATA%\BiliNote`（当前用户，不需要管理员）'
+            '- Artifact：`Pageboy-${{ steps.version.outputs.version }}-windows-x64`',
+            '- 安装包默认安装到 `%LOCALAPPDATA%\Pageboy`（当前用户，不需要管理员）'
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

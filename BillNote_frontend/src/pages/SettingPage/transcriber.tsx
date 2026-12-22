@@ -712,7 +712,7 @@ export default function Transcriber() {
             {/* 输入框放最前：长说明折叠起来，窗口不最大化时也不用先滚动才能填路径 */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
-                placeholder="例如 D:\BiliNote\backend\models\whisper（留空恢复默认）"
+                placeholder="例如 D:\Pageboy\backend\models\whisper（留空恢复默认）"
                 value={localDirInput}
                 onChange={e => {
                   localDirTouchedRef.current = true

@@ -1,8 +1,8 @@
 <div style="display: flex; justify-content: center; align-items: center; gap: 10px;">
     <p align="center">
-  <img src="./doc/icon.svg" alt="BiliNote Banner" width="50" height="50"  />
+  <img src="./doc/icon.svg" alt="Pageboy Banner" width="50" height="50"  />
 </p>
-<h1 align="center" > BiliNote</h1>
+<h1 align="center" > 书童 Pageboy</h1>
 </div>
 
 <p align="center"><i>AI 视频笔记生成工具 让 AI 为你的视频做笔记</i></p>
@@ -21,7 +21,7 @@
 
 ## ✨ 项目简介
 
-BiliNote 是一个开源的 AI 视频笔记助手。你只需要粘贴一个链接（Bilibili、YouTube、抖音、快手、小红书图文、小宇宙播客，或本地视频文件），它就会自动提取音视频 / 图文内容、转写为文字、再用大模型总结成结构清晰的 Markdown 笔记。
+书童 Pageboy 是一个开源的 AI 视频笔记助手。你只需要粘贴一个链接（Bilibili、YouTube、抖音、快手、小红书图文、小宇宙播客，或本地视频文件），它就会自动提取音视频 / 图文内容、转写为文字、再用大模型总结成结构清晰的 Markdown 笔记。
 
 生成的笔记不只是文字——它可以自动插入关键截图、保留跳回原视频的时间戳链接，还能基于笔记内容做 AI 问答（RAG + Function Calling），帮你快速吃透长视频。
 
@@ -69,7 +69,7 @@ BiliNote 是一个开源的 AI 视频笔记助手。你只需要粘贴一个链�
 
 ### 第一次使用
 
-1. **部署并打开** BiliNote（见下方「部署方式」），浏览器访问 `http://localhost:3015`
+1. **部署并打开** 书童（见下方「部署方式」），浏览器访问 `http://localhost:3015`
 2. **配置 AI 模型**：进入「设置 → 模型供应商」，填写你的 API Key（如 DeepSeek、OpenAI 等），选择默认识别模型
 3. **配置转写引擎**：进入「设置 → 音频转写配置」，选择本地 Faster Whisper（首次会自动下载模型），或选择在线引擎（Groq / 必剪）
 
@@ -144,4 +144,4 @@ MIT License
 
 ---
 
-欢迎提交 PR、提 issue，一起完善 BiliNote。
+欢迎提交 PR、提 issue，一起完善书童 Pageboy。

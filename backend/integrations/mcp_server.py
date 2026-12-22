@@ -1,4 +1,4 @@
-"""BiliNote MCP 服务（本地 stdio，不监听任何端口）。
+"""书童 Pageboy MCP 服务（本地 stdio，不监听任何端口）。
 
 实现 MCP 的 stdio 传输：一行一个 JSON-RPC 2.0 消息，读 stdin、写 stdout。
 工具通过 HTTP 调后端的 /api/agent/*，与 CLI 共用 cli.client。
@@ -36,7 +36,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "submit_video",
         "description": (
-            "提交一条视频 / 播客链接给 BiliNote 生成笔记。立即返回 task_id，不会等待生成完成。"
+            "提交一条视频 / 播客链接给书童生成笔记。立即返回 task_id，不会等待生成完成。"
             "之后用 get_task_status 轮询，terminal=true 时再用 get_note 取回结果。"
         ),
         "inputSchema": {

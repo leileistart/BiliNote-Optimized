@@ -345,7 +345,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#f5f6f8" />
-<title>BiliNote 手机投递</title>
+<title>书童手机投递</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -400,7 +400,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <h1>BiliNote 手机投递</h1>
+  <h1>书童手机投递</h1>
   <p class="sub">贴入 __PLATFORM_TEXT__ 链接，电脑上会自动开始生成笔记。</p>
 
   <div id="banners"></div>
@@ -452,7 +452,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
     <h2>连不上？照着排查</h2>
     <div class="hint">
       1. 手机和电脑必须连同一个 Wi-Fi（手机用流量打不开电脑地址）。<br />
-      2. 电脑端要开着 BiliNote 后端，设置页「手机投递」开关要打开。<br />
+      2. 电脑端要开着书童后端，设置页「手机投递」开关要打开。<br />
       3. 还不行就在电脑上换一个局域网地址重新生成二维码，或临时关闭电脑防火墙再试。<br />
       4. 公司 / 校园网常做设备隔离，这种情况用手机热点让电脑连上来更稳。
     </div>
@@ -654,7 +654,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
       }
       renderRecent(state.info.recent || []);
     }).catch(function () {
-      banner('err', '连不上电脑上的 BiliNote 后端：请确认手机和电脑在同一个 Wi-Fi，且电脑端后端已启动。');
+      banner('err', '连不上电脑上的书童后端：请确认手机和电脑在同一个 Wi-Fi，且电脑端后端已启动。');
     });
   }
 
@@ -768,7 +768,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
       refreshRecent();
       pollTasks();
     }).catch(function () {
-      el('result').innerHTML = '<div class="banner err">连不上电脑上的 BiliNote：请确认手机和电脑在同一个 Wi-Fi，且电脑端后端已启动。</div>';
+      el('result').innerHTML = '<div class="banner err">连不上电脑上的书童：请确认手机和电脑在同一个 Wi-Fi，且电脑端后端已启动。</div>';
     }).then(function () {
       button.disabled = false;
     });

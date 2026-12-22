@@ -47,7 +47,7 @@ def _load_from_task(task_id: str, note_dir: Path) -> tuple[str, str, float]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="BiliNote 笔记密度校验")
+    parser = argparse.ArgumentParser(description="书童笔记密度校验")
     parser.add_argument("--task-id", help="读取 note_results/{task_id}.json")
     parser.add_argument("--note", help="Markdown 文件路径")
     parser.add_argument("--transcript", help="转写 JSON 路径（读取 full_text / segments）")

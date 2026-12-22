@@ -1,6 +1,6 @@
-# BiliNote Windows 安装与首次使用说明
+# 书童 Pageboy Windows 安装与首次使用说明
 
-这份说明写给第一次使用 BiliNote 的人，不需要装 Python、Node.js，也不需要找「启动脚本」。
+这份说明写给第一次使用书童的人，不需要装 Python、Node.js，也不需要找「启动脚本」。
 全程只有三件事：**下载安装包 → 双击安装 → 打开后按三步配置**。
 
 ---
@@ -8,7 +8,7 @@
 ## 一、下载
 
 1. 打开项目的 GitHub 页面 → 右侧 **Releases**（或 Actions 里最近一次 `Windows Installer` 运行的 Artifacts）。
-2. 下载文件名类似 **`BiliNote_2.4.4_x64-setup.exe`** 的安装包（推荐）。
+2. 下载文件名类似 **`Pageboy_1.0.0_x64-setup.exe`** 的安装包（推荐）。
    - 如果你拿到的是 `.msi`，也能装，但它会安装给「所有用户」并且需要管理员权限，一般用不上。
 3. 记下同目录里的 `SHA256SUMS.txt`（可选，用于校验文件是否下载完整）。
 
@@ -19,7 +19,7 @@
 
 ## 二、安装
 
-1. 双击 `BiliNote_x.x.x_x64-setup.exe`。
+1. 双击 `Pageboy_x.x.x_x64-setup.exe`。
 2. **如果出现蓝色的「Windows 已保护你的电脑」窗口（SmartScreen）**：
    - 点击窗口里的 **「更多信息」**；
    - 再点 **「仍要运行」**。
@@ -27,19 +27,19 @@
 3. 安装向导里一路点「下一步」即可，**不需要管理员权限**，默认位置是：
 
    ```
-   C:\Users\<你的用户名>\AppData\Local\BiliNote
+   C:\Users\<你的用户名>\AppData\Local\Pageboy
    ```
 
    这个路径是纯英文、无空格的本用户目录。如果你的 Windows 用户名本身是中文（例如 `C:\Users\张伟\...`），
-   请在第 3 页把安装位置改成 **`D:\BiliNote`** 这类纯英文、无空格的路径——后端组件在中文路径下容易启动失败。
-4. 安装最后一步会有一个 **「创建桌面快捷方式」** 复选框，勾上就有桌面图标，不勾也可以用「开始菜单 → BiliNote」打开。
-5. 点「完成」，BiliNote 会自动启动（也可以之后双击桌面 / 开始菜单图标）。
+   请在第 3 页把安装位置改成 **`D:\Pageboy`** 这类纯英文、无空格的路径——后端组件在中文路径下容易启动失败。
+4. 安装最后一步会有一个 **「创建桌面快捷方式」** 复选框，勾上就有桌面图标，不勾也可以用「开始菜单 → Pageboy」打开。
+5. 点「完成」，书童会自动启动（也可以之后双击桌面 / 开始菜单图标）。
 
 安装完成后：
 
-- 程序目录：`%LOCALAPPDATA%\BiliNote`（安装时选过别的目录就以你选的为准）
-- 开始菜单：`BiliNote`
-- 卸载入口：`设置 → 应用 → 已安装的应用 → BiliNote → 卸载`，或直接运行 `%LOCALAPPDATA%\BiliNote\uninstall.exe`
+- 程序目录：`%LOCALAPPDATA%\Pageboy`（安装时选过别的目录就以你选的为准）
+- 开始菜单：`Pageboy`
+- 卸载入口：`设置 → 应用 → 已安装的应用 → Pageboy → 卸载`，或直接运行 `%LOCALAPPDATA%\Pageboy\uninstall.exe`
 
 ---
 
@@ -90,7 +90,7 @@
    `ffmpeg-release-essentials.zip`；
 2. 解压压缩包，进入 `bin` 文件夹，找到 `ffmpeg.exe`（顺手把同目录的 `ffprobe.exe` 也带上）；
 3. 点引导页上的 **「打开安装目录」**，在打开的文件夹里新建一个名为 `ffmpeg` 的文件夹
-   （即 `%LOCALAPPDATA%\BiliNote\ffmpeg`），把 `ffmpeg.exe` 复制进去；
+   （即 `%LOCALAPPDATA%\Pageboy\ffmpeg`），把 `ffmpeg.exe` 复制进去；
 4. 回到引导页点 **「我已放好，重新检测」**，看到「已就绪」就好了（后端会自动重启一次）。
 
 > 也可以把 FFmpeg 装到系统里并把 `bin` 目录加进 PATH，效果一样；但对普通用户来说上面这种方式最省事，
@@ -102,27 +102,27 @@
 
 | 想找什么 | 位置 |
 | --- | --- |
-| 后端日志 | `%LOCALAPPDATA%\BiliNote\logs\app.log` |
-| 数据库（供应商 / Key / 笔记） | `%LOCALAPPDATA%\BiliNote\bili_note.db` |
+| 后端日志 | `%LOCALAPPDATA%\Pageboy\logs\app.log` |
+| 数据库（供应商 / Key / 笔记） | `%LOCALAPPDATA%\Pageboy\bili_note.db` |
 | 更快的打开方式 | 右下角托盘图标右键 → **「打开日志」**；或应用内「设置 → 桌面端 → 打开日志」 |
 
 启动失败时的常见原因（应用内会有中文提示，托盘图标变红并弹出横幅）：
 
-- **安装路径含中文或空格**：把 BiliNote 卸载后重装到 `D:\BiliNote` 这类纯英文路径；
+- **安装路径含中文或空格**：把书童卸载后重装到 `D:\Pageboy` 这类纯英文路径；
 - **端口 8483 被占用**：多半是上一次没退干净，任务管理器里结束 `BiliNoteBackend.exe` 后，
   托盘右键「重启后端」；
 - **未检测到 FFmpeg**：见上一节；
 - **WebView2 缺失**（极少见，Windows 11 与较新的 Windows 10 自带）：安装向导会自动尝试安装，
   这一步可能需要管理员权限；
-- **杀毒软件拦截**：把 `%LOCALAPPDATA%\BiliNote` 加入白名单后重装。
+- **杀毒软件拦截**：把 `%LOCALAPPDATA%\Pageboy` 加入白名单后重装。
 
 ---
 
 ## 六、卸载
 
 1. `Win + I` 打开「设置 → 应用 → 已安装的应用」；
-2. 找到 **BiliNote** → 右侧「⋯」→ **卸载**；
-3. 或者直接运行 `%LOCALAPPDATA%\BiliNote\uninstall.exe`。
+2. 找到 **Pageboy** → 右侧「⋯」→ **卸载**；
+3. 或者直接运行 `%LOCALAPPDATA%\Pageboy\uninstall.exe`。
 
 卸载会删掉程序目录，**但不会**保留你的笔记和 Key：`bili_note.db` 在程序目录里，会随目录一起删除。
 如果你想先备份，卸载前把 `bili_note.db` 复制到别处。
@@ -139,10 +139,10 @@
 1. 打开仓库 **Actions → Windows Installer → Run workflow**；
    - `bundle_ffmpeg` 默认勾选：构建时下载 FFmpeg 并随包；下载失败会自动跳过，不影响出包；
    - `build_msi` 可选：额外产出一个 MSI（机器级安装，需要管理员）。
-2. 或者打一个 `v2.4.4` 形式的 tag 并推送，会自动触发同一条流水线。
-3. 运行结束后在页面底部 **Artifacts** 里下载 `BiliNote-<version>-windows-x64`：
-   - `*_x64-setup.exe`：NSIS 每用户安装包（推荐发给用户）
-   - `*_x64_zh-CN.msi`：可选 MSI
+2. 或者打一个 `installer-v1.0.0` 形式的 tag 并推送，会自动触发同一条流水线。
+3. 运行结束后在页面底部 **Artifacts** 里下载 `Pageboy-<version>-windows-x64`：
+   - `Pageboy_<version>_x64-setup.exe`：NSIS 每用户安装包（推荐发给用户）
+   - `Pageboy_<version>_x64_zh-CN.msi`：可选 MSI
    - `SHA256SUMS.txt`：校验和
 4. 任何一步失败，运行页会把失败步骤写进 Summary，并给出 `error` 注解；
    第 14 步（NSIS 构建）失败时可以下载 `windows-installer-logs-*` 看完整构建日志。
@@ -157,7 +157,7 @@ backend\build.bat
 cd BillNote_frontend
 pnpm install
 pnpm tauri build --bundles nsis
-# 产物：src-tauri\target\release\bundle\nsis\BiliNote_<version>_x64-setup.exe
+# 产物：src-tauri\target\release\bundle\nsis\Pageboy_<version>_x64-setup.exe
 ```
 
 相关配置文件：

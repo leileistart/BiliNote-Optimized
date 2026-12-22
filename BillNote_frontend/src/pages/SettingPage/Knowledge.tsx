@@ -388,7 +388,7 @@ export default function Knowledge() {
                 </p>
                 <Input
                   id="webhook-url"
-                  placeholder="https://example.com/hooks/bilinote"
+                  placeholder="https://example.com/hooks/pageboy"
                   value={config.webhook_url}
                   onChange={e => patch({ webhook_url: e.target.value })}
                   disabled={!config.enabled || !config.webhook_enabled}

@@ -11,7 +11,7 @@ def create_app(lifespan) -> FastAPI:
     # 访问日志脱敏：手机投递支持 ?token=，不能让它明文出现在 uvicorn 访问日志里
     install_access_log_redaction()
 
-    app = FastAPI(title="BiliNote", lifespan=lifespan)
+    app = FastAPI(title="Pageboy", lifespan=lifespan)
     app.include_router(note.router, prefix="/api")
     app.include_router(provider.router, prefix="/api")
     app.include_router(model.router, prefix="/api")

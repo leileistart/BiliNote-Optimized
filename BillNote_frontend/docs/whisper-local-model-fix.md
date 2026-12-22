@@ -1,4 +1,4 @@
-# 已有 Whisper 模型，怎么让 BiliNote 用上（不用重新下载）
+# 已有 Whisper 模型，怎么让书童用上（不用重新下载）
 
 > 适用情况：你已经把 `whisper-base`、`whisper-large-v3-turbo` 这类模型文件夹下载好了
 > （例如放在 `D:\BiliNote\backend\models\whisper`），但软件「设置 → 部署监控」里
@@ -34,7 +34,7 @@ C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
 
 **前提**：升级到包含「本地模型目录」修复的版本（设置页会多出一个「本地模型目录」卡片）。
 
-1. 打开 BiliNote → 左下角 **设置** → **音频转写配置**。
+1. 打开书童 → 左下角 **设置** → **音频转写配置**。
 2. 找到 **本地模型目录** 卡片，在输入框里填你放模型的那个目录（模型文件夹的**上一级**）：
 
    ```
@@ -71,7 +71,7 @@ C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
    如果没有 `whisper` 文件夹，就在 `BiliNote\models` 里新建一个，名字必须叫 `whisper`。
 2. 把 `D:\BiliNote\backend\models\whisper` 里的 `whisper-base`、`whisper-large-v3-turbo`
    两个文件夹**整体复制**进去（保留原来的文件夹名）。
-3. 重启 BiliNote，再打开「设置 → 部署监控」。
+3. 重启书童，再打开「设置 → 部署监控」。
 
 ⚠️ 说明：老版本这样只能让监控页显示成已下载，**首次转写仍然会尝试联网下载**，
 因为它加载模型时只认 HuggingFace 的缓存结构。所以：
@@ -99,7 +99,7 @@ C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
 | 模型显示「缺 model.bin」 | 同上：把完整的模型文件放进去；`model.bin` 一般在模型文件夹最外层，不在 `snapshots` 之外的多层目录里 |
 | 状态是「已就绪」，但保存后还是提示要下载 | 「Whisper 模型大小」选的档位和本地模型不一致（目录是 `whisper-base` 却选了 `tiny`），改成 `base` 后再保存 |
 | 我填的是某个模型文件夹本身 | 也可以：直接把「本地模型目录」指到 `...\whisper\whisper-base` 同样能识别 |
-| 换了目录后仍显示旧状态 | 点该卡片的 **重新扫描**，或重启一次 BiliNote（扫描结果有 5 秒缓存） |
+| 换了目录后仍显示旧状态 | 点该卡片的 **重新扫描**，或重启一次书童（扫描结果有 5 秒缓存） |
 | 想把模型放到别的盘 | 完全支持：把「本地模型目录」指到任意盘符的目录即可，例如 `E:\AI\whisper-models` |
 
 ---

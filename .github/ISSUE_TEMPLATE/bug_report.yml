@@ -25,8 +25,8 @@ body:
     id: version
     attributes:
       label: 版本
-      description: BiliNote 版本号（README 顶部，例如 v2.1.0）
-      placeholder: v2.1.0
+      description: 书童 Pageboy 版本号（README 顶部，例如 v1.0.0）
+      placeholder: v1.0.0
     validations:
       required: true
   - type: dropdown

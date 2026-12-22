@@ -220,5 +220,5 @@ def ensure_ffmpeg_or_raise():
             "🪟 Windows 推荐：https://www.gyan.dev/ffmpeg/builds/\n"
             "💡 如果你已安装，请将其路径写入 `.env` 文件，例如：\n"
             "FFMPEG_BIN_PATH=/your/custom/ffmpeg/bin\n"
-            "💡 也可以把 ffmpeg.exe 放到「BiliNote 安装目录\\ffmpeg\\」，然后重启后端。"
+            "💡 也可以把 ffmpeg.exe 放到「Pageboy 安装目录\\ffmpeg\\」，然后重启后端。"
         )

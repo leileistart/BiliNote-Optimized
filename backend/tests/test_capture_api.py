@@ -285,7 +285,7 @@ def test_capture_page_is_plain_html(client):
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
     html = response.text
-    assert "BiliNote 手机投递" in html
+    assert "书童手机投递" in html
     assert "投递令牌" in html
     assert "/api/capture" in html
     # 极简页：不引入任何前端框架

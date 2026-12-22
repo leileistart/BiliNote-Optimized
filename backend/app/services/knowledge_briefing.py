@@ -1,6 +1,6 @@
 """每日简报 / 每周回顾生成。
 
-文件位置（固定，不跟随手记的 Inbox 目录走）：
+文件位置（固定路径，不跟随手记的 Inbox 目录走；目录名沿用 BiliNote 以免打断已有数据）：
   <vault>/BiliNote/Daily/YYYY-MM-DD.md
   <vault>/BiliNote/Weekly/YYYY-Www.md
 

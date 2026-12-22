@@ -164,7 +164,7 @@ def build_briefing_payload(
 def build_test_payload() -> Dict[str, Any]:
     now = datetime.now()
     text = (
-        "BiliNote 简报推送测试\n"
+        "书童简报推送测试\n"
         f"时间：{now.isoformat(sep=' ', timespec='seconds')}\n"
         "如果你看到这条消息，说明 webhook 地址可用。"
     )
@@ -174,7 +174,7 @@ def build_test_payload() -> Dict[str, Any]:
         "msgtype": "text",
         "text": {"content": text},
         "event": EVENT_TEST,
-        "title": "BiliNote 简报推送测试",
+        "title": "书童简报推送测试",
         "date": now.date().isoformat(),
         "points": [],
         "file_path": "",
