@@ -151,7 +151,17 @@ def test_failed_task_returns_decidable_error_code(client, isolated_env):
     )
     # 同时写状态文件，覆盖「磁盘状态源」这条路径
     (isolated_env / f"{task_id}.status.json").write_text(
-        json.dumps({"status": "FAILED", "code": "llm_rate_limited", "message": "429"}, ensure_ascii=False),
+        json.dumps(
+            {
+                "status": "FAILED",
+                "code": "llm_rate_limited",
+                "message": "429",
+                "title": "LLM 限流",
+                "detail": "请求太快",
+                "suggestion": "等 1 分钟重试",
+            },
+            ensure_ascii=False,
+        ),
         encoding="utf-8",
     )
 
@@ -162,7 +172,8 @@ def test_failed_task_returns_decidable_error_code(client, isolated_env):
     assert data["terminal"] is True
     assert data["success"] is False
     assert data["error"]["code"] == "llm_rate_limited"
-    assert data["error"]["title"]
+    assert data["error"]["title"] == "LLM 限流"
+    assert data["error"]["suggestion"] == "等 1 分钟重试"
 
     # 取笔记：不是 200 + 空结果，而是可判定的 409 + 同一个错误码
     note_response = client.get(f"/api/agent/tasks/{task_id}/note")

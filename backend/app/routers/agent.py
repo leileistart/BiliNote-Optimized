@@ -216,7 +216,7 @@ def _error_payload(task: Dict[str, Any], status_content: Dict[str, Any], status:
         "code": code,
         "title": str(status_content.get("title") or copy.get("error_title") or ""),
         "detail": str(status_content.get("detail") or copy.get("error_detail") or ""),
-        "suggestion": str(status_content.get("error_suggestion") or copy.get("error_suggestion") or ""),
+        "suggestion": str(status_content.get("suggestion") or copy.get("error_suggestion") or ""),
         "message": message,
     }
 
