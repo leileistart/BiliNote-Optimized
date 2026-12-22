@@ -1,0 +1,246 @@
+"""笔记库 API：文档（笔记）列表/详情/更新/删除，以及标签、合集增删改查。"""
+from typing import List, Optional
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel
+
+from app.db import document_dao
+from app.gpt.note_style import validate_note_depth, validate_note_type
+from app.utils.logger import get_logger
+from app.utils.response import ResponseWrapper as R
+
+logger = get_logger(__name__)
+
+router = APIRouter(tags=["library"])
+
+
+class DocumentUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    summary: Optional[str] = None
+    favorite: Optional[bool] = None
+    # 传了就整表替换：[] 表示清空
+    tags: Optional[List[str]] = None
+    collection_ids: Optional[List[int]] = None
+
+
+class TagCreateRequest(BaseModel):
+    name: str
+
+
+class TagUpdateRequest(BaseModel):
+    name: Optional[str] = None
+
+
+class CollectionCreateRequest(BaseModel):
+    name: str
+    description: Optional[str] = None
+
+
+class CollectionUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+
+
+# ---------------- 文档 ----------------
+
+@router.get("/documents")
+def list_documents(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="标题 / 来源 / 标签关键词"),
+    platform: Optional[str] = None,
+    favorite: Optional[bool] = None,
+    tag_id: Optional[int] = None,
+    tag: Optional[str] = Query(None, description="按标签名筛选"),
+    collection_id: Optional[int] = None,
+    start_time: Optional[str] = Query(None, description="创建时间下界"),
+    end_time: Optional[str] = Query(None, description="创建时间上界，纯日期包含当天"),
+    note_style_type: Optional[str] = Query(None, description="笔记类型，老数据按旧 style 映射兜底"),
+    note_depth: Optional[str] = Query(None, description="笔记深度，老数据按旧 style 映射兜底"),
+    sort: Optional[str] = Query(
+        None,
+        description="排序：created_desc / created_asc / duration_desc / duration_asc",
+    ),
+    order_by: str = Query("-created_at", description="兼容旧参数：排序字段，前缀 - 表示倒序"),
+):
+    try:
+        data = document_dao.list_documents(
+            keyword=keyword,
+            platform=platform,
+            favorite=favorite,
+            tag_id=tag_id,
+            tag=tag,
+            collection_id=collection_id,
+            start_time=start_time,
+            end_time=end_time,
+            note_style_type=validate_note_type(note_style_type),
+            note_depth=validate_note_depth(note_depth),
+            sort=sort,
+            page=page,
+            page_size=page_size,
+            order_by=order_by,
+        )
+        return R.success(data)
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception("查询笔记库失败")
+        return R.error(msg=f"查询笔记库失败：{e}", code=500)
+
+
+@router.get("/documents/{document_id}")
+def get_document(document_id: str):
+    try:
+        document = document_dao.get_document(document_id)
+        if not document:
+            return R.error(msg="笔记不存在", code=404)
+        # 详情页要展示书面原文的 warnings / 降级信息；这些只在结果 JSON 里，
+        # 缺失时静默跳过，不影响详情本身。
+        try:
+            from app.services.verbatim.store import read_verbatim_meta
+
+            meta = read_verbatim_meta(document.get("task_id") or document_id)
+            document.update(
+                {key: value for key, value in meta.items() if value not in (None, [], "")}
+            )
+        except Exception as exc:  # pragma: no cover - 元信息缺失不影响主流程
+            logger.warning(f"读取书面原文元信息失败 (document_id={document_id})：{exc}")
+        return R.success(document)
+    except Exception as e:
+        logger.exception(f"查询笔记详情失败 (document_id={document_id})")
+        return R.error(msg=f"查询笔记详情失败：{e}", code=500)
+
+
+@router.patch("/documents/{document_id}")
+def update_document(document_id: str, payload: DocumentUpdateRequest):
+    try:
+        document = document_dao.update_document(
+            document_id,
+            title=payload.title,
+            summary=payload.summary,
+            favorite=payload.favorite,
+            tags=payload.tags,
+            collection_ids=payload.collection_ids,
+        )
+        if not document:
+            return R.error(msg="笔记不存在", code=404)
+        return R.success(document, msg="更新成功")
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception(f"更新笔记失败 (document_id={document_id})")
+        return R.error(msg=f"更新笔记失败：{e}", code=500)
+
+
+@router.delete("/documents/{document_id}")
+def delete_document(document_id: str):
+    try:
+        if not document_dao.delete_document(document_id):
+            return R.error(msg="笔记不存在", code=404)
+        return R.success({"document_id": document_id, "deleted": True}, msg="笔记已删除")
+    except Exception as e:
+        logger.exception(f"删除笔记失败 (document_id={document_id})")
+        return R.error(msg=f"删除笔记失败：{e}", code=500)
+
+
+# ---------------- 标签 ----------------
+
+@router.get("/tags")
+def list_tags(keyword: Optional[str] = None):
+    try:
+        return R.success({"items": document_dao.list_tags(keyword=keyword)})
+    except Exception as e:
+        logger.exception("查询标签失败")
+        return R.error(msg=f"查询标签失败：{e}", code=500)
+
+
+@router.post("/tags")
+def create_tag(payload: TagCreateRequest):
+    try:
+        return R.success(document_dao.create_tag(payload.name), msg="标签已创建")
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception("创建标签失败")
+        return R.error(msg=f"创建标签失败：{e}", code=500)
+
+
+@router.patch("/tags/{tag_id}")
+def update_tag(tag_id: int, payload: TagUpdateRequest):
+    try:
+        tag = document_dao.update_tag(tag_id, name=payload.name)
+        if not tag:
+            return R.error(msg="标签不存在", code=404)
+        return R.success(tag, msg="标签已更新")
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception(f"更新标签失败 (tag_id={tag_id})")
+        return R.error(msg=f"更新标签失败：{e}", code=500)
+
+
+@router.delete("/tags/{tag_id}")
+def delete_tag(tag_id: int):
+    try:
+        if not document_dao.delete_tag(tag_id):
+            return R.error(msg="标签不存在", code=404)
+        return R.success({"tag_id": tag_id, "deleted": True}, msg="标签已删除")
+    except Exception as e:
+        logger.exception(f"删除标签失败 (tag_id={tag_id})")
+        return R.error(msg=f"删除标签失败：{e}", code=500)
+
+
+# ---------------- 合集 ----------------
+
+@router.get("/collections")
+def list_collections(keyword: Optional[str] = None):
+    try:
+        return R.success({"items": document_dao.list_collections(keyword=keyword)})
+    except Exception as e:
+        logger.exception("查询合集失败")
+        return R.error(msg=f"查询合集失败：{e}", code=500)
+
+
+@router.post("/collections")
+def create_collection(payload: CollectionCreateRequest):
+    try:
+        return R.success(
+            document_dao.create_collection(payload.name, payload.description),
+            msg="合集已创建",
+        )
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception("创建合集失败")
+        return R.error(msg=f"创建合集失败：{e}", code=500)
+
+
+@router.patch("/collections/{collection_id}")
+def update_collection(collection_id: int, payload: CollectionUpdateRequest):
+    try:
+        collection = document_dao.update_collection(
+            collection_id,
+            name=payload.name,
+            description=payload.description,
+        )
+        if not collection:
+            return R.error(msg="合集不存在", code=404)
+        return R.success(collection, msg="合集已更新")
+    except ValueError as e:
+        return R.error(msg=str(e), code=400)
+    except Exception as e:
+        logger.exception(f"更新合集失败 (collection_id={collection_id})")
+        return R.error(msg=f"更新合集失败：{e}", code=500)
+
+
+@router.delete("/collections/{collection_id}")
+def delete_collection(collection_id: int):
+    try:
+        if not document_dao.delete_collection(collection_id):
+            return R.error(msg="合集不存在", code=404)
+        return R.success(
+            {"collection_id": collection_id, "deleted": True}, msg="合集已删除"
+        )
+    except Exception as e:
+        logger.exception(f"删除合集失败 (collection_id={collection_id})")
+        return R.error(msg=f"删除合集失败：{e}", code=500)

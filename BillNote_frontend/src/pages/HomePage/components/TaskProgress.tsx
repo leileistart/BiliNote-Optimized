@@ -1,37 +1,25 @@
 import { FC, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button.tsx'
 import StepBar from '@/pages/HomePage/components/StepBar.tsx'
 import { Task, TaskEvent } from '@/store/taskStore'
 import { useTaskStore } from '@/store/taskStore'
+import {
+  FAILURE_STAGE_LABEL,
+  formatElapsed,
+  getFailureCopy,
+  getResumeAction,
+  getStallState,
+  isFailedStatus,
+  isRunningStatus,
+  listRetainedArtifacts,
+} from '@/lib/taskFailure'
+import { STAGE_FLOW, getTaskStageView, stageStepLabel } from '@/lib/taskPhases'
 
-const steps = [
-  { label: '解析链接', key: 'PARSING' },
-  { label: '下载音频', key: 'DOWNLOADING' },
-  { label: '转写文字', key: 'TRANSCRIBING' },
-  { label: '总结内容', key: 'SUMMARIZING' },
-  { label: '保存完成', key: 'SUCCESS' },
-]
-
-/** 后端状态 → 进度条步骤 key（PENDING/RUNNING 等未知状态归到第一步，保证一提交就点亮） */
-const mapStatusToStepKey = (status: string): string => {
-  switch (status) {
-    case 'PENDING':
-    case 'RUNNING':
-    case 'PARSING':
-      return 'PARSING'
-    case 'DOWNLOADING':
-      return 'DOWNLOADING'
-    case 'TRANSCRIBING':
-      return 'TRANSCRIBING'
-    case 'SUMMARIZING':
-    case 'SAVING':
-      return 'SUMMARIZING'
-    case 'SUCCESS':
-      return 'SUCCESS'
-    default:
-      return 'PARSING'
-  }
-}
+// 阶段文案与任务坞 / 工作台 / 历史列表共用 @/lib/taskPhases：
+// 四个加工阶段固定为 下载 → 转写 → 总结 → 出稿，具体用词按 mediaType 微调。
+const stepsForMedia = (mediaType?: string) =>
+  STAGE_FLOW.map(stage => ({ key: stage, label: stageStepLabel(stage, mediaType) }))
 
 /** 事件级别 → 图标 + 文字颜色（浅色/深色主题都可读） */
 const LEVEL_STYLE: Record<string, { icon: string; cls: string }> = {
@@ -49,22 +37,23 @@ const formatTime = (ts?: string) => {
   return m ? m[1] : ts.slice(11, 19)
 }
 
-const isFinished = (status: string) => status === 'SUCCESS' || status === 'FAILED'
-
-/** 把秒数说成人话：45 → "45 秒"，125 → "2 分 05 秒" */
-const formatElapsed = (seconds: number) => {
-  if (seconds < 60) return `${seconds} 秒`
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${m} 分 ${s.toString().padStart(2, '0')} 秒`
-}
+/** 失败卡分区标题 */
+const SectionLabel: FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="text-[11px] font-semibold tracking-wide text-red-700/70 dark:text-red-300/70">
+    {children}
+  </p>
+)
 
 const TaskProgress: FC<{ task: Task }> = ({ task }) => {
+  const navigate = useNavigate()
   const retryTask = useTaskStore(state => state.retryTask)
-  const [retrying, setRetrying] = useState(false)
+  // 两个按钮共用同一个进行中状态，避免「继续」和「从头重来」被连续点击
+  const [action, setAction] = useState<null | 'resume' | 'restart'>(null)
 
   const events: TaskEvent[] = useMemo(() => task.events || [], [task.events])
-  const running = !isFinished(task.status)
+  const running = isRunningStatus(task.status)
+  const failed = isFailedStatus(task.status)
+  const steps = useMemo(() => stepsForMedia(task.mediaType), [task.mediaType])
 
   // 样式 A：任务进行中自动展开日志，结束后自动收起；用户手动点过之后尊重用户选择
   const [showLog, setShowLog] = useState(running)
@@ -87,25 +76,49 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
     return () => clearInterval(timer)
   }, [running, startTs])
 
-  // "现在在干嘛"：取最后一条事件的中文文案（文案由后端统一维护，前端不做二次翻译）
+  // 卡住检测需要每秒重算一次；只在任务进行中挂定时器，结束后不空转。
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
+
+  const stall = useMemo(() => getStallState(task, now), [task, now])
+  // 「继续等」只压掉当前这段停滞的提示；心跳恢复后再次停滞会重新出现
+  const [dismissedStallAnchor, setDismissedStallAnchor] = useState<string | null>(null)
+  const showStall = Boolean(stall && stall.anchor !== dismissedStallAnchor)
+
+  // 切换任务时清掉上一张卡的按钮 / 「继续等」状态，避免串到另一个任务上
+  useEffect(() => {
+    setAction(null)
+    setDismissedStallAnchor(null)
+  }, [task.id])
+
+  // "现在在干嘛"：取最后一条事件的中文文案（文案由后端统一维护，前端不做二次翻译），
+  // 没有日志时用统一阶段文案兜底，与任务坞说同一句话。
   const latest = events.length > 0 ? events[events.length - 1] : null
-  const currentText = latest?.message || {
-    PENDING: '任务排队中，马上开始…',
-    PARSING: '正在解析视频链接…',
-    DOWNLOADING: '正在下载音频…',
-    TRANSCRIBING: '正在转录音频…',
-    SUMMARIZING: '正在总结内容…',
-    SAVING: '正在保存笔记…',
-  }[task.status] || '正在处理…'
+  const stageView = useMemo(() => getTaskStageView(task), [task])
+  const currentText = latest?.message || stageView.text
 
   const progress = task.progress ?? null
 
-  const handleRetry = async () => {
-    setRetrying(true)
+  const failure = useMemo(() => getFailureCopy(task), [task])
+  const retained = useMemo(() => listRetainedArtifacts(task.artifacts), [task.artifacts])
+  const resume = getResumeAction(task.artifacts)
+
+  const stepKey = stageView.stage
+
+  const handleRetry = async (kind: 'resume' | 'restart') => {
+    if (action) return
+    setAction(kind)
     try {
-      await retryTask(task.id)
+      await retryTask(
+        task.id,
+        kind === 'restart' ? { fresh: true } : { forceCpu: resume.forceCpu, fresh: false }
+      )
     } finally {
-      setRetrying(false)
+      setAction(null)
     }
   }
 
@@ -114,11 +127,27 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
     setShowLog(v => !v)
   }
 
-  const failed = task.status === 'FAILED'
+  // 小红书 Cookie 类错误：三段文案之外再给一个直达设置页的入口
+  const cookieIssue =
+    /cookie/i.test(
+      `${task.code || ''} ${task.errorTitle || ''} ${task.errorDetail || ''} ${task.errorSuggestion || ''}`,
+    ) && (task.platform === 'xiaohongshu' || task.mediaType === 'images')
 
   return (
     <div className="w-full max-w-xl space-y-3">
-      <StepBar steps={steps} currentStep={mapStatusToStepKey(task.status)} />
+      <StepBar steps={steps} currentStep={stepKey} />
+
+      {/* 轮询失败：网络抖动 / 后端重启时不要标成 FAILED，只提示状态未知并继续重连 */}
+      {running && task.connectionLost && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <span className="h-3 w-3 flex-none animate-spin rounded-full border-2 border-amber-300 border-t-amber-600" />
+          <span className="min-w-0 flex-1">状态未知，正在重试连接…（第 {task.pollFailures || 1} 次）</span>
+        </div>
+      )}
 
       {/* 现在在做什么（一行）：文案 + 百分比 */}
       {running && (
@@ -132,6 +161,50 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
               <span className="flex-none tabular-nums opacity-80">已等待 {formatElapsed(elapsed)}</span>
             )
           )}
+        </div>
+      )}
+
+      {/* 卡住提示：说清卡在哪一步，并给出「继续等 / 用 CPU 继续 / 从头重来」 */}
+      {running && showStall && stall && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <p>
+            <b>疑似卡在「{FAILURE_STAGE_LABEL[stall.stage]}」阶段</b>
+            ：已经 {formatElapsed(stall.seconds)} 没有新进展（超过 {stall.threshold} 秒阈值）。
+          </p>
+          <p className="text-xs text-amber-800/80 dark:text-amber-200/80">
+            可能仍在慢慢处理，也可能是网络或模型接口卡住了。可以继续等一会儿，或换 CPU 继续。
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDismissedStallAnchor(stall.anchor)}
+            >
+              继续等
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={Boolean(action)}
+              onClick={() => handleRetry('resume')}
+            >
+              {action === 'resume' ? '正在继续…' : resume.label}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={Boolean(action)}
+              onClick={() => handleRetry('restart')}
+            >
+              {action === 'restart' ? '正在重来…' : '从头重来'}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -161,26 +234,101 @@ const TaskProgress: FC<{ task: Task }> = ({ task }) => {
         </div>
       )}
 
-      {/* 失败：一行中文说明 + 重试按钮（不展示原始堆栈，小白看不懂） */}
+      {/* 失败卡：卡在哪一步 / 发生了什么 / 为什么 / 已经保留了什么 + 主次按钮 */}
       {failed && (
-        <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <div className="space-y-3 rounded-lg border border-red-200 bg-red-50/70 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-100">
+          <div className="flex items-start gap-2">
             <span className="flex-none">❌</span>
             <div className="min-w-0 flex-1">
-              <p>
-                <b>{task.errorTitle || '笔记生成失败'}</b>
-                {task.errorDetail ? `：${task.errorDetail}` : ''}
+              <p className="font-semibold">
+                {task.status === 'INTERRUPTED' ? '任务被中断，没有拿到结果' : '这条笔记没有生成成功'}
               </p>
-              {task.errorSuggestion && (
-                <p className="mt-1 text-green-700 dark:text-green-400">
-                  👉 {task.errorSuggestion}
+              {task.status === 'INTERRUPTED' && (
+                <p className="mt-0.5 text-xs text-red-800/80 dark:text-red-200/80">
+                  后端状态为成功但结果文件缺失 / 损坏，可以复用已产出的内容继续。
                 </p>
               )}
             </div>
           </div>
-          <Button onClick={handleRetry} disabled={retrying} size="lg">
-            {retrying ? '正在重试…' : '🔄 重试'}
-          </Button>
+
+          <div className="space-y-1">
+            <SectionLabel>卡在哪一步</SectionLabel>
+            <p>
+              <b>「{failure.stageLabel}」阶段</b>
+              {failure.code && (
+                <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] text-red-700 dark:bg-red-950 dark:text-red-300">
+                  {failure.code}
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <SectionLabel>发生了什么</SectionLabel>
+            <p className="break-words">{failure.what}</p>
+          </div>
+
+          <div className="space-y-1">
+            <SectionLabel>为什么</SectionLabel>
+            <p className="break-words text-red-800 dark:text-red-200">{failure.why}</p>
+          </div>
+
+          <div className="space-y-1">
+            <SectionLabel>已经保留了什么</SectionLabel>
+            {retained.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {retained.map(item => (
+                  <span
+                    key={item.key}
+                    className="rounded border border-green-300 bg-green-50 px-1.5 py-0.5 text-[11px] text-green-800 dark:border-green-800 dark:bg-green-950/40 dark:text-green-200"
+                  >
+                    ✓ {item.label}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-red-800/80 dark:text-red-200/80">
+                没有可复用的中间产物，需要从上一步重新开始。
+              </p>
+            )}
+          </div>
+
+          {failure.hint && (
+            <p className="border-t border-red-200 pt-2 text-xs text-green-700 dark:border-red-900 dark:text-green-400">
+              👉 {failure.hint}
+            </p>
+          )}
+
+          {/* 主按钮：能复用转写 / 音频就复用；不能复用时退化为「用 CPU 继续重试」 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="lg"
+              disabled={Boolean(action)}
+              onClick={() => handleRetry('resume')}
+            >
+              {action === 'resume' ? '正在继续…' : resume.label}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={Boolean(action)}
+              onClick={() => handleRetry('restart')}
+            >
+              {action === 'restart' ? '正在重来…' : '从头重来'}
+            </Button>
+          </div>
+
+          {cookieIssue && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/settings/download/xiaohongshu')}
+            >
+              去「设置 → 下载配置」填写小红书 Cookie
+            </Button>
+          )}
         </div>
       )}
 

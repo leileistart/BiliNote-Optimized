@@ -2,14 +2,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Github, Star, ExternalLink, Download } from 'lucide-react'
+import { Github, ExternalLink } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import logo from '@/assets/icon.svg'
 
-// 二维码统一走 GitHub 在线地址：后续在仓库替换图片后，已打包的 App 会自动更新，无需重新发版
-const GITHUB_DOC_RAW = 'https://raw.githubusercontent.com/JefferyHcool/BiliNote/master/doc'
-const wechatQr = `${GITHUB_DOC_RAW}/wechat-gzh.png`
-const remoteInstallQr = `${GITHUB_DOC_RAW}/remote-install-wechat.png`
+// 本仓库地址：衍生版本声明、Issue、文档都指向这里，不再指向上游
+const REPO_URL = 'https://github.com/leileistart/BiliNote-Optimized'
 
 export default function AboutPage() {
   const appVersion = __APP_VERSION__
@@ -27,19 +25,18 @@ export default function AboutPage() {
           <div className="mb-4 flex items-center gap-4">
             <img
               src={logo}
-              alt="BiliNote Logo"
+              alt="Pageboy Logo"
               width={50}
               height={50}
               className="rounded-lg"
             />
-            <h1 className="text-4xl font-bold">BiliNote v{appVersion}</h1>
+            <h1 className="text-4xl font-bold">书童 Pageboy v{appVersion}</h1>
           </div>
           <p className="text-muted-foreground mb-6 text-xl italic">
             AI 视频笔记生成工具 让 AI 为你的视频做笔记
           </p>
 
           <div className="mb-8 flex flex-wrap justify-center gap-2">
-            <Badge variant="secondary">MIT License</Badge>
             <Badge variant="secondary">React</Badge>
             <Badge variant="secondary">FastAPI</Badge>
             <Badge variant="secondary">Docker Compose</Badge>
@@ -48,21 +45,15 @@ export default function AboutPage() {
 
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild>
-              <a href="https://www.bilinote.app" target="_blank">
-                <ExternalLink className="mr-2 h-4 w-4" />
-                体验 BiliNote
-              </a>
-            </Button>
-            <Button variant="outline" asChild>
-              <a href="https://github.com/JefferyHcool/BiliNote" target="_blank">
+              <a href={REPO_URL} target="_blank">
                 <Github className="mr-2 h-4 w-4" />
                 GitHub 仓库
               </a>
             </Button>
             <Button variant="outline" asChild>
-              <a href="https://github.com/JefferyHcool/BiliNote/releases" target="_blank">
-                <Download className="mr-2 h-4 w-4" />
-                下载桌面版
+              <a href={`${REPO_URL}/blob/master/NOTICE`} target="_blank" rel="noreferrer">
+                <ExternalLink className="mr-2 h-4 w-4" />
+                许可证与致谢
               </a>
             </Button>
           </div>
@@ -73,7 +64,7 @@ export default function AboutPage() {
           <h2 className="mb-6 text-center text-3xl font-bold">✨ 项目简介</h2>
           <div className="mx-auto max-w-3xl text-center">
             <p className="text-lg">
-              BiliNote 是一个开源的 AI 视频笔记助手，支持通过哔哩哔哩、YouTube、抖音等视频链接，
+              书童 Pageboy 是一个 AI 视频笔记助手，支持通过哔哩哔哩、YouTube、抖音等视频链接，
               自动提取内容并生成结构清晰、重点明确的 Markdown
               格式笔记。支持插入截图、原片跳转等功能。
             </p>
@@ -113,7 +104,7 @@ export default function AboutPage() {
               <div key={num} className="overflow-hidden rounded-lg border shadow-sm">
                 <img
                   src={num}
-                  alt={`BiliNote Screenshot ${num}`}
+                  alt={`Pageboy Screenshot ${num}`}
                   width={600}
                   height={400}
                   className="w-full object-cover transition-transform hover:scale-105"
@@ -135,9 +126,9 @@ export default function AboutPage() {
               <div>
                 <h3 className="mb-3 text-xl font-semibold">1. 克隆仓库</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
-                  git clone https://github.com/JefferyHcool/BiliNote.git
+                  git clone https://github.com/leileistart/BiliNote-Optimized.git
                   <br />
-                  cd BiliNote
+                  cd BiliNote-Optimized
                   <br />
                   mv .env.example .env
                 </div>
@@ -170,9 +161,9 @@ export default function AboutPage() {
               <div>
                 <h3 className="mb-3 text-xl font-semibold">1. 克隆仓库</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
-                  git clone https://github.com/JefferyHcool/BiliNote.git
+                  git clone https://github.com/leileistart/BiliNote-Optimized.git
                   <br />
-                  cd BiliNote
+                  cd BiliNote-Optimized
                   <br />
                   mv .env.example .env
                 </div>
@@ -198,41 +189,82 @@ export default function AboutPage() {
           </Tabs>
         </section>
 
-        {/* Community Section */}
-        <section className="mb-16">
-          <h2 className="mb-8 text-center text-3xl font-bold">联系和加入社区</h2>
-          <div className="mx-auto max-w-3xl">
-            <div className="flex flex-col items-center justify-center gap-10 md:flex-row md:items-start">
-              <div className="text-center">
-                <h3 className="mb-3 text-xl font-semibold">BiliNote 公众号</h3>
-                <div className="bg-muted mx-auto flex h-52 w-52 items-center justify-center rounded-md">
-                  <img src={wechatQr} alt="BiliNote 公众号" className="h-full w-full object-contain" />
-                </div>
-                <p className="text-muted-foreground mt-3 text-sm">扫描公众号，回复「交流群」获取二维码</p>
-              </div>
-              <div className="text-center">
-                <h3 className="mb-3 text-xl font-semibold">BiliNote AI笔记系统一对一搭建服务</h3>
-                <div className="bg-muted mx-auto flex h-52 w-52 items-center justify-center rounded-md">
-                  <img
-                    src={remoteInstallQr}
-                    alt="BiliNote AI笔记系统一对一搭建服务"
-                    className="h-full w-full object-contain"
-                  />
-                </div>
-                <p className="text-muted-foreground mt-3 text-sm">
-                  专人一对一远程协助，从部署到上手全程陪跑
-                  <br />
-                  扫码加微信，备注「搭建服务」即可咨询
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* 归属声明 */}
+        <section className="mx-auto mb-8 max-w-3xl text-sm leading-relaxed">
+          <p className="text-base font-semibold">书童 Pageboy v1.0.0</p>
+          <p className="text-muted-foreground mb-4">
+            基于{' '}
+            <a
+              className="text-blue-600 underline"
+              href="https://github.com/JefferyHcool/BiliNote/tree/726cbb6"
+              target="_blank"
+              rel="noreferrer"
+            >
+              BiliNote v2.4.4（commit 726cbb6）
+            </a>
+            二次开发
+          </p>
 
-        {/* License Section */}
-        <section className="mb-8 text-center">
-          <h2 className="mb-4 text-3xl font-bold">📜 License</h2>
-          <p>MIT License</p>
+          <p>
+            本应用衍生自{' '}
+            <a
+              className="text-blue-600 underline"
+              href="https://github.com/JefferyHcool/BiliNote"
+              target="_blank"
+              rel="noreferrer"
+            >
+              JefferyHcool/BiliNote
+            </a>
+            ，遵循{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/LICENSE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              MIT 许可证
+            </a>
+            。
+          </p>
+          <p>原版权声明：Copyright (c) 2024 Jeffery Huang</p>
+          <p>
+            许可证全文见安装目录下{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/LICENSE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              LICENSE
+            </a>{' '}
+            文件；本项目主要修改点见{' '}
+            <a
+              className="text-blue-600 underline"
+              href={`${REPO_URL}/blob/master/NOTICE`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              NOTICE
+            </a>
+            。
+          </p>
+
+          <p className="mt-4">
+            本版本为独立衍生发行版，非 BiliNote 官方版本，
+            <br />
+            与原作者无隶属、合作或背书关系，不以原作者名义提供任何服务或承诺。
+          </p>
+
+          <p className="mt-4">第三方组件与许可证：</p>
+          <p>
+            · <code>backend/app/downloaders/douyin_helper/abogus.py</code> —— GPL-3.0
+          </p>
+          <p>· PDF 导出链路 —— 含 AGPL 组件</p>
+          <p>本项目为开源软件，可自行编译与自托管，不提供闭源专有版本。</p>
+
+          <p className="mt-4">数据与密钥：</p>
+          <p>· 模型 API Key 由你自行填写，保存在本机 SQLite</p>
+          <p>· 笔记与书面原文默认留在本机，不上传第三方服务器</p>
         </section>
 
         {/* Footer */}

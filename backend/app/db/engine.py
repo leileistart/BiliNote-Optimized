@@ -11,7 +11,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///bili_note.db")
 # SQLite 需要特定连接参数，其他数据库不需要
 engine_args = {}
 if DATABASE_URL.startswith("sqlite"):
-    engine_args["connect_args"] = {"check_same_thread": False}
+    # timeout：队列状态会从多个后台线程写库，等锁比直接抛 "database is locked" 更稳
+    engine_args["connect_args"] = {"check_same_thread": False, "timeout": 30}
 
 _pool_args = {}
 if not DATABASE_URL.startswith("sqlite"):

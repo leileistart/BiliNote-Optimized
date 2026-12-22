@@ -7,6 +7,25 @@ html, body, #root {
   overflow: hidden;
 }
 
+/* 路由懒加载 / Suspense 切页时 #root 会短暂只剩 html 背景，
+   这里显式给根节点上底色，暗色下不会闪白或出现「背景断裂」。 */
+#root {
+  background-color: var(--background);
+}
+
+/* 窗口底色跟随主题：暗色下即便 React 还没渲染完、或内容比窗口矮，
+   桌面端 WebView 也不会露出整块白色（用户反馈的「底部白块」）。 */
+html {
+  background-color: var(--background);
+  color-scheme: light;
+  /* 关掉滚动链式回弹，避免触控板/触摸屏把页面拉出白底 */
+  overscroll-behavior: none;
+}
+html.dark {
+  background-color: var(--background);
+  color-scheme: dark;
+}
+
 /* 滚动条跟随主题：用 CSS 变量，暗色下自动变深 */
 ::-webkit-scrollbar {
   width: 8px; /* 控制滚动条的宽度 */
@@ -154,65 +173,458 @@ html {
   }
 }
 
-/* ===== 笔记区（Markdown）跟随主题：去掉 github-markdown-light.css 的强制白底与深色文字 ===== */
-.markdown-body {
-  background-color: transparent !important;
+/* ===== 笔记阅读区：长文排版（明暗两套主题共用一套语义变量） ===== */
+.note-prose {
+  color: color-mix(in oklab, var(--foreground) 92%, transparent);
+  font-size: 15.5px;
+  line-height: 1.9;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
 }
-.dark .markdown-body {
-  color-scheme: dark;
+@media (min-width: 640px) {
+  .note-prose {
+    font-size: 16px;
+  }
 }
-.dark .markdown-body,
-.dark .markdown-body p,
-.dark .markdown-body li,
-.dark .markdown-body td,
-.dark .markdown-body th,
-.dark .markdown-body blockquote,
-.dark .markdown-body dd,
-.dark .markdown-body dt {
-  color: var(--foreground) !important;
+
+/* 中文段落：段间留白比行间更明显，读起来才有「分段」而不是糊成一片 */
+.note-prose > :first-child {
+  margin-top: 0;
 }
-.dark .markdown-body h1,
-.dark .markdown-body h2,
-.dark .markdown-body h3,
-.dark .markdown-body h4,
-.dark .markdown-body h5,
-.dark .markdown-body h6 {
-  color: var(--foreground) !important;
-  border-color: var(--border) !important;
+.note-prose p {
+  margin: 0 0 1.05em;
 }
-.dark .markdown-body a {
-  color: #58a6ff !important;
+.note-prose .note-figure-paragraph {
+  margin: 0;
 }
-.dark .markdown-body code {
-  background-color: rgba(255, 255, 255, 0.1) !important;
-  color: var(--foreground) !important;
+.note-prose p + p {
+  margin-top: 0;
 }
-.dark .markdown-body pre {
-  background-color: rgba(255, 255, 255, 0.06) !important;
+.note-prose h1,
+.note-prose h2,
+.note-prose h3,
+.note-prose h4,
+.note-prose h5,
+.note-prose h6 {
+  color: var(--foreground);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 20px;
 }
-.dark .markdown-body pre code {
-  background-color: transparent !important;
+.note-prose h1 {
+  margin: 0 0 1em;
+  font-size: 1.55rem;
 }
-.dark .markdown-body blockquote {
-  border-left-color: var(--border) !important;
-  color: var(--muted-foreground) !important;
+.note-prose h2 {
+  margin: 2.2em 0 0.7em;
+  padding-left: 0.65em;
+  border-left: 3px solid color-mix(in oklab, var(--primary) 65%, transparent);
+  font-size: 1.25rem;
 }
-.dark .markdown-body table tr {
-  background-color: transparent !important;
-  border-color: var(--border) !important;
+.note-prose h3 {
+  margin: 1.8em 0 0.6em;
+  font-size: 1.08rem;
 }
-.dark .markdown-body table th,
-.dark .markdown-body table td {
-  border-color: var(--border) !important;
+.note-prose h4 {
+  margin: 1.5em 0 0.5em;
+  font-size: 1rem;
 }
-.dark .markdown-body hr {
-  border-color: var(--border) !important;
+.note-prose h5,
+.note-prose h6 {
+  margin: 1.2em 0 0.4em;
+  font-size: 0.95rem;
 }
-.dark .markdown-body img,
-.dark .markdown-body video {
-  background-color: transparent !important;
+.note-prose h2 + p,
+.note-prose h3 + p,
+.note-prose h4 + p {
+  margin-top: 0;
 }
-.dark .markdown-body .highlight,
-.dark .markdown-body .highlight pre {
-  background-color: rgba(255, 255, 255, 0.06) !important;
+
+.note-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  transition: text-decoration-color 150ms ease;
+}
+.note-prose a:hover {
+  text-decoration-color: var(--primary);
+}
+
+.note-prose strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.note-prose ul,
+.note-prose ol {
+  margin: 0.55em 0 1.1em;
+  padding-left: 1.4em;
+}
+.note-prose ul {
+  list-style: disc;
+}
+.note-prose ol {
+  list-style: decimal;
+}
+.note-prose li {
+  margin: 0.35em 0;
+  padding-left: 0.15em;
+}
+.note-prose li::marker {
+  color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
+}
+.note-prose li > ul,
+.note-prose li > ol {
+  margin: 0.35em 0;
+}
+.note-prose .note-li-heading {
+  margin: 1.2em 0 0.5em;
+  color: var(--foreground);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.note-prose blockquote {
+  margin: 1.25em 0;
+  padding: 0.75em 1em;
+  color: color-mix(in oklab, var(--muted-foreground) 92%, var(--foreground));
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  border-left: 3px solid color-mix(in oklab, var(--primary) 35%, transparent);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.note-prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.note-prose code {
+  padding: 0.15em 0.38em;
+  border-radius: 0.375rem;
+  background: var(--muted);
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.87em;
+}
+.note-prose .note-code-block code {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
+}
+.note-code-block {
+  margin: 1.35em 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #f6f8fa;
+}
+.dark .note-code-block {
+  background: #161b22;
+}
+.note-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.85rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.note-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.3rem;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.note-code-copy:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.note-table-wrap {
+  margin: 1.35em 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.note-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.65;
+}
+.note-prose thead {
+  background: color-mix(in oklab, var(--muted) 60%, transparent);
+}
+.note-prose th {
+  padding: 0.55em 0.8em;
+  color: var(--foreground);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.note-prose td {
+  padding: 0.55em 0.8em;
+  border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  vertical-align: top;
+}
+.note-prose tbody tr:nth-child(even) {
+  background: color-mix(in oklab, var(--muted) 28%, transparent);
+}
+.note-prose hr {
+  margin: 2.2em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.note-prose .katex-display {
+  margin: 1.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}
+
+/* 问答气泡 / 简报内的紧凑正文：只缩小尺寸，颜色与结构仍由 .note-prose 决定 */
+.note-prose--compact {
+  font-size: 13.5px;
+  line-height: 1.75;
+  letter-spacing: 0;
+}
+.note-prose--compact p {
+  margin-bottom: 0.7em;
+}
+.note-prose--compact h1 {
+  margin: 0 0 0.6em;
+  font-size: 1.2rem;
+}
+.note-prose--compact h2 {
+  margin: 1.2em 0 0.45em;
+  padding-left: 0.5em;
+  font-size: 1.05rem;
+}
+.note-prose--compact h3 {
+  margin: 1em 0 0.4em;
+  font-size: 1rem;
+}
+.note-prose--compact h4 {
+  margin: 0.9em 0 0.35em;
+  font-size: 0.95rem;
+}
+.note-prose--compact ul,
+.note-prose--compact ol {
+  margin: 0.4em 0 0.7em;
+  padding-left: 1.25em;
+}
+.note-prose--compact li {
+  margin: 0.2em 0;
+}
+.note-prose--compact blockquote {
+  margin: 0.8em 0;
+  padding: 0.55em 0.8em;
+}
+.note-prose--compact .note-code-block,
+.note-prose--compact .note-table-wrap {
+  margin: 0.8em 0;
+}
+
+/* 时间戳胶囊：正文里出现多次，保持同一个视觉锚点 */
+.note-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid color-mix(in oklab, var(--primary) 25%, var(--border));
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+  vertical-align: 0.05em;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.note-time-chip:hover {
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  text-decoration: none;
+}
+
+/* ===== 正文截图：懒加载骨架 / 失败占位 / 放大提示 ===== */
+.note-prose .note-figure {
+  margin: 1.5em 0;
+}
+.note-figure-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+}
+.note-figure-button {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  line-height: 0;
+}
+.note-figure-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 520px;
+  object-fit: contain;
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+.note-figure-button:hover .note-figure-img {
+  transform: scale(1.005);
+}
+.note-figure-skeleton {
+  width: 100%;
+  height: 220px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--muted) 60%, transparent) 20%,
+    color-mix(in oklab, var(--muted) 25%, transparent) 40%,
+    color-mix(in oklab, var(--muted) 60%, transparent) 60%
+  );
+  background-size: 200% 100%;
+  animation: note-skeleton 1.4s ease-in-out infinite;
+}
+.note-figure-fallback {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1.4rem 1rem;
+  color: var(--muted-foreground);
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.note-figure-hint {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.375rem;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+  font-size: 10px;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.note-figure-button:hover .note-figure-hint,
+.note-figure-button:focus-visible .note-figure-hint {
+  opacity: 1;
+}
+.note-figure-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 65%, rgb(0 0 0 / 12%));
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.note-figure-button:hover .note-figure-overlay {
+  opacity: 1;
+}
+.note-figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+@keyframes note-skeleton {
+  0% {
+    background-position: 150% 0;
+  }
+  100% {
+    background-position: -50% 0;
+  }
+}
+
+/* ===== 灯箱：只盖住阅读区，Esc / 方向键 / 遮罩关闭 ===== */
+.note-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: rgb(8 10 14 / 88%);
+  backdrop-filter: blur(6px);
+}
+.note-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0.75rem;
+  color: rgb(255 255 255 / 72%);
+}
+.note-lightbox-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  color: rgb(255 255 255 / 80%);
+  transition: background-color 150ms ease;
+}
+.note-lightbox-icon:hover {
+  background: rgb(255 255 255 / 12%);
+}
+.note-lightbox-stage {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.5rem;
+}
+.note-lightbox-img {
+  max-width: 92vw;
+  max-height: 100%;
+  border-radius: 0.5rem;
+  object-fit: contain;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
+}
+.note-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  transition: background-color 150ms ease;
+}
+.note-lightbox-nav:hover {
+  background: rgb(255 255 255 / 22%);
+}
+.note-lightbox-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1.25rem;
+}
+.note-lightbox-foot .note-time-chip {
+  border-color: rgb(255 255 255 / 25%);
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
 }

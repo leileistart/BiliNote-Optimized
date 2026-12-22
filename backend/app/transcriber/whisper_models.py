@@ -11,13 +11,13 @@
   - 自定义：用户在 config/whisper_models.json 登记 {名称: "<repo_id 或本地路径>"}
     （JSON 持久化；Docker 下随 config 卷持久化）
 
-解析优先级（resolve）：自定义 > 内置 > 直通（含 "/" 当 repo_id；已存在目录当本地路径）。
-加载 / 下载 / 完整性检测三处统一调用 resolve，路径不再各写各的。
+解析优先级（resolve）：本地已就绪模型 > 自定义 > 内置 > 直通（含 "/" 当 repo_id；
+已存在目录当本地路径）。加载 / 下载 / 完整性检测三处统一调用 resolve，路径不再各写各的。
 """
 import json
 import os
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from app.utils.logger import get_logger
 
@@ -61,6 +61,34 @@ def hf_cache_dirname(repo_id: str) -> str:
     return "models--" + repo_id.replace("/", "--")
 
 
+def _local_dir_override(name: str) -> Optional[str]:
+    """模型名 → 已就绪的本地模型目录（没有则 None）。
+
+    延迟 import：whisper_local_models 反过来要读本模块的 BUILTIN_WHISPER_MODELS，
+    放模块顶层会循环依赖；同时这样单测隔离加载（没有真实 app 包）时也不会炸。
+    """
+    try:
+        from app.transcriber.whisper_local_models import resolve_local_model
+    except Exception:
+        return None
+    try:
+        return resolve_local_model(name)
+    except Exception as e:  # 扫描失败（权限 / 磁盘）不应影响正常下载路径
+        logger.debug(f"扫描本地 whisper 模型失败，忽略: {e}")
+        return None
+
+
+def _detected_local_names() -> List[str]:
+    try:
+        from app.transcriber.whisper_local_models import get_local_models_map
+    except Exception:
+        return []
+    try:
+        return list(get_local_models_map().keys())
+    except Exception:
+        return []
+
+
 class WhisperModelRegistry:
     """内置 + 用户自定义的 whisper 模型映射，自定义部分持久化到 JSON。"""
 
@@ -95,9 +123,16 @@ class WhisperModelRegistry:
         return self._read_custom()
 
     def visible_model_names(self) -> List[str]:
-        """给前端下拉 / 下载状态用：默认可见内置档位 + 全部自定义名称。"""
+        """给前端下拉 / 下载状态用：默认可见内置档位 + 自定义名称 + 本地已检测到的名称。
+
+        本地目录里名字不规范但有效的模型（如 `my-finetune`）也会出现在下拉里，
+        用户不用再手工「登记自定义模型」。
+        """
         names = list(DEFAULT_VISIBLE_BUILTINS)
         for name in self._read_custom():
+            if name not in names:
+                names.append(name)
+        for name in _detected_local_names():
             if name not in names:
                 names.append(name)
         return names
@@ -110,19 +145,27 @@ class WhisperModelRegistry:
             return False
 
     def resolve(self, name: str) -> str:
-        """模型名 → 可加载标识（HF repo_id 或本地路径）。
+        """模型名 → 可加载标识（本地模型目录 / HF repo_id / 本地路径）。
 
-        优先级：自定义映射 > 内置映射 > 直通（含 "/" 的 repo_id / 已存在的本地目录）。
-        无法识别时抛 ValueError。
+        优先级：本地已就绪模型 > 自定义映射 > 内置映射 > 直通。
+        「本地优先」是本地模型支持的关键：把目录路径直接交给 faster-whisper
+        （`WhisperModel(model_size_or_path=<dir>)` 命中 os.path.isdir 分支），
+        才不会退化成 HF 下载。无法识别时抛 ValueError。
         """
         name = (name or "").strip()
+        # 用户直接传了一个已存在目录
+        if name and os.path.isdir(name):
+            return name
+        local = _local_dir_override(name)
+        if local:
+            return local
         custom = self._read_custom()
         if name in custom:
             return custom[name]
         if name in BUILTIN_WHISPER_MODELS:
             return BUILTIN_WHISPER_MODELS[name]
-        # 直通：用户直接把 repo_id（含 "/"）或本地已存在目录当 model_size 传进来
-        if "/" in name or os.path.isdir(name):
+        # 直通：用户直接把 repo_id（含 "/"）当 model_size 传进来
+        if "/" in name:
             return name
         raise ValueError(
             f"未知 whisper 模型 '{name}'。内置可选: {', '.join(BUILTIN_WHISPER_MODELS)}；"

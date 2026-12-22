@@ -56,7 +56,7 @@ const ProxyConfig = () => {
   const fromEnv = !enabled && !!effective
 
   return (
-    <div className="flex flex-col gap-2 rounded border border-neutral-200 p-3">
+    <div className="flex flex-col gap-2 rounded border border-border p-3">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium">全局代理</span>
         <Switch checked={enabled} onCheckedChange={setEnabled} />

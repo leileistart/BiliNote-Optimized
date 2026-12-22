@@ -25,8 +25,8 @@ body:
     id: version
     attributes:
       label: 版本
-      description: BiliNote 版本号（README 顶部，例如 v2.1.0）
-      placeholder: v2.1.0
+      description: 书童 Pageboy 版本号（README 顶部，例如 v1.0.0）
+      placeholder: v1.0.0
     validations:
       required: true
   - type: dropdown
@@ -87,7 +87,7 @@ body:
     attributes:
       label: 提交前自查
       options:
-        - label: 我已搜索过 [Issues](https://github.com/JefferyHcool/BiliNote/issues?q=)，确认不是重复问题
+        - label: 我已搜索过 [Issues](https://github.com/leileistart/BiliNote-Optimized/issues?q=)，确认不是重复问题
           required: true
         - label: 我提供的日志中**不**包含 API key、cookie、SESSDATA 等敏感信息
           required: true

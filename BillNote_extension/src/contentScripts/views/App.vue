@@ -8,7 +8,18 @@ const platform = detectPlatform(window.location.href)
 const busy = ref(false)
 const toast = ref<{ kind: 'ok' | 'err', text: string } | null>(null)
 
-const label = computed(() => platform ? `用 BiliNote 总结这个${PLATFORM_LABELS[platform]}视频` : '')
+// 小红书是图文/视频笔记，小宇宙是播客单集，别统一叫「视频」
+const CONTENT_LABELS: Partial<Record<NonNullable<typeof platform>, string>> = {
+  xiaohongshu: '笔记',
+  xiaoyuzhou: '播客',
+}
+
+const label = computed(() => {
+  if (!platform)
+    return ''
+  const content = CONTENT_LABELS[platform] || '视频'
+  return `用 Pageboy 总结这个${PLATFORM_LABELS[platform]}${content}`
+})
 
 async function trigger() {
   if (!platform || busy.value)
@@ -52,7 +63,7 @@ async function trigger() {
       @click="trigger"
     >
       <span class="text-base">📝</span>
-      <span>{{ busy ? '提交中…' : 'BiliNote' }}</span>
+      <span>{{ busy ? '提交中…' : 'Pageboy' }}</span>
     </button>
   </div>
 </template>

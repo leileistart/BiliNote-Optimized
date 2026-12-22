@@ -17,7 +17,9 @@ SerialTaskExecutor = task_serial_executor.SerialTaskExecutor
 
 class TestTaskSerialExecutor(unittest.TestCase):
     def test_executor_runs_tasks_one_by_one(self):
-        executor = SerialTaskExecutor()
+        # 执行器已从「全局串行锁」改成线程池（默认 3 worker），
+        # 但单 worker 时应仍然严格串行 —— 这里用 max_workers=1 验证该保证。
+        executor = SerialTaskExecutor(max_workers=1)
         state_lock = threading.Lock()
         state = {"active": 0, "peak_active": 0}
 

@@ -20,13 +20,19 @@ export const HomePage: FC = () => {
       setStatus('idle')
     } else if (currentTask.status === 'SUCCESS') {
       setStatus('success')
-    } else if (currentTask.status === 'FAILED') {
+    } else if (currentTask.status === 'FAILED' || currentTask.status === 'INTERRUPTED') {
       setStatus('failed')
     } else {
       // PENDING、PARSING、DOWNLOADING、TRANSCRIBING、SUMMARIZING 等所有进行中状态
       setStatus('loading')
     }
   }, [currentTask, currentTask?.status])
+
+  // 小屏上任务开始 / 失败 / 完成时自动切到「笔记」页签，不用用户自己找结果
+  useEffect(() => {
+    if (status === 'idle') return
+    window.dispatchEvent(new CustomEvent('bilinote:show-preview'))
+  }, [status, currentTask?.id])
 
   // useEffect( () => {
   //     get_task_status('d4e87938-c066-48a0-bbd5-9bec40d53354').then(res=>{

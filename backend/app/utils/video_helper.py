@@ -4,7 +4,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 import subprocess
 import os
-import uuid
 load_dotenv()
 api_path = os.getenv("API_BASE_URL", "http://localhost")
 BACKEND_PORT= os.getenv("BACKEND_PORT", 8483)
@@ -16,15 +15,33 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 from typing import Optional
-def generate_screenshot(video_path: str, output_dir: str, timestamp: int, index: int) -> str:
-    """
-    使用 ffmpeg 生成截图，返回生成图片路径
-    """
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+def screenshot_path(
+    output_dir: str, timestamp: int, index: int, task_id: Optional[str] = None
+) -> Path:
+    """截图落盘路径：static/screenshots/{task_id}/screenshot_XXX.jpg。
 
-    filename = f"screenshot_{index:03}_{uuid.uuid4()}.jpg"
-    output_path = output_dir / filename
+    同一任务重试时按 index 同名覆盖，不再用 UUID 无限制新增文件。
+    """
+    base = Path(output_dir)
+    target_dir = base / str(task_id) if task_id else base
+    target_dir.mkdir(parents=True, exist_ok=True)
+    return target_dir / f"screenshot_{index:03}.jpg"
+
+
+def generate_screenshot(
+    video_path: str,
+    output_dir: str,
+    timestamp: int,
+    index: int,
+    task_id: Optional[str] = None,
+) -> str:
+    """
+    使用 ffmpeg 生成截图，返回生成图片路径。
+
+    失败（ffmpeg 返回非 0 / 文件不存在 / 大小为 0）时抛 RuntimeError，
+    让调用方只跳过该截图标记，而不是拿到一个坏路径写进 Markdown。
+    """
+    output_path = screenshot_path(output_dir, timestamp, index, task_id)
 
     command = [
         "ffmpeg",
@@ -41,6 +58,13 @@ def generate_screenshot(video_path: str, output_dir: str, timestamp: int, index:
 
     if result.returncode != 0:
         logger.error(f"ffmpeg failed: {result.stderr}")
+        raise RuntimeError(f"ffmpeg 生成截图失败（timestamp={timestamp}）")
+
+    try:
+        if not output_path.is_file() or output_path.stat().st_size <= 0:
+            raise RuntimeError(f"截图文件为空或不存在：{output_path}")
+    except OSError as exc:
+        raise RuntimeError(f"截图文件不可用：{output_path}") from exc
 
     return str(output_path)
 

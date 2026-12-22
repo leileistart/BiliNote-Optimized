@@ -1,9 +1,10 @@
-import { onMessage } from 'webext-bridge/background'
-import type { Settings, TaskRecord } from '~/logic/types'
+import { onMessage, sendMessage } from 'webext-bridge/background'
+import type { Platform, Settings, TaskRecord } from '~/logic/types'
 import { DEFAULT_SETTINGS, MAX_TASKS, SETTINGS_KEY, TASKS_KEY } from '~/logic/constants'
 import { detectPlatform } from '~/logic/platform'
 import { fetchBilibiliSubtitle } from '~/logic/bilibili-subtitle'
 import { normalizeVideoTitle } from '~/logic/task-display'
+import { PREFETCH_MESSAGE, attachPrefetch, awaitPagePrefetch, prefetchTarget, supportsPrefetch } from '~/logic/prefetch'
 
 // only on dev mode
 if (import.meta.hot) {
@@ -57,7 +58,14 @@ async function upsertTask(record: TaskRecord) {
 
 // ---------- 启动任务 ----------
 
-async function startTask(url: string, title?: string): Promise<{ ok: boolean, taskId?: string, error?: string }> {
+// 小红书 / 小宇宙：向页面内 content script 要预取的元信息，拿不到就回落
+async function requestPagePrefetch(platform: Platform, tabId?: number): Promise<unknown> {
+  if (!tabId || !supportsPrefetch(platform))
+    return null
+  return awaitPagePrefetch(() => sendMessage(PREFETCH_MESSAGE, {}, prefetchTarget(tabId)))
+}
+
+async function startTask(url: string, title?: string, tabId?: number): Promise<{ ok: boolean, taskId?: string, error?: string }> {
   const platform = detectPlatform(url)
   const displayTitle = normalizeVideoTitle(title)
   if (!platform)
@@ -71,29 +79,33 @@ async function startTask(url: string, title?: string): Promise<{ ok: boolean, ta
 
   // B 站：先在浏览器里抓字幕（带本地登录态 cookie），随提交带过去
   const prefetched = platform === 'bilibili' ? await fetchBilibiliSubtitle(url) : null
+  // 小红书 / 小宇宙：页面内预取的标题、音频地址、图文信息
+  const pagePrefetch = await requestPagePrefetch(platform, tabId)
 
   const formats = settings.formats || []
+  const payload = attachPrefetch({
+    video_url: url,
+    platform,
+    quality: settings.quality,
+    provider_id: settings.providerId,
+    model_name: settings.modelName,
+    // backend 同时接受 format 数组与 screenshot/link 单独布尔；从 formats 派生保持单一真相源
+    format: [...formats],
+    screenshot: formats.includes('screenshot'),
+    link: formats.includes('link'),
+    style: settings.style || undefined,
+    extras: settings.extras || undefined,
+    video_understanding: settings.video_understanding || undefined,
+    video_interval: settings.video_understanding ? settings.video_interval : undefined,
+    grid_size: settings.video_understanding ? settings.grid_size : undefined,
+    prefetched_transcript: prefetched ?? undefined,
+  }, platform, pagePrefetch)
+
   try {
     const res = await fetch(`${backend}/api/generate_note`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        video_url: url,
-        platform,
-        quality: settings.quality,
-        provider_id: settings.providerId,
-        model_name: settings.modelName,
-        // backend 同时接受 format 数组与 screenshot/link 单独布尔；从 formats 派生保持单一真相源
-        format: [...formats],
-        screenshot: formats.includes('screenshot'),
-        link: formats.includes('link'),
-        style: settings.style || undefined,
-        extras: settings.extras || undefined,
-        video_understanding: settings.video_understanding || undefined,
-        video_interval: settings.video_understanding ? settings.video_interval : undefined,
-        grid_size: settings.video_understanding ? settings.grid_size : undefined,
-        prefetched_transcript: prefetched ?? undefined,
-      }),
+      body: JSON.stringify(payload),
     })
     if (!res.ok)
       return { ok: false, error: `HTTP ${res.status}` }
@@ -133,7 +145,7 @@ async function openSidePanelInTab(tabId?: number) {
 // ---------- 消息桥 ----------
 
 onMessage<{ url: string; title?: string }, 'bilinote-start'>('bilinote-start', async ({ data, sender }) => {
-  const result = await startTask(data.url, data.title)
+  const result = await startTask(data.url, data.title, sender?.tabId)
   // 成功就把侧边栏拉起来给用户看进度
   if (result.ok)
     await openSidePanelInTab(sender?.tabId)
@@ -143,13 +155,13 @@ onMessage<{ url: string; title?: string }, 'bilinote-start'>('bilinote-start', a
 // ---------- 安装时事件 ----------
 
 browser.runtime.onInstalled.addListener(() => {
-  console.log('BiliNote extension installed')
+  console.log('Pageboy extension installed')
 
-  // 右键菜单：在视频页或视频链接上"用 BiliNote 总结"
+  // 右键菜单：在视频页或视频链接上"用 Pageboy 总结"
   try {
     browser.contextMenus.create({
       id: 'bilinote-summarize-page',
-      title: '用 BiliNote 总结此视频',
+      title: '用 Pageboy 总结此视频',
       contexts: ['page', 'link', 'video'],
       documentUrlPatterns: [
         '*://*.bilibili.com/*',
@@ -157,6 +169,10 @@ browser.runtime.onInstalled.addListener(() => {
         '*://youtu.be/*',
         '*://*.douyin.com/*',
         '*://*.kuaishou.com/*',
+        '*://*.xiaohongshu.com/*',
+        '*://*.xhslink.com/*',
+        '*://*.xiaoyuzhoufm.com/*',
+        '*://*.xyzfm.link/*',
       ],
     })
   }
@@ -171,7 +187,7 @@ browser.contextMenus?.onClicked.addListener(async (info, tab) => {
   const url = info.linkUrl || tab?.url
   if (!url)
     return
-  const result = await startTask(url, tab?.title)
+  const result = await startTask(url, tab?.title, tab?.id)
   if (result.ok)
     await openSidePanelInTab(tab?.id)
   else

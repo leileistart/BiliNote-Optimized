@@ -4,6 +4,9 @@ import {
   HardDriveDownload,
   Info,
   Activity,
+  Laptop,
+  Library,
+  Smartphone,
 } from 'lucide-react'
 import MenuBar, { IMenuProps } from '@/pages/SettingPage/components/menuBar.tsx'
 
@@ -27,6 +30,18 @@ const Menu = () => {
       icon: <HardDriveDownload />,
       path: '/settings/download',
     },
+    {
+      id: 'mobile-capture',
+      name: '手机投递',
+      icon: <Smartphone />,
+      path: '/settings/mobile-capture',
+    },
+    {
+      id: 'knowledge',
+      name: '知识库',
+      icon: <Library />,
+      path: '/settings/knowledge',
+    },
     // //其他配置
     // {
     //   id: 'prompt',
@@ -34,6 +49,12 @@ const Menu = () => {
     //   icon: <SquareChevronRight />,
     //   path: '/settings/prompt',
     // },
+    {
+      id: 'desktop',
+      name: '桌面端',
+      icon: <Laptop />,
+      path: '/settings/desktop',
+    },
     {
       id: 'monitor',
       name: '部署监控',

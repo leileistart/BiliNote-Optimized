@@ -1,32 +1,16 @@
 import os
 import shutil
 from pathlib import Path
+from typing import Optional
 
-# ── Windows GPU: 在导入 ctranslate2/faster_whisper 之前注册 cuDNN DLL 路径 ──
-# nvidia-cudnn-cu12 把 DLL 装在 site-packages/nvidia/cudnn/bin/，
-# 但 Python 不会自动把这个目录加入 DLL 搜索路径，导致 ctranslate2 找不到
-# cudnn_ops64_9.dll → GPU 转写崩溃。
-# 必须同时用 os.add_dll_directory 和 PATH 两种方式注册：
-#   - add_dll_directory 是 Python 3.8+ 推荐方式
-#   - PATH 是传统方式，ctranslate2 的 C 扩展加载 DLL 时依赖它
-if os.name == "nt":
-    # ctranslate2 的 CUDA 推理同时依赖 cuDNN(cudnn_ops64_9.dll)、
-    # CUDA 运行时(cudart64_12.dll)、cuBLAS(cublas64_12.dll)。
-    # 这三个 DLL 分别由 nvidia-cudnn-cu12 / nvidia-cuda-runtime-cu12 /
-    # nvidia-cublas-cu12 提供，装在 site-packages/nvidia/<pkg>/bin/ 下，
-    # Python 不会自动加入 DLL 搜索路径，必须逐个注册，否则 ctranslate2
-    # 找不到 cudnn_ops64_9.dll 会直接崩溃。
-    try:
-        import nvidia
-        _nvidia_root = nvidia.__path__[0]
-        for _pkg in ("cudnn", "cuda_runtime", "cublas"):
-            _pkg_path = os.path.join(_nvidia_root, _pkg)
-            _bin = os.path.join(_pkg_path, "bin")
-            if os.path.isdir(_bin):
-                os.add_dll_directory(_bin)
-                os.environ["PATH"] = _bin + os.pathsep + os.environ.get("PATH", "")
-    except (ImportError, OSError):
-        pass  # nvidia CUDA 包未安装，后续 GPU 加载会回退 CPU
+# ── Windows GPU：在导入 ctranslate2 / faster_whisper 之前注册 cuDNN / cuBLAS 的 DLL 目录 ──
+# 缺 DLL 时 ctranslate2 会在首次推理时**原生崩溃**（0xC0000409，整个后端退出），
+# Python 的 try/except 拦不住。这里的注册只解决「找得到」的问题（随包 _internal、
+# site-packages/nvidia、系统安装目录、PATH 都汇总到 cuda_runtime 里）；
+# 「这次到底该不该用 GPU」由 whisper_device.resolve_device 统一决定。
+from app.utils.cuda_runtime import register_dll_dirs as _register_cuda_dll_dirs
+
+_register_cuda_dll_dirs()
 
 from faster_whisper import WhisperModel
 
@@ -38,9 +22,10 @@ from app.transcriber.whisper_models import (
     is_local_target,
     hf_cache_dirname,
 )
-from app.utils.env_checker import is_cuda_available, is_torch_installed
+from app.transcriber.whisper_device import resolve_device
+from app.utils import safe_mode
 from app.utils.logger import get_logger
-from app.utils.path_helper import get_model_dir
+from app.transcriber.whisper_local_models import get_effective_dir
 
 from events import transcription_finished
 
@@ -63,36 +48,55 @@ class WhisperTranscriber(Transcriber):
     def __init__(
             self,
             model_size: str = "base",
-            device: str = 'cpu',
+            device: Optional[str] = None,
             compute_type: str = None,
             cpu_threads: int = 1,
     ):
-        if device == 'cpu' or device is None:
-            self.device = 'cpu'
+        # 设备必须在创建 WhisperModel **之前**定好：缺 cuDNN 时的崩溃发生在 ctranslate2
+        # 原生层（0xC0000409，进程直接退出），创建成功后再回退 CPU 已经来不及。
+        #   WHISPER_DEVICE=auto（默认）→ 只在 CUDA 运行库预检通过时用 GPU
+        #   WHISPER_DEVICE=cpu        → 始终 CPU
+        #   WHISPER_DEVICE=cuda       → 强制 GPU；预检不过抛 WhisperDeviceError（中文），
+        #                               本次任务失败但后端存活，不会原生崩溃
+        resolution = resolve_device(device)
+        self.device_info = resolution
+        self.device = resolution["device"]
+        logger.info(f"Whisper 运行设备：{self.device}（{resolution['reason']}）")
+
+        # 安全模式（上次异常退出后自动开启）：用最小档位先把流程跑通，
+        # 用户确认硬件没问题后在设置页点「重新启用 GPU」即可恢复原档位。
+        safe = resolution.get("safe_mode") or {}
+        if safe.get("active") and self.device != "cuda" and model_size != safe_mode.SAFE_MODE_MODEL_SIZE:
+            logger.warning(
+                f"安全模式生效：模型档位 {model_size} → {safe_mode.SAFE_MODE_MODEL_SIZE}（CPU 转写）"
+            )
+            self.model_size = safe_mode.SAFE_MODE_MODEL_SIZE
         else:
-            self.device = "cuda" if self.is_cuda() else "cpu"
-            if device == 'cuda' and self.device == 'cpu':
-                logger.warning('没有 cuda 使用 cpu进行计算')
+            self.model_size = model_size
 
         self.compute_type = compute_type or ("float16" if self.device == "cuda" else "int8")
-        self.model_size = model_size
 
-        model_dir = get_model_dir("whisper")
+        # 「本地模型目录」可在设置页配置（设置项 > WHISPER_MODEL_DIR > %APPDATA%/backend 默认），
+        # 下载 / HF cache 判定都用这个目录，用户已有目录里的模型才不会被无视。
+        model_dir = get_effective_dir()
         try:
-            self.model = self._build_model(model_size, model_dir)
+            self.model = self._build_model(self.model_size, model_dir)
         except Exception as e:
             if self.device == "cuda":
-                # Windows 本地部署常因系统缺 cuDNN 导致 GPU 加载失败，
-                # 自动回退 CPU 以保证可用，而不是反复重试 GPU。
-                logger.warning(f"GPU 加载 whisper-{model_size} 失败：{e}；自动回退 CPU")
+                # 探测已通过仍失败（DLL 版本不匹配 / 显存不足等）→ 第二道防线：回退 CPU，
+                # 并记录 7 天冷却，避免下次任务又自动尝试 GPU 把进程带走。
+                logger.warning(f"GPU 加载 whisper-{self.model_size} 失败：{e}；自动回退 CPU")
+                safe_mode.record_gpu_failure(f"GPU 加载 whisper-{self.model_size} 失败：{e}")
                 self.device = "cpu"
                 self.compute_type = "int8"
-                self.model = self._build_model(model_size, model_dir)
+                self.device_info = {**self.device_info, "device": "cpu",
+                                    "reason": f"GPU 加载失败，已回退 CPU：{e}"}
+                self.model = self._build_model(self.model_size, model_dir)
             else:
                 # 自愈：损坏 / 截断 / 半成品 cache → 删掉对应 HF cache 重下一次
-                logger.warning(f"加载 whisper-{model_size} 失败：{e}；清理 cache 后重新下载")
-                self._purge_cache(model_dir, model_size)
-                self.model = self._build_model(model_size, model_dir)
+                logger.warning(f"加载 whisper-{self.model_size} 失败：{e}；清理 cache 后重新下载")
+                self._purge_cache(model_dir, self.model_size)
+                self.model = self._build_model(self.model_size, model_dir)
 
     def _build_model(self, model_size: str, model_dir: str) -> WhisperModel:
         # resolve 把模型名映射成可加载标识：内置 size→Systran repo_id、自定义映射、
@@ -130,41 +134,22 @@ class WhisperTranscriber(Transcriber):
             if path.exists():
                 logger.info(f"清理损坏 cache: {path}")
                 shutil.rmtree(path, ignore_errors=True)
-    @staticmethod
-    def is_torch_installed() -> bool:
-        try:
-            import torch
-            return True
-        except ImportError:
-            return False
-
-    @staticmethod
-    def is_cuda() -> bool:
-        try:
-            if is_cuda_available():
-                logger.info(" CUDA 可用，使用 GPU")
-                return True
-            elif is_torch_installed():
-                logger.warning(" 只装了 torch，但没有 CUDA，用 CPU")
-                return False
-            else:
-                logger.warning(" 还没有安装 torch，请先安装")
-                return False
-
-        except ImportError:
-            return False
 
     @timeit
-    def transcript(self, file_path: str, on_progress=None) -> TranscriptResult:
+    def transcript(self, file_path: str, on_progress=None, language: Optional[str] = None) -> TranscriptResult:
         """转写音频，支持进度回调。
 
         :param file_path: 音频文件路径
         :param on_progress: 可选回调，签名 (percent: int, current_sec: float, total_sec: float)
                             percent 为 0-100 的整数。仅在百分比变化时调用，避免刷屏。
+        :param language: 可选语言（zh / en / ja ...）；None / auto 交给模型自动识别。
         """
         try:
 
-            segments_raw, info = self.model.transcribe(file_path)
+            transcribe_kwargs = {}
+            if language and str(language).strip().lower() not in ("auto", "none"):
+                transcribe_kwargs["language"] = str(language).strip()
+            segments_raw, info = self.model.transcribe(file_path, **transcribe_kwargs)
             duration = getattr(info, "duration", 0) or 0
 
             segments = []
