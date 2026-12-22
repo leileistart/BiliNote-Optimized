@@ -40,6 +40,8 @@ class KnowledgeExport(Base):
     # 单篇笔记为 documents.document_id；简报 / 周报为 briefing:daily:... / briefing:weekly:...
     document_id = Column(String, nullable=False)
     file_path = Column(String, nullable=False, default="")
+    # 书面原文文件路径（第二份产物），失败 / 未生成时为空
+    verbatim_file_path = Column(String(512), nullable=False, default="")
     exported_at = Column(DateTime, server_default=func.now())
     # success / partial_update / conflict / failed / skipped（简报 0 篇）
     status = Column(String, nullable=False)

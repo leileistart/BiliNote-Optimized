@@ -30,6 +30,7 @@ _TASK_FILE_SUFFIXES = (
     "_transcript.json",       # 转写 / 字幕缓存
     "_audio.json",            # 音频元信息缓存
     "_markdown.md",           # Markdown 缓存
+    ".verbatim.md",           # 书面原文全文
     ".stream.md",             # 流式输出
     ".gpt.checkpoint.json",   # 长文分段断点
 )
@@ -119,12 +120,20 @@ def artifact_summary(task_id: str, root=None) -> dict:
     except OSError:
         draft = False
 
+    verbatim = False
+    verbatim_path = base / f"{task_id}.verbatim.md"
+    try:
+        verbatim = verbatim_path.is_file() and verbatim_path.stat().st_size > 0
+    except OSError:
+        verbatim = False
+
     return {
         "audio": audio,
         "transcript": transcript_segments > 0,
         "transcript_segments": transcript_segments,
         "chapters": chapters,
         "draft": draft,
+        "verbatim": verbatim,
         "result": (base / f"{task_id}.json").is_file(),
     }
 

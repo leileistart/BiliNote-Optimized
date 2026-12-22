@@ -46,7 +46,13 @@ const NoteCompletionBar: FC<{ task: Task }> = ({ task }) => {
     setExporting(true)
     try {
       const record = await exportNoteToVault(task.id)
-      toast.success(record?.file_path ? `已加入知识库：${record.file_path}` : '已加入知识库')
+      const summaryPath = record?.file_path || ''
+      const verbatimPath = record?.verbatim_file_path || ''
+      toast.success(
+        summaryPath
+          ? `已加入知识库：${summaryPath}${verbatimPath ? `；原文：${verbatimPath}` : ''}`
+          : '已加入知识库',
+      )
     } catch (error: any) {
       toast.error(
         error?.msg || error?.message || '加入知识库失败，请先在「设置 → 知识库」配置存放路径'

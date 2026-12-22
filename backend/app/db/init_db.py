@@ -30,8 +30,10 @@ def init_db():
     from app.db.knowledge_migrations import (
         backfill_document_note_style,
         ensure_documents_compat_columns,
+        ensure_knowledge_export_columns,
     )
     ensure_documents_compat_columns(engine)
+    ensure_knowledge_export_columns(engine)
     # 老文档没有类型/深度时，从关联任务的参数快照回填；失败保留 NULL。
     backfill_document_note_style(engine)
 

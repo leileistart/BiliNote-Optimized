@@ -64,3 +64,12 @@ export const get_task_status = async (task_id: string): Promise<any> => {
   // （尤其不能弹后端的原始英文异常）。错误展示统一交给进度面板的一行中文提示。
   return await request.get('/task_status/' + task_id, { suppressToast: true })
 }
+
+/** 只重跑书面原文，不重新生成总结 */
+export const retryVerbatim = async (taskId: string): Promise<any> => {
+  return await request.post(
+    `/tasks/${encodeURIComponent(taskId)}/retry_verbatim`,
+    undefined,
+    { suppressToast: true },
+  )
+}

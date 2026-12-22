@@ -12,6 +12,7 @@ import {
   ListTree,
   Loader2,
   MessageSquare,
+  RotateCcw,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
@@ -19,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatDuration, platformClass, platformLabel, statusClass, taskGroup } from '@/lib/workspace'
 import { statusText } from '@/lib/taskPhases'
+import { TRANSCRIPT_BUTTON_NARROW_LABEL, verbatimTabView } from '@/lib/verbatim'
 import {
   mediaTypeLabel,
   noteDepthLabel,
@@ -69,6 +71,14 @@ interface NoteHeaderProps {
   onOpenToc?: () => void
   onAddToKnowledge?: () => void
   addingToKnowledge?: boolean
+  /** 书面原文状态：ok/partial/failed/skipped；决定是否出现「总结 / 书面原文」切换 */
+  verbatimStatus?: string
+  viewTab?: 'summary' | 'verbatim'
+  onViewTabChange?: (tab: 'summary' | 'verbatim') => void
+  onRetryVerbatim?: () => void
+  retryingVerbatim?: boolean
+  /** 生成中：原文 tab 显示为禁用 + spinner，而不是整页只剩进度条 */
+  verbatimGenerating?: boolean
 }
 
 const MetaChip = ({
@@ -118,6 +128,12 @@ export function MarkdownHeader({
   onOpenToc,
   onAddToKnowledge,
   addingToKnowledge,
+  verbatimStatus,
+  viewTab = 'summary',
+  onViewTabChange,
+  onRetryVerbatim,
+  retryingVerbatim,
+  verbatimGenerating,
 }: NoteHeaderProps) {
   const [copied, setCopied] = useState(false)
 
@@ -151,6 +167,10 @@ export function MarkdownHeader({
   const createdText = formatDateTime(typeof createAt === 'string' ? createAt : createAt?.toISOString())
   const statusTextValue = status ? statusText(status) : ''
   const group = status ? taskGroup(status) : 'success'
+
+  const verbatimTab = verbatimTabView({ status: verbatimStatus, generating: verbatimGenerating, viewTab })
+  const showVerbatimTab = verbatimTab.visible
+  const verbatimFailed = verbatimStatus === 'failed'
 
   const actionButtonClass = 'h-8 shrink-0 gap-1 px-2 text-xs'
   const actionLabelClass = 'hidden sm:inline'
@@ -219,6 +239,58 @@ export function MarkdownHeader({
 
         {/* 小屏单独一行并允许横向滑动，保证每个操作都点得到 */}
         <div className="flex w-full items-center gap-1 overflow-x-auto pb-0.5 sm:ml-auto sm:w-auto sm:overflow-visible sm:pb-0">
+          {showVerbatimTab && onViewTabChange && (
+            <div className="bg-muted mr-1 flex shrink-0 items-center rounded-md p-0.5">
+              <button
+                type="button"
+                onClick={() => onViewTabChange('summary')}
+                className={cn(
+                  'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  viewTab === 'summary'
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                总结
+              </button>
+              <button
+                type="button"
+                onClick={() => !verbatimTab.disabled && onViewTabChange('verbatim')}
+                disabled={verbatimTab.disabled}
+                title={verbatimTab.hint}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                  viewTab === 'verbatim'
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                  verbatimTab.disabled && 'cursor-not-allowed opacity-50',
+                )}
+              >
+                {verbatimTab.spinner && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span className="hidden sm:inline">{verbatimTab.label}</span>
+                <span className="sm:hidden">{verbatimTab.narrowLabel}</span>
+              </button>
+            </div>
+          )}
+
+          {verbatimFailed && onRetryVerbatim && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={actionButtonClass}
+              onClick={onRetryVerbatim}
+              disabled={retryingVerbatim}
+              title="重试生成书面原文"
+            >
+              {retryingVerbatim ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RotateCcw className="h-4 w-4" />
+              )}
+              <span>重试原文</span>
+            </Button>
+          )}
+
           {showTocButton && onOpenToc && (
             <Button variant="ghost" size="sm" className={actionButtonClass} onClick={onOpenToc} title="打开目录">
               <ListTree className="h-4 w-4" />
@@ -226,27 +298,29 @@ export function MarkdownHeader({
             </Button>
           )}
 
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  onClick={() => setViewMode(viewMode === 'preview' ? 'map' : 'preview')}
-                  variant={viewMode === 'map' ? 'default' : 'ghost'}
-                  size="sm"
-                  className={actionButtonClass}
-                >
-                  <BrainCircuit className="h-4 w-4" />
-                  <span className={actionLabelClass}>{viewMode === 'preview' ? '思维导图' : '正文'}</span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>切换思维导图</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          {verbatimTab.showMindmap && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={() => setViewMode(viewMode === 'preview' ? 'map' : 'preview')}
+                    variant={viewMode === 'map' ? 'default' : 'ghost'}
+                    size="sm"
+                    className={actionButtonClass}
+                  >
+                    <BrainCircuit className="h-4 w-4" />
+                    <span className={actionLabelClass}>{viewMode === 'preview' ? '思维导图' : '正文'}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>切换思维导图</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
 
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={handleCopy} variant="ghost" size="sm" className={actionButtonClass}>
+                <Button onClick={handleCopy} variant="ghost" size="sm" className={actionButtonClass} disabled={verbatimGenerating}>
                   <Copy className="h-4 w-4" />
                   <span className={actionLabelClass}>{copied ? '已复制' : '复制 Markdown'}</span>
                 </Button>
@@ -258,7 +332,7 @@ export function MarkdownHeader({
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={onDownload} variant="ghost" size="sm" className={actionButtonClass}>
+                <Button onClick={onDownload} variant="ghost" size="sm" className={actionButtonClass} disabled={verbatimGenerating}>
                   <Download className="h-4 w-4" />
                   <span className={actionLabelClass}>导出 .md</span>
                 </Button>
@@ -276,7 +350,7 @@ export function MarkdownHeader({
                     variant="ghost"
                     size="sm"
                     className={actionButtonClass}
-                    disabled={addingToKnowledge}
+                    disabled={addingToKnowledge || verbatimGenerating}
                   >
                     {addingToKnowledge ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -300,9 +374,11 @@ export function MarkdownHeader({
                     variant={showTranscribe ? 'default' : 'ghost'}
                     size="sm"
                     className={actionButtonClass}
+                    disabled={verbatimGenerating}
                   >
                     <span className={actionLabelClass}>原文参照</span>
-                    <span className="sm:hidden">原文</span>
+                    {/* 窄屏下原文 tab 已占用「原文」，这里用「转写」避免两个按钮同名 */}
+                    <span className="sm:hidden">{TRANSCRIPT_BUTTON_NARROW_LABEL}</span>
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>对照转写原文</TooltipContent>
@@ -319,12 +395,13 @@ export function MarkdownHeader({
                     variant={showChat ? 'default' : 'ghost'}
                     size="sm"
                     className={actionButtonClass}
+                    disabled={verbatimGenerating}
                   >
                     <MessageSquare className="h-4 w-4" />
                     <span className={actionLabelClass}>AI 问答</span>
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>基于笔记内容的 AI 问答</TooltipContent>
+                <TooltipContent>基于总结内容的 AI 问答（不包含书面原文）</TooltipContent>
               </Tooltip>
             </TooltipProvider>
           )}

@@ -34,6 +34,9 @@ class Document(Base):
     language = Column(String, nullable=True)
     summary = Column(Text, nullable=True)
     content = Column(Text, nullable=True)        # Markdown 正文
+    # 书面原文（第二份产物）：正文 + 状态（ok/partial/failed/skipped）
+    verbatim_content = Column(Text, nullable=True)
+    verbatim_status = Column(String(16), nullable=True)
     favorite = Column(Boolean, nullable=False, default=False, index=True)
     # ---- 笔记类型 / 深度（P1 收尾，老库由迁移补列；回填失败保留 NULL）----
     note_style_type = Column(String(32), nullable=True, default="general")

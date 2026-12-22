@@ -173,6 +173,28 @@ def retry_task(task_id: str, background_tasks: BackgroundTasks):
         return R.error(msg=f"重试任务失败：{e}", code=500)
 
 
+@router.post("/{task_id}/retry_verbatim")
+def retry_verbatim_task(task_id: str):
+    """只重跑书面原文，不重新生成总结。"""
+    from app.services.verbatim.retry import VerbatimRetryError, retry_verbatim
+
+    if task_run_registry.is_running(task_id):
+        return R.error(msg="任务正在执行中，请稍后再试", code=409)
+    token = task_run_registry.try_acquire(task_id)
+    if token is None:
+        return R.error(msg="任务正在执行中，请稍后再试", code=409)
+    try:
+        payload = retry_verbatim(task_id)
+        return R.success({"task_id": task_id, "verbatim": payload}, msg="书面原文已重新生成")
+    except VerbatimRetryError as e:
+        return R.error(msg=str(e), code=e.code)
+    except Exception as e:
+        logger.exception(f"重跑书面原文失败 (task_id={task_id})")
+        return R.error(msg=f"重跑书面原文失败：{e}", code=500)
+    finally:
+        task_run_registry.release(task_id, token)
+
+
 @router.delete("/{task_id}")
 def delete_task(task_id: str):
     try:

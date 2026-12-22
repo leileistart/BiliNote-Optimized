@@ -354,6 +354,19 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
     style: firstString(raw.style) || undefined,
     noteStyleType: firstString(raw.note_style_type, raw.noteStyleType) || undefined,
     noteDepth: firstString(raw.note_depth, raw.noteDepth) || undefined,
+    verbatimContent: firstString(raw.verbatim_content, raw.verbatimContent) || undefined,
+    verbatimStatus:
+      firstString(raw.verbatim_status, raw.verbatimStatus) ||
+      (raw.has_verbatim ? 'ok' : undefined),
+    hasVerbatim: boolValue(raw.has_verbatim, Boolean(raw.verbatim_content)),
+    verbatimWarnings: Array.isArray(raw.verbatim_warnings)
+      ? raw.verbatim_warnings.map((item: any) => firstString(item)).filter(Boolean)
+      : undefined,
+    verbatimRatio: firstNumber(raw.verbatim_ratio),
+    verbatimDegradedBlocks: Array.isArray(raw.verbatim_degraded_blocks)
+      ? raw.verbatim_degraded_blocks.filter((item: any) => typeof item === 'number')
+      : undefined,
+    verbatimFilePath: firstString(raw.verbatim_file_path) || undefined,
     segments: normalizeSegments(raw),
     tags,
     source: 'server',
@@ -476,6 +489,20 @@ export const documentToViewTask = (doc: WorkspaceDocument): NoteViewTask => ({
   createdAt: doc.createdAt,
   platform: doc.platform,
   mediaType: doc.mediaType,
+  verbatim:
+    doc.verbatimContent || doc.verbatimStatus
+      ? {
+          status: doc.verbatimStatus || 'ok',
+          markdown: doc.verbatimContent || '',
+          // 有状态但没有正文：说明原文超过内联上限，只保存在服务端文件里
+          markdown_omitted:
+            !doc.verbatimContent && ['ok', 'partial'].includes(doc.verbatimStatus || ''),
+          file: doc.verbatimFilePath || '',
+          ratio: doc.verbatimRatio,
+          degraded_blocks: doc.verbatimDegradedBlocks,
+          qa: doc.verbatimWarnings?.length ? { warnings: doc.verbatimWarnings } : undefined,
+        }
+      : undefined,
   formData: {
     video_url: doc.videoUrl || '',
     platform: doc.platform,

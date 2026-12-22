@@ -43,10 +43,16 @@ from app.models.model_config import ModelConfig
 from app.models.notes_model import AudioDownloadResult, NoteResult
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.services.constant import SUPPORT_PLATFORM_MAP
+from app.services.note_density import check_note_density, density_warnings
 from app.services.provider import ProviderService
 from app.services.task_event_bus import TaskEventBus
 from app.services.task_run_registry import task_run_registry
-from app.services.task_storage import write_note_result
+from app.services.task_storage import atomic_write_json, write_note_result
+from app.services.verbatim import VerbatimGenerator
+from app.services.verbatim.store import (
+    write_block_artifacts,
+    write_verbatim_file,
+)
 from app.transcriber.base import Transcriber
 from app.transcriber.transcriber_provider import get_transcriber, _transcribers
 from app.utils.note_helper import replace_content_markers, prepend_source_link
@@ -82,6 +88,10 @@ STREAM_FLUSH_SECONDS = float(os.getenv("STREAM_FLUSH_SECONDS", "2"))
 # 长视频章节摘要失败比例超过该阈值时，任务不能判 SUCCESS：
 # 缺口太大意味着笔记不可信，宁可显式失败（笔记草稿与章节卡仍保留，可只重跑失败章节）。
 LONG_VIDEO_FAILED_CHAPTER_RATIO = float(os.getenv("LONG_VIDEO_FAILED_CHAPTER_RATIO", "0.3"))
+
+# 书面原文：转写太短没有整理价值；超过上限会超出模型上下文，直接跳过并提示
+VERBATIM_MIN_SOURCE_CHARS = int(os.getenv("VERBATIM_MIN_SOURCE_CHARS", "200"))
+VERBATIM_MAX_SOURCE_CHARS = int(os.getenv("VERBATIM_MAX_SOURCE_CHARS", "150000"))
 
 # 图文笔记：模型偶尔仍会输出时间戳 / 截图标记，这里统一清掉
 # （图文没有时间轴，截图标记也没有对应视频帧）。
@@ -350,6 +360,10 @@ class NoteGenerator:
         self._task_id: Optional[str] = None
         # 长视频分层摘要的降级信息（失败章节 / warnings / 失败比例）
         self._long_video_degradation: Optional[dict] = None
+        # 长视频提纲章节（供书面原文沿用同一套章节边界）
+        self._long_video_chapters: list = []
+        # 密度校验结构化结果（出稿后跑一次，只写 warnings 不判失败）
+        self._density_result: Optional[dict] = None
         logger.info("NoteGenerator 初始化完成")
 
 
@@ -408,6 +422,8 @@ class NoteGenerator:
         self._run_token = run_token
         self._task_id = task_id
         self._long_video_degradation = None
+        self._long_video_chapters = []
+        self._density_result = None
 
         try:
             logger.info(f"开始生成笔记 (task_id={task_id})")
@@ -658,12 +674,39 @@ class NoteGenerator:
                 )
 
             markdown = prepend_source_link(markdown, str(video_url))
+
+            # 4.5 出稿后密度校验：失败只写 warnings / 日志，不阻断任务
+            self._density_result = self._run_density_check(
+                task_id=task_id,
+                markdown=markdown,
+                transcript=transcript,
+                audio_meta=audio_meta,
+                note_depth=note_depth or quality_tier,
+            )
+
+            # 4.6 书面原文：默认每次生成；失败不阻断任务，只标记 status=failed 供单独重试
+            verbatim = self._generate_verbatim(
+                task_id=task_id,
+                transcript=transcript,
+                audio_meta=audio_meta,
+                gpt=gpt,
+                summary_markdown=markdown,
+            )
+
+            # 4.7 采集阶段的跳过说明前置到正文最前；放在密度校验与书面原文之后，
+            #     避免这类运维提示污染两者的输入
             skip_notes = [
                 note for note in (screenshot_skip_reason, video_understanding_skip_reason) if note
             ]
             if skip_notes:
                 markdown = "\n\n".join(skip_notes) + "\n\n" + markdown
-            result = NoteResult(markdown=markdown, transcript=transcript, audio_meta=audio_meta)
+
+            result = NoteResult(
+                markdown=markdown,
+                transcript=transcript,
+                audio_meta=audio_meta,
+                verbatim=verbatim,
+            )
 
             # 5. 先原子写结果文件，再写 SUCCESS：避免「状态成功但结果文件不存在」。
             self._update_status(task_id, TaskStatus.SUMMARIZING, sub="SUMMARIZE_DONE")
@@ -696,6 +739,13 @@ class NoteGenerator:
             # 6. 完成：长视频若有章节没生成完整，先看缺口比例再决定终态
             degradation = self._long_video_degradation or {}
             warnings = list(degradation.get("warnings") or [])
+            if self._density_result is not None:
+                warnings.extend(density_warnings(self._density_result))
+            verbatim_status = (verbatim or {}).get("status")
+            if verbatim_status == "partial":
+                warnings.append("书面原文部分段落自动整理失败，已用轻度清洗兜底")
+            elif verbatim_status == "failed":
+                warnings.append("书面原文生成失败，可在阅读页点「重试」单独补生成")
             failed_ratio = float(degradation.get("failed_ratio") or 0.0)
             if should_fail_for_degradation(degradation):
                 message = (
@@ -1562,6 +1612,201 @@ class NoteGenerator:
             lines.append(f"> 本篇笔记共 {len(images) + truncated} 张图，仅保留前 {len(images)} 张。")
         return text + "\n" + "\n".join(lines)
 
+    def _run_density_check(
+        self,
+        *,
+        task_id: str,
+        markdown: str,
+        transcript: TranscriptResult,
+        audio_meta: AudioDownloadResult,
+        note_depth: Optional[str] = None,
+    ) -> Optional[dict]:
+        """出稿后跑一次密度校验；异常与不通过都不影响任务终态。"""
+        try:
+            transcript_text = str(getattr(transcript, "full_text", "") or "")
+            if not transcript_text:
+                transcript_text = "\n".join(
+                    str(getattr(seg, "text", "") or "") for seg in (transcript.segments or [])
+                )
+            result = check_note_density(
+                markdown,
+                transcript_text=transcript_text,
+                duration_seconds=float(getattr(audio_meta, "duration", 0) or 0),
+                note_depth=note_depth,
+                require_quotes=(getattr(audio_meta, "media_type", "video") or "video") != "images",
+            )
+            try:
+                target = NOTE_OUTPUT_DIR / "artifacts" / task_id / "density.json"
+                atomic_write_json(target, result)
+            except Exception as exc:
+                logger.warning(f"密度校验结果落盘失败 (task_id={task_id})：{exc}")
+            if not result.get("passed"):
+                logger.warning(
+                    f"密度校验未通过 (task_id={task_id}, {result.get('violation_count')} 项)："
+                    f"{'；'.join((result.get('warnings') or [])[:4])}"
+                )
+                self._emit_event(
+                    task_id, "warning", TaskStatus.SAVING.value,
+                    sub="DENSITY_CHECK",
+                    message=f"密度校验发现 {result.get('violation_count')} 处问题，已写入 warnings",
+                )
+            else:
+                logger.info(f"密度校验通过 (task_id={task_id})")
+            return result
+        except Exception as exc:
+            logger.warning(f"密度校验执行失败（忽略，不影响笔记）(task_id={task_id})：{exc}")
+            return None
+
+    def _generate_verbatim(
+        self,
+        *,
+        task_id: str,
+        transcript: TranscriptResult,
+        audio_meta: AudioDownloadResult,
+        gpt: GPT,
+        summary_markdown: str,
+    ) -> dict:
+        """生成书面原文。任何异常都收敛为 status=failed，绝不向上抛。"""
+        enabled = os.getenv("NOTE_VERBATIM_ENABLED", "true").strip().lower()
+        if enabled in ("0", "false", "no", "off"):
+            return self._verbatim_skipped("disabled", "书面原文已通过 NOTE_VERBATIM_ENABLED 关闭")
+
+        if (getattr(audio_meta, "media_type", "video") or "video") == "images":
+            return self._verbatim_skipped("images", "图文笔记本身已是文字，不重复生成书面原文")
+
+        source_text = str(getattr(transcript, "full_text", "") or "")
+        if not source_text.strip():
+            source_text = "\n".join(
+                str(getattr(seg, "text", "") or "") for seg in (transcript.segments or [])
+            )
+        source_len = len(source_text.strip())
+        if source_len < VERBATIM_MIN_SOURCE_CHARS:
+            return self._verbatim_skipped(
+                "source_too_short", f"转写仅 {source_len} 字，低于 {VERBATIM_MIN_SOURCE_CHARS} 字下限"
+            )
+        if source_len > VERBATIM_MAX_SOURCE_CHARS:
+            return self._verbatim_skipped(
+                "over_limit",
+                f"转写 {source_len} 字超过 {VERBATIM_MAX_SOURCE_CHARS} 字上限，可调高 VERBATIM_MAX_SOURCE_CHARS",
+            )
+
+        try:
+            from app.services.long_video.llm import UniversalGPTTextAdapter
+            from app.services.long_video.text_utils import extract_terms
+
+            self._update_status(
+                task_id, TaskStatus.SUMMARIZING, sub="VERBATIM_CLEANING",
+                message="总结完成，正在整理书面原文",
+            )
+            self._emit_event(
+                task_id, "progress", TaskStatus.SUMMARIZING.value, sub="VERBATIM_CLEANING",
+                message="正在按块整理书面原文（去口水、断句、标点与错字修正）",
+            )
+            generator = VerbatimGenerator(
+                llm=UniversalGPTTextAdapter(gpt),
+                transcript=transcript,
+                title=getattr(audio_meta, "title", "") or "",
+                media_type=getattr(audio_meta, "media_type", "video") or "video",
+                duration=float(getattr(audio_meta, "duration", 0) or 0),
+                chapters=self._long_video_chapters,
+                glossary=extract_terms(summary_markdown, limit=30),
+                task_id=task_id,
+                on_stage=lambda current, total: self._emit_event(
+                    task_id, "progress", TaskStatus.SUMMARIZING.value,
+                    sub="VERBATIM_CLEANING",
+                    message=f"正在整理书面原文（{current}/{total} 块）",
+                    progress=int(current * 100 / max(1, total)),
+                ),
+            )
+            generated = generator.run()
+            file_path = write_verbatim_file(task_id, generated.markdown)
+            payload = generated.to_dict(file_path=str(file_path))
+            try:
+                write_block_artifacts(
+                    task_id,
+                    blocks=generated.block_artifacts,
+                    manifest={
+                        "task_id": task_id,
+                        "model": generated.model,
+                        "status": generated.status,
+                        "blocks": generated.blocks,
+                        "degraded_blocks": generated.degraded_blocks,
+                        "ratio": generated.ratio,
+                        "qa": generated.qa,
+                    },
+                )
+            except Exception as exc:
+                logger.warning(f"书面原文块产物落盘失败 (task_id={task_id})：{exc}")
+
+            log = logger.info if generated.status == "ok" else logger.warning
+            log(
+                f"书面原文生成完成 (task_id={task_id}, status={generated.status}, "
+                f"{generated.output_chars} 字, ratio={generated.ratio:.2f}, "
+                f"8-gram={generated.qa.get('eight_gram')}, blocks={generated.blocks}, "
+                f"degraded={generated.degraded_blocks})"
+            )
+            self._emit_event(
+                task_id,
+                "success" if generated.status == "ok" else "warning",
+                TaskStatus.SUMMARIZING.value,
+                sub="VERBATIM_DONE",
+                message=(
+                    f"书面原文生成完成（{generated.output_chars} 字，保留率 {generated.ratio:.0%}）"
+                    if generated.status == "ok"
+                    else f"书面原文部分段落降级（{len(generated.degraded_blocks)} 块已轻度清洗兜底）"
+                ),
+            )
+            return payload
+        except Exception as exc:
+            logger.error(f"书面原文生成失败 (task_id={task_id})：{exc}", exc_info=True)
+            self._emit_event(
+                task_id, "warning", TaskStatus.SUMMARIZING.value, sub="VERBATIM_FAILED",
+                message="书面原文生成失败，总结不受影响；可在阅读页单独重试",
+            )
+            return {
+                "schema": "bilinote.verbatim/v1",
+                "status": "failed",
+                "markdown": None,
+                "file": "",
+                "source_chars": source_len,
+                "output_chars": 0,
+                "ratio": 0.0,
+                "blocks": 0,
+                "chapters": 0,
+                "degraded_blocks": [],
+                "dropped": {},
+                "model": getattr(gpt, "model", None) or "",
+                "prompt_version": "verbatim-v1",
+                "duration_ms": 0,
+                "qa": {"warnings": [str(exc)]},
+                "error": str(exc),
+                "retryable": True,
+            }
+
+    @staticmethod
+    def _verbatim_skipped(reason: str, message: str) -> dict:
+        return {
+            "schema": "bilinote.verbatim/v1",
+            "status": "skipped",
+            "reason": reason,
+            "message": message,
+            "markdown": None,
+            "file": "",
+            "source_chars": 0,
+            "output_chars": 0,
+            "ratio": 0.0,
+            "blocks": 0,
+            "chapters": 0,
+            "degraded_blocks": [],
+            "dropped": {},
+            "model": "",
+            "prompt_version": "verbatim-v1",
+            "duration_ms": 0,
+            "qa": {"warnings": [message]},
+            "error": None,
+            "retryable": False,
+        }
+
     def _summarize_text(
         self,
         audio_meta: AudioDownloadResult,
@@ -1788,6 +2033,8 @@ class NoteGenerator:
             ),
         )
         result = pipeline.run(transcript=transcript, duration=float(audio_meta.duration or 0))
+        # 书面原文复用同一套章节边界，保证两份产物的章标题完全一致
+        self._long_video_chapters = list(getattr(result.outline, "chapters", []) or [])
         total_chapters = max(1, len(result.outline.chapters))
         failed_ratio = len(result.failed_chapters) / total_chapters
         self._long_video_degradation = (

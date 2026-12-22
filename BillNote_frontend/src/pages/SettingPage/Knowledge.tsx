@@ -203,7 +203,11 @@ export default function Knowledge() {
       } else if (record?.status === 'conflict') {
         toast.success('目标位置已有同名文件，已按冲突处理，详见导出记录')
       } else {
-        toast.success('已导出到 Obsidian')
+        toast.success(
+          record?.verbatim_file_path
+            ? `已导出到 Obsidian（总结 + 原文）：${record.verbatim_file_path}`
+            : '已导出到 Obsidian',
+        )
       }
       setPreviewOpen(false)
       loadExports()
@@ -546,6 +550,14 @@ export default function Knowledge() {
                       >
                         {record.file_path || '（未写入文件）'}
                       </p>
+                      {record.verbatim_file_path && (
+                        <p
+                          className="text-muted-foreground truncate font-mono text-xs"
+                          title={record.verbatim_file_path}
+                        >
+                          原文：{record.verbatim_file_path}
+                        </p>
+                      )}
                       {record.status === 'failed' && record.error && (
                         <p className="text-destructive break-words text-xs">{record.error}</p>
                       )}

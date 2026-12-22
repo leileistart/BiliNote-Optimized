@@ -30,8 +30,8 @@ import {
   formatDateTime,
   formatDuration,
   platformLabel,
-  statusClass,
 } from '@/lib/workspace'
+import { verbatimLibraryState } from '@/lib/verbatim'
 import {
   noteDepths,
   noteDepthLabel,
@@ -40,7 +40,6 @@ import {
   resolveNoteStyleMeta,
   videoPlatforms,
 } from '@/constant/note'
-import { statusText } from '@/lib/taskPhases'
 import type { DocumentSort, FilterRange, WorkspaceDocument } from '@/types/workspace'
 import {
   EmptyState,
@@ -161,6 +160,8 @@ const DocMeta: FC<{ doc: WorkspaceDocument; className?: string; trailing?: React
         .join(' · ')
     : ''
   const durationText = formatDuration(doc.duration)
+  // 笔记库列表展示「原文」状态：有原文 / 部分降级 / 失败 / 无原文
+  const verbatimState = verbatimLibraryState(doc.verbatimStatus, doc.hasVerbatim)
 
   return (
     <div className={cn('text-muted-foreground flex flex-wrap items-center gap-1.5', className)}>
@@ -180,10 +181,19 @@ const DocMeta: FC<{ doc: WorkspaceDocument; className?: string; trailing?: React
       <span
         className={cn(
           'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-medium',
-          statusClass('success'),
+          verbatimState.className,
         )}
+        title={
+          verbatimState.key === 'ok'
+            ? '可直接查看书面原文'
+            : verbatimState.key === 'partial'
+              ? '书面原文已生成，部分段落为轻度清洗兜底'
+              : verbatimState.key === 'failed'
+                ? '书面原文生成失败，可进详情页重试'
+                : '这篇笔记没有书面原文（或本次未生成）'
+        }
       >
-        {statusText('SUCCESS')}
+        {verbatimState.label}
       </span>
       {trailing}
     </div>

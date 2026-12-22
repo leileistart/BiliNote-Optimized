@@ -27,6 +27,9 @@ _DOCUMENT_COLUMNS = {
     # 笔记类型 / 深度：老行先留 NULL，再由 backfill_document_note_style 从任务参数回填
     "note_style_type": ("VARCHAR(32)", None),
     "note_depth": ("VARCHAR(32)", None),
+    # 书面原文（第二份产物）
+    "verbatim_content": ("TEXT", None),
+    "verbatim_status": ("VARCHAR(16)", None),
 }
 
 
@@ -62,6 +65,26 @@ def ensure_documents_compat_columns(engine: Optional[Engine] = None) -> List[str
     if added:
         logger.info(f"documents 表已补列：{', '.join(added)}")
     return added
+
+
+def ensure_knowledge_export_columns(engine: Optional[Engine] = None) -> List[str]:
+    """给已存在的 knowledge_exports 表补 verbatim_file_path 列。"""
+    target_engine = engine or get_engine()
+    inspector = inspect(target_engine)
+    if "knowledge_exports" not in inspector.get_table_names():
+        return []
+    existing = {column["name"] for column in inspector.get_columns("knowledge_exports")}
+    if "verbatim_file_path" in existing:
+        return []
+    with target_engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE knowledge_exports ADD COLUMN verbatim_file_path "
+                "VARCHAR(512) NOT NULL DEFAULT ''"
+            )
+        )
+    logger.info("knowledge_exports 表已补列：verbatim_file_path")
+    return ["verbatim_file_path"]
 
 
 def backfill_document_note_style(engine: Optional[Engine] = None) -> int:
