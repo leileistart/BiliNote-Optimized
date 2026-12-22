@@ -1,13 +1,9 @@
-"""固定七段式成稿组装与时间戳回填。
+"""按类型骨架组装成稿并回填时间戳。
 
-七段：
-  1. 一句话结论
-  2. 本期看点（含全局主线）
-  3. 章节导航
-  4. 正文
-  5. 关键数据与名词表
-  6. 可执行清单
-  7. 存疑与未展开
+骨架分两档，以本模块的代码为准：
+  - 必选节：结构必需，固定出现（结论 / 看点 / 导航 / 正文 等），按类型映射
+  - 条件可选节：只有真的产出内容才出现；没有内容整节省略，
+    不留空标题，也不写「暂无」「未提取到」这类占位句
 
 所有时间区间都由本模块根据 outline 的章节 start/end 生成，模型文本中的
 时间戳已被清洗，因此不存在模型编造时间戳的问题。
@@ -16,7 +12,7 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable, Optional
+from typing import Iterable, NamedTuple, Optional
 
 from app.services.long_video.text_utils import (
     dedupe_preserve,
@@ -30,59 +26,90 @@ from app.services.long_video.types import ChapterCard, ComposeResult, OutlinePla
 
 _BODY = "__body__"
 
-# 每种笔记类型的章节骨架：leading → body → trailing。
-# 第三个字段是该节是否必选：必选节固定出现；可选节只在有内容时出现，没内容整节省略
-# （不留空标题、不写「暂无」这类占位句），否则「可选节可以不出现」会被写死的骨架抵消。
-_TYPE_LAYOUTS: dict[str, tuple[tuple[str, str, bool], ...]] = {
-    "general": (
-        ("一句话结论", "conclusion", True),
-        ("本期看点", "highlights", True),
-        ("章节导航", "nav", True),
-        (_BODY, "正文", True),
-        ("关键数据与名词表", "glossary", False),
-        ("可执行清单", "actions", False),
-        ("存疑与未展开", "questions", False),
+
+class Section(NamedTuple):
+    """骨架里的一节：标题、内容类型、是否必选。"""
+
+    title: str
+    kind: str
+    required: bool
+
+
+def _sections(
+    required: tuple[tuple[str, str], ...],
+    optional: tuple[tuple[str, str], ...] = (),
+) -> tuple[Section, ...]:
+    """必选节在前（含正文），条件可选节在后；可选节的去留由内容决定。"""
+    return tuple(
+        Section(title=title, kind=kind, required=True) for title, kind in required
+    ) + tuple(
+        Section(title=title, kind=kind, required=False) for title, kind in optional
+    )
+
+
+# 每种笔记类型的骨架：必选节 + 条件可选节。
+# 可选节一律「有内容才出现」，是否出现由 assembler 的段落构造结果判定，
+# 不在标记层面假装可选，避免「可选节可以不出现」被写死的骨架抵消。
+_TYPE_LAYOUTS: dict[str, tuple[Section, ...]] = {
+    "general": _sections(
+        required=(
+            ("一句话结论", "conclusion"),
+            ("本期看点", "highlights"),
+            ("章节导航", "nav"),
+            (_BODY, "正文"),
+        ),
+        optional=(
+            ("关键数据与名词表", "glossary"),
+            ("可执行清单", "actions"),
+            ("存疑与未展开", "questions"),
+        ),
     ),
-    "article": (
-        ("观点标题", "conclusion", True),
-        ("导语", "highlights", True),
-        (_BODY, "道法术", True),
-        ("金句", "quotes", False),
+    "article": _sections(
+        required=(
+            ("观点标题", "conclusion"),
+            ("导语", "highlights"),
+            (_BODY, "道法术"),
+        ),
+        optional=(("金句", "quotes"),),
     ),
-    "decision": (
-        ("结论", "conclusion", True),
-        ("事实", "highlights", True),
-        (_BODY, "解释", True),
-        ("行动", "actions", False),
-        ("存疑", "questions", False),
+    "decision": _sections(
+        required=(
+            ("结论", "conclusion"),
+            ("事实", "highlights"),
+            (_BODY, "解释"),
+        ),
+        optional=(("行动", "actions"), ("存疑", "questions")),
     ),
-    "tutorial": (
-        ("目标", "conclusion", True),
-        ("前置条件", "highlights", True),
-        (_BODY, "步骤", True),
-        ("坑", "questions", False),
-        ("验证", "actions", False),
+    "tutorial": _sections(
+        required=(
+            ("目标", "conclusion"),
+            ("前置条件", "highlights"),
+            (_BODY, "步骤"),
+        ),
+        optional=(("坑", "questions"), ("验证", "actions")),
     ),
-    "academic": (
-        ("研究问题", "conclusion", True),
-        ("方法", "highlights", True),
-        ("结论", "threads", False),
-        (_BODY, "证据", True),
-        ("局限", "questions", False),
-        ("引用", "glossary", False),
+    "academic": _sections(
+        required=(
+            ("研究问题", "conclusion"),
+            ("方法", "highlights"),
+            (_BODY, "证据"),
+        ),
+        optional=(("结论", "threads"), ("局限", "questions"), ("引用", "glossary")),
     ),
-    "minutes": (
-        ("议题", "nav", True),
-        ("结论", "highlights", True),
-        (_BODY, "原文", True),
-        ("待办", "actions", False),
-        ("分歧", "questions", False),
+    "minutes": _sections(
+        required=(
+            ("议题", "nav"),
+            ("结论", "highlights"),
+            (_BODY, "原文"),
+        ),
+        optional=(("待办", "actions"), ("分歧", "questions")),
     ),
-    "journal": (
-        ("时间线", "nav", True),
-        (_BODY, "片段", True),
-        ("感受", "highlights", False),
-        ("金句", "quotes", False),
+    "journal": _sections(
+        required=(
+            ("时间线", "nav"),
+            (_BODY, "片段"),
+        ),
+        optional=(("感受", "highlights"), ("金句", "quotes")),
     ),
 }
 
@@ -97,7 +124,7 @@ _DEPTH_LIMITS = {
 }
 
 
-def _layout(note_style_type: Optional[str]) -> tuple[tuple[str, str, bool], ...]:
+def _layout(note_style_type: Optional[str]) -> tuple[Section, ...]:
     return _TYPE_LAYOUTS.get(note_style_type or DEFAULT_NOTE_STYLE_TYPE, _TYPE_LAYOUTS[DEFAULT_NOTE_STYLE_TYPE])
 
 
@@ -105,22 +132,35 @@ def _limits(note_depth: Optional[str]) -> dict[str, int]:
     return _DEPTH_LIMITS.get(note_depth or DEFAULT_NOTE_DEPTH, _DEPTH_LIMITS[DEFAULT_NOTE_DEPTH])
 
 
+def _section_name(section: Section) -> str:
+    return section.kind if section.title == _BODY else section.title
+
+
 def section_titles(note_style_type: Optional[str] = None) -> list[str]:
-    return [kind if title == _BODY else title for title, kind, _required in _layout(note_style_type)]
+    return [_section_name(section) for section in _layout(note_style_type)]
 
 
 def required_section_titles(note_style_type: Optional[str] = None) -> list[str]:
     return [
-        kind if title == _BODY else title
-        for title, kind, required in _layout(note_style_type)
-        if required
+        _section_name(section)
+        for section in _layout(note_style_type)
+        if section.required
+    ]
+
+
+def optional_section_titles(note_style_type: Optional[str] = None) -> list[str]:
+    """条件可选节：没有内容时整节省略，缺失不计入 QA 缺口。"""
+    return [
+        _section_name(section)
+        for section in _layout(note_style_type)
+        if not section.required
     ]
 
 
 def body_section_title(note_style_type: Optional[str] = None) -> str:
-    for title, kind, _required in _layout(note_style_type):
-        if title == _BODY:
-            return kind
+    for section in _layout(note_style_type):
+        if section.title == _BODY:
+            return section.kind
     return "正文"
 
 
@@ -320,9 +360,10 @@ def build_leading_sections(
     )
     parts = [heading + meta]
 
-    for section_title, kind, _required in _layout(note_style_type):
-        if section_title == _BODY:
+    for section in _layout(note_style_type):
+        if section.title == _BODY:
             break
+        kind = section.kind
         content = ""
         if kind == "conclusion":
             content = _conclusion_text(cards, threads, compose)
@@ -343,7 +384,7 @@ def build_leading_sections(
             )
         # 没内容就整节省略：可选节不写空标题，必选节缺内容由 QA 报缺口，都不留占位句
         if content.strip():
-            parts.append(_section_block(section_title, content))
+            parts.append(_section_block(_section_name(section), content))
     return parts
 
 
@@ -642,25 +683,26 @@ def build_trailing_sections(
     limits = _limits(note_depth)
     parts: list[str] = []
     in_body = False
-    for section_title, kind, _required in _layout(note_style_type):
-        if section_title == _BODY:
+    for section in _layout(note_style_type):
+        if section.title == _BODY:
             in_body = True
             continue
         if not in_body:
             continue
+        title = _section_name(section)
         content = ""
-        if kind == "glossary":
-            content = _glossary_block(section_title, plan, cards, limits["glossary"])
-        elif kind == "actions":
-            content = _actions_block(section_title, cards, compose, limits["actions"])
-        elif kind == "questions":
-            content = _questions_block(section_title, plan, cards)
-        elif kind == "highlights":
+        if section.kind == "glossary":
+            content = _glossary_block(title, plan, cards, limits["glossary"])
+        elif section.kind == "actions":
+            content = _actions_block(title, cards, compose, limits["actions"])
+        elif section.kind == "questions":
+            content = _questions_block(title, plan, cards)
+        elif section.kind == "highlights":
             lines = [f"- {item}" for item in _highlight_items(cards, compose, limits["highlights"])]
             if lines:
-                content = _section_block(section_title, "\n".join(lines))
-        elif kind == "quotes":
-            content = _quotes_block(section_title, cards, limits["quotes"])
+                content = _section_block(title, "\n".join(lines))
+        elif section.kind == "quotes":
+            content = _quotes_block(title, cards, limits["quotes"])
         if content.strip():
             parts.append(content)
     return parts

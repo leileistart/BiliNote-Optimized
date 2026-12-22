@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import json
+import math
 import re
-from typing import Iterable, Optional
+from typing import Iterable, NamedTuple, Optional
 
 from app.gpt.prompt import NOTE_DEPTH_MODIFIERS
 from app.services.long_video.quality import QualityProfile
@@ -30,16 +31,24 @@ LONG_VIDEO_SHARED_RULES = (
 
 _CARD_DETAIL_RULES = {
     "compact": (
-        "points 3~5 条；evidence 1~3 条；terms 与 numbers 只保留最关键的 3~5 项。"
+        "卡片侧重覆盖：points 覆盖本章主要论点 3~5 条，evidence 1~3 条，"
+        "terms 与 numbers 只收关键项。"
     ),
     "standard": (
-        "points 4~8 条；evidence 2~4 条；terms 与 numbers 尽量齐全（各 4~8 项）。"
+        "卡片侧重覆盖：points 覆盖本章论点 4~8 条，evidence 2~4 条，"
+        "terms 与 numbers 尽量齐全。"
     ),
     "rich": (
-        "points 6~12 条；evidence 3~6 条；terms 与 numbers 宁多勿少（各 6~15 项），"
-        "所有例子、数据、反例、限定条件都要保留。"
+        "卡片侧重覆盖：points 尽量覆盖本章全部论点（宁多勿少，不设固定条数），"
+        "evidence、terms、numbers 有多少收多少，例子、数据、反例、限定条件都保留。"
     ),
 }
+
+# 卡片是素材库、正文是成品：多收不等于全写
+_CARD_VS_BODY_RULE = (
+    "卡片是素材库，正文是成品：多收不等于全写。正文只保留 1 个论点、最多 3 条支撑，"
+    "卡片里的其余条目作为候选素材，由成稿阶段取舍。"
+)
 
 # quotes.ts 是唯一允许模型写时间的地方：它必须取该句所在转写分段的起始时间。
 _NO_TIMESTAMP_RULE = (
@@ -55,7 +64,7 @@ def _chapter_minutes(outline: ChapterOutline) -> float:
 
 
 def _depth_word_range(note_depth: Optional[str]) -> tuple[int, int]:
-    """从深度修饰里读正文字数区间，保持提示词与分配算法的单一事实来源。"""
+    """从深度修饰里读「基准」正文字数区间（基准时长以内不放大）。"""
     modifier = NOTE_DEPTH_MODIFIERS.get(note_depth or "") or NOTE_DEPTH_MODIFIERS["standard"]
     match = re.search(r"正文\s*(\d+)\s*~\s*(\d+)\s*字", modifier)
     if not match:
@@ -63,22 +72,57 @@ def _depth_word_range(note_depth: Optional[str]) -> tuple[int, int]:
     return (int(match.group(1)), int(match.group(2)))
 
 
+# 基准时长：一集演讲 / 播客的常见长度。不超过它就不放大，避免短片被灌水。
+REFERENCE_DURATION_SECONDS = 16 * 60
+# 放大上限：再长的视频也不超过 3 倍，保证单章仍然可读
+MAX_DURATION_SCALE = 3.0
+
+
+def duration_scale(total_seconds: float) -> float:
+    """时长放大系数：按「面积定律」取时长的平方根，超过基准时长才放大。
+
+    - 3 / 16 分钟这类短片：系数 1.0，不吃放大，避免靠注水凑篇幅；
+    - 90 分钟长访谈：sqrt(5400/960) ≈ 2.37，整篇上限从 4000 抬到约 9500，
+      每章按占比仍能拿到数百字，而不是被固定区间压成两百字；
+    - 上限 3 倍：内容量增长慢于时长，继续线性放大会变成复述。
+    """
+    total = float(total_seconds or 0)
+    if total <= REFERENCE_DURATION_SECONDS:
+        return 1.0
+    return min(MAX_DURATION_SCALE, math.sqrt(total / REFERENCE_DURATION_SECONDS))
+
+
+class ChapterBudget(NamedTuple):
+    """单章篇幅预算：low/high 为按占比与时长放大后的字数区间。"""
+
+    low: int
+    high: int
+    share: float  # 该章时长占全片比例
+    scale: float  # 时长放大系数（短片恒为 1.0）
+
+
 def chapter_length_budget(
     chapter_seconds: float,
     total_seconds: float,
     note_depth: Optional[str],
-) -> tuple[int, float]:
-    """按章节时长占比分配篇幅：(目标字数, 占比)。
+) -> ChapterBudget:
+    """按「章节时长占比 × 时长放大系数」分配单章篇幅。
 
-    不写死「每分钟多少字」：同一套规则对 3 分钟短片与 90 分钟长访谈都成立——
-    短片只有一章就拿到整档篇幅，长片每章按自己占总时长的比例分到对应份额。
+    档位区间只作基准：整篇篇幅由章节配额累加而成，长视频随总时长放大上限，
+    短片保持基准不放大，因此同一套规则对 3 / 16 / 90 分钟都成立。
     """
     total = float(total_seconds or 0)
     share = 1.0
     if total > 0:
         share = max(0.0, min(1.0, float(chapter_seconds) / total))
-    _low, high = _depth_word_range(note_depth)
-    return max(1, int(round(high * share))), share
+    low, high = _depth_word_range(note_depth)
+    scale = duration_scale(total)
+    return ChapterBudget(
+        low=max(1, int(round(low * scale * share))),
+        high=max(1, int(round(high * scale * share))),
+        share=share,
+        scale=scale,
+    )
 
 
 def chapter_timecodes(outline: ChapterOutline, segments: Optional[Iterable]) -> list[str]:
@@ -142,7 +186,7 @@ def card_messages(
 }}
 
 要求：
-1. {detail}素材密度决定展开程度：要点、证据、数字给够就多写，给不出就少写；同一事实、数字、例子不得重复出现。
+1. {detail}{_CARD_VS_BODY_RULE}
 2. 标题必须是主题名词短语（8~16 字），概括这一章在讲什么；不得照抄本章第一句，与第一句的前 6 个字不得相同，不得用疑问句原句或广告语。
 3. 一章只留 1 个论点，支撑最多 3 条。同类并列项（同一流程的步骤、同一问题的检查项、并列方法）合并成 1 条「清单式支撑」，写成「引导句 + 子项列表」，子项不单独计数；不同类的内容不许塞进同一条。
 4. quotes 至少 1 条：引号内必须是转写里连续说出的一句话，不改字、不换词、不合并两句、不删中间成分、不用省略号；ts 只能取上面「可用时间码」里的值，且必须是该句所在分段的起始时间，不许估算。
@@ -267,10 +311,16 @@ def body_messages(
     }.get(profile.card_detail, "覆盖本章主要论点与支撑证据，次要细节从略。")
     payload = json.dumps(card.to_dict(), ensure_ascii=False, indent=2)
     minutes = _chapter_minutes(outline)
-    # 篇幅按章节时长占全片比例分配，不写死「每分钟多少字」，短片与长片共用同一套规则
-    budget, share = chapter_length_budget(
+    # 篇幅 = 档位基准区间 × 时长放大系数 × 本章时长占比；短片不放大
+    budget = chapter_length_budget(
         float(outline.end) - float(outline.start), total_duration, note_depth
     )
+    scale_note = ""
+    if budget.scale > 1.0:
+        scale_note = (
+            f"（全片超过 {REFERENCE_DURATION_SECONDS // 60} 分钟基准，档位区间已按总时长放大"
+            f" {budget.scale:.2f} 倍）"
+        )
     system = (
         "你是长视频笔记的撰稿人。请把单章要点卡写成连贯的正文段落，"
         "只输出正文 Markdown，不要输出章节标题、不要输出代码块。"
@@ -284,8 +334,8 @@ def body_messages(
 {payload}
 
 写作要求：
-1. 篇幅按占比分配：本章时长占全片 {share:.0%}，据此分到约 {budget} 字。素材密就写到这个份额，素材薄就写薄；密度不够时优先并入邻章或省略次要内容，绝不用套话、本章结论复述、已写过的例子或数字把句子拉长。
-2. {detail}
+1. 篇幅按占比分配{scale_note}：本章时长占全片 {budget.share:.0%}，分到 {budget.low}~{budget.high} 字。素材密就写向上限，素材薄就写下限；密度不够时优先并入邻章或省略次要内容，绝不用套话、本章结论复述、已写过的例子或数字把句子拉长。
+2. {detail}卡片里的其余条目是候选素材，不必全写。
 3. 用连贯段落讲清论点、证据与结论，不要写成字段罗列；一章只讲 1 个论点，支撑最多 3 条，同类并列项（步骤、检查项、并列方法）写成 1 条「清单式支撑」，子项不单独计数。
 4. 至少把要点卡 quotes 里的 1 条原话原样写进正文；不要自己写时间码或 `*Content-[mm:ss]*` 标记，程序会在章末回填带时间码的逐字直引。
 5. 保留关键术语、数字和限定条件；不要发明要点卡之外的事实；同一人、同一产品只用一种写法，同名不同义的数字加限定语区分。

@@ -40,6 +40,9 @@ from app.services.long_video.assembler import (  # noqa: E402
     SEVEN_SECTIONS,
     assemble_note,
     missing_sections,
+    optional_section_titles,
+    required_section_titles,
+    section_titles,
 )
 from app.services.long_video.budget import (  # noqa: E402
     estimate_messages_bytes,
@@ -69,6 +72,7 @@ from app.services.long_video.prompts import (  # noqa: E402
     LONG_VIDEO_SHARED_RULES,
     PROMPT_VERSION,
     body_messages,
+    card_messages,
     chapter_length_budget,
 )
 from app.services.long_video.structured import merge_cards  # noqa: E402
@@ -709,33 +713,68 @@ class TestPromptV3Assembly(unittest.TestCase):
             note_depth="standard",
         )
         system_text, user_text = messages[0]["content"], messages[1]["content"]
-        budget, share = chapter_length_budget(600, 2400, "standard")
+        budget = chapter_length_budget(600, 2400, "standard")
 
         # 相对规则：按本章时长占全片比例分配篇幅，规则必须落在每章的 user 提示里
-        self.assertAlmostEqual(share, 0.25)
+        self.assertAlmostEqual(budget.share, 0.25)
         self.assertIn("按占比分配", user_text)
         self.assertIn("25%", user_text)
-        self.assertIn(str(budget), user_text)
+        self.assertIn(f"{budget.low}~{budget.high}", user_text)
         # 不允许再写死「每分钟多少字」这类照着单个样本调出来的阈值
         self.assertNotIn("字/分钟", user_text)
         self.assertNotIn("字/分钟", system_text)
 
-    def test_same_allocation_rule_covers_short_and_long_video(self):
-        """同一套规则对 3 分钟短片与 90 分钟长访谈都成立，不靠类型白名单。"""
+    def test_budget_scales_with_duration_for_short_speech_and_long_interview(self):
+        """同一份转写按 3 / 16 / 90 分钟走同一套规则：份额随时长变化，短片不放大。"""
 
-        # 3 分钟短片：只有一章，拿到整档篇幅
-        short_budget, short_share = chapter_length_budget(180, 180, "brief")
-        # 90 分钟长访谈：每章按自己占总时长的比例拿份额
-        long_budget, long_share = chapter_length_budget(360, 5400, "brief")
-        # 16 分钟演讲：单章同样是整档
-        talk_budget, talk_share = chapter_length_budget(960, 960, "brief")
+        # 3 分钟短片：单章拿满基准档，不吃放大
+        short = chapter_length_budget(180, 180, "deep")
+        # 16 分钟演讲：正好在基准时长上，同样不放大
+        talk = chapter_length_budget(960, 960, "deep")
+        # 90 分钟长访谈：13 章，每章 400 秒
+        interview = chapter_length_budget(400, 5400, "deep")
 
-        self.assertAlmostEqual(short_share, 1.0)
-        self.assertAlmostEqual(talk_share, 1.0)
-        self.assertAlmostEqual(long_share, 360 / 5400)
-        self.assertEqual(short_budget, talk_budget)
-        self.assertLess(long_budget, short_budget)
-        self.assertEqual(long_budget, round(short_budget * long_share))
+        self.assertEqual(short.scale, 1.0)
+        self.assertEqual(talk.scale, 1.0)
+        self.assertGreater(interview.scale, 1.0)
+        self.assertLessEqual(interview.scale, 3.0)
+        # 不放大：短片与演讲都停在基准区间上限
+        self.assertEqual(short.high, talk.high)
+        # 长访谈：单章预算明显高于「固定区间按占比摊」的结果，不再被压成两百字
+        fixed_share_high = round(4000 * interview.share)
+        self.assertGreater(interview.high, fixed_share_high)
+        self.assertGreater(interview.high, 500)
+        # 整篇上限（各章份额相加）随总时长放大，明显高于固定 4000 字
+        total_high = sum(
+            chapter_length_budget(400, 5400, "deep").high for _ in range(13)
+        )
+        self.assertGreater(total_high, 4000)
+        # 博主提示里要能解释放大倍数
+        messages = body_messages(
+            "测试视频",
+            ChapterOutline(index=1, title="开场", start=0, end=400),
+            ChapterCard(index=1, title="构建缓存与依赖分层", start=0, end=400),
+            get_quality_profile("fine"),
+            total_duration=5400,
+            note_depth="deep",
+        )
+        self.assertIn("已按总时长放大", messages[1]["content"])
+        self.assertIn(f"{interview.scale:.2f} 倍", messages[1]["content"])
+
+    def test_card_prompt_covers_more_than_body_writes(self):
+        chapter = ChapterOutline(index=1, title="核心", start=0, end=300)
+        card = ChapterCard(index=1, title="构建缓存与依赖分层", start=0, end=300)
+        user_text = card_messages(
+            "测试视频", chapter, "转写内容", get_quality_profile("fine"), timecodes=["00:00"]
+        )[1]["content"]
+
+        # 卡片侧重覆盖、正文侧重取舍：多收不等于全写
+        self.assertIn("卡片侧重覆盖", user_text)
+        self.assertIn("多收不等于全写", user_text)
+        self.assertIn("最多 3 条支撑", user_text)
+        # 不再用固定条数上限把卡片和正文绑死
+        self.assertNotIn("6~12 条", user_text)
+        self.assertNotIn("6~15 项", user_text)
 
     def test_no_terms_input_produces_no_glossary_section(self):
         plan = OutlinePlan(
@@ -915,6 +954,76 @@ class TestPromptV3Assembly(unittest.TestCase):
         self.assertEqual(merged.points.count(repeated), 1)
         self.assertEqual(len(merged.points), 2)
         self.assertEqual(len(merged.evidence), 1)
+
+    def test_same_body_rules_apply_to_short_and_long_video(self):
+        """3 / 16 / 90 分钟走同一套正文规则，只有篇幅配额随时长变化。"""
+        for total, chapter_seconds in ((180, 180), (960, 960), (5400, 400)):
+            outline = ChapterOutline(
+                index=1, title="核心", start=0, end=chapter_seconds
+            )
+            card = ChapterCard(
+                index=1, title="构建缓存与依赖分层", start=0, end=chapter_seconds
+            )
+            user_text = body_messages(
+                "测试视频", outline, card, get_quality_profile("fine"),
+                total_duration=total, note_depth="deep",
+            )[1]["content"]
+
+            self.assertIn("按占比分配", user_text)
+            self.assertIn("一章只讲 1 个论点", user_text)
+            self.assertIn("最多 3 条", user_text)
+            self.assertIn("清单式支撑", user_text)
+            self.assertNotIn("字/分钟", user_text)
+            # 只有长片才出现放大说明，短片不放大
+            if total > 16 * 60:
+                self.assertIn("已按总时长放大", user_text)
+            else:
+                self.assertNotIn("已按总时长放大", user_text)
+
+    def test_general_layout_is_required_plus_conditional(self):
+        self.assertEqual(
+            required_section_titles("general"),
+            ["一句话结论", "本期看点", "章节导航", "正文"],
+        )
+        self.assertEqual(
+            optional_section_titles("general"),
+            ["关键数据与名词表", "可执行清单", "存疑与未展开"],
+        )
+
+    def test_all_type_layouts_never_emit_empty_or_placeholder_sections(self):
+        plan = OutlinePlan(
+            chapters=[ChapterOutline(index=1, title="核心", start=0, end=300)],
+            duration=300,
+        )
+        cards = [
+            ChapterCard(
+                index=1,
+                title="构建缓存与依赖分层",
+                start=0,
+                end=300,
+                points=["构建慢的根因是 COPY 顺序"],
+                conclusion="顺序决定缓存能否命中",
+            )
+        ]
+        compose = ComposeResult(
+            one_line_conclusion="构建慢的根因是 COPY 顺序。",
+            highlights=["依赖顺序决定缓存命中"],
+        )
+
+        for style in ("general", "article", "decision", "tutorial", "academic", "minutes", "journal"):
+            markdown, _blocks = assemble_note(
+                "测试视频", plan, cards, [], compose, note_style_type=style
+            )
+            self.assertNotIn("暂无", markdown, style)
+            self.assertNotIn("未从章节要点中提取到", markdown, style)
+            self.assertEqual(missing_sections(markdown, style), [], style)
+            for title in section_titles(style):
+                if f"## {title}" not in markdown:
+                    continue
+                tail = markdown.split(f"## {title}", 1)[1]
+                next_heading = tail.find("\n## ")
+                body_after = (tail[:next_heading] if next_heading >= 0 else tail).strip()
+                self.assertTrue(body_after, f"{style} 的 {title} 节为空")
 
     def test_same_name_metrics_are_split_with_qualifiers(self):
         plan, cards, threads, compose = self._three_chapter_fixture(empty_first=False)
