@@ -571,6 +571,76 @@ def test_parse_sections_keeps_short_h2_as_chapters():
     ]
 
 
+def test_density_chapter_minutes_prefers_heading_range_over_sparse_markers():
+    body = (
+        "这一章讨论缓存键的组成与依赖版本的关系，正文里的 Content 标记比较稀疏，"
+        "不能拿第一个标记当章节起点。\n\n*Content-[07:30]*\n\n"
+        "后半段继续解释跨平台构建时缓存键要包含架构与操作系统，避免错误产物被复用。"
+    )
+    markdown = (
+        "## 正文\n\n"
+        "### 5. 缓存键边界 [05:00–08:26]\n\n"
+        f"{body}\n\n"
+        "### 6. 构建收益 [08:26–11:00]\n\n"
+        "下一章从八分二十六秒开始，正文标记同样只是稀疏提示。\n\n*Content-[09:45]*\n"
+    )
+    result = check_note_density(
+        markdown,
+        duration_seconds=660,
+        min_cpm=1,
+        max_cpm=1000,
+        require_quotes=False,
+    )
+    chapters = result["checks"]["chapters"]
+    assert chapters[0]["minutes"] == 3.43
+    assert chapters[0]["chars_per_minute"] < 120
+    assert chapters[1]["minutes"] == 2.57
+    assert result["checks"]["timeline"] == {
+        "total_minutes": 11.0,
+        "chapters_minutes": 6.0,
+        "delta_minutes": -5.0,
+    }
+
+
+def test_density_flags_chapter_duration_outlier_and_timeline_mismatch():
+    markdown = """## 正文
+
+### 1. 短章 [00:00–01:00] *Content-[00:00]*
+
+短章正文只占一分钟。
+
+### 2. 异常长章 [01:00–26:00] *Content-[01:00]*
+
+长章正文明显超出整篇总时长，说明时间码或边界解析有问题。
+"""
+    result = check_note_density(
+        markdown,
+        duration_seconds=1200,
+        min_cpm=0,
+        max_cpm=10000,
+        require_quotes=False,
+    )
+    codes = {item["code"] for item in result["violations"]}
+    assert "chapter_duration_outlier" in codes
+    assert "chapter_timeline_mismatch" in codes
+    assert result["checks"]["timeline"]["chapters_minutes"] == 26.0
+    assert result["checks"]["timeline"]["delta_minutes"] == 6.0
+
+
+def test_density_89_9_cpm_is_not_rounded_up_to_threshold():
+    markdown = "## 正文\n\n### 1. 密度临界章 [00:00–10:00]\n\n" + ("字" * 899)
+    result = check_note_density(
+        markdown,
+        duration_seconds=600,
+        note_depth="standard",
+        require_quotes=False,
+    )
+    chapter = result["checks"]["chapters"][0]
+    assert chapter["chars_per_minute"] == 89.9
+    assert chapter["ok"] is False
+    assert result["passed"] is False
+
+
 def test_speaker_labels_do_not_change_verbatim_metrics():
     plain = (
         "我们先用 Docker 部署 FastAPI 项目，需要确认 Docker 版本在 24 以上。\n"

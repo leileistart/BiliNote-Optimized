@@ -31,6 +31,11 @@ _ORIGINAL_TS_RE = re.compile(
     r"[\[(]?原片\s*@\s*(\d{1,3}):(\d{2})(?::(\d{2}))?[\])]?(?:\([^)]*\))?"
 )
 _BARE_TS_RE = re.compile(r"[\[(]\d{1,3}:\d{2}(?::\d{2})?[\])]")
+_TIME_TOKEN = r"\d{1,3}(?::\d{2}){1,2}"
+# 章标题里的显式区间：[05:00–08:30] / [1:02:30–1:05:00]
+_RANGE_RE = re.compile(
+    rf"\[\s*({_TIME_TOKEN})\s*[–—~\-至]\s*({_TIME_TOKEN})\s*\]"
+)
 _FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _TABLE_RE = re.compile(r"^\s*\|.*\|\s*$", re.MULTILINE)
@@ -171,6 +176,21 @@ def _timestamps(text: str) -> list[int]:
     return values
 
 
+def _clock_token(token: str) -> int:
+    """把 mm:ss / h:mm:ss 标题区间转成秒。"""
+    parts = [int(item) for item in token.split(":")]
+    if len(parts) == 3:
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    return parts[0] * 60 + parts[1]
+
+
+def _heading_range(heading: str) -> tuple[Optional[int], Optional[int]]:
+    match = _RANGE_RE.search(heading or "")
+    if not match:
+        return None, None
+    return _clock_token(match.group(1)), _clock_token(match.group(2))
+
+
 def _section_end(matches: list[re.Match], index: int, text_len: int) -> int:
     """当前标题的结束位置：下一个同级或更高级标题，避免 H2 在第一个 H3 处被截断。"""
     level = len(matches[index].group(1))
@@ -223,55 +243,100 @@ def parse_sections(markdown: str) -> list[dict]:
                 child_end = _section_end(matches, child_index, len(text))
                 child_end = min(child_end, end)
                 body = text[child.end() : child_end]
+                heading = child.group(2).strip()
+                range_start, range_end = _heading_range(heading)
+                heading_timestamps = _timestamps(heading)
                 sections.append(
                     {
-                        "heading": child.group(2).strip(),
+                        "heading": heading,
                         "body": body,
                         "chars": count_body_chars(body),
-                        "timestamps": _timestamps(child.group(2) + "\n" + body),
+                        "timestamps": heading_timestamps + _timestamps(body),
+                        "heading_timestamps": heading_timestamps,
+                        "range_start": range_start,
+                        "range_end": range_end,
                         "level": 3,
                         "chapter": True,
                     }
                 )
             continue
         body = text[match.end() : end]
+        heading = match.group(2).strip()
+        range_start, range_end = _heading_range(heading)
+        heading_timestamps = _timestamps(heading)
         sections.append(
             {
-                "heading": match.group(2).strip(),
+                "heading": heading,
                 "body": body,
                 "chars": count_body_chars(body),
-                "timestamps": _timestamps(match.group(2) + "\n" + body),
+                "timestamps": heading_timestamps + _timestamps(body),
+                "heading_timestamps": heading_timestamps,
+                "range_start": range_start,
+                "range_end": range_end,
                 "level": 2,
                 # 正文用 H3 分章时，其余 H2（结论 / 导航 / 术语）不是章节；
                 # 短内容没有 H3 时 H2 直接成章，但辅助节仍然排除
                 "chapter": not has_subchapters
-                and not _AUX_SECTION_RE.search(match.group(2).strip()),
+                and not _AUX_SECTION_RE.search(heading),
             }
         )
     return sections
 
 
+def _section_start(section: dict) -> Optional[int]:
+    """章节起点优先级：标题显式区间 > 标题时间码 > 正文全部时间码。"""
+    if section.get("range_start") is not None:
+        return int(section["range_start"])
+    heading_stamps = section.get("heading_timestamps") or []
+    if heading_stamps:
+        return min(heading_stamps)
+    stamps = section.get("timestamps") or []
+    return min(stamps) if stamps else None
+
+
 def _chapter_minutes(sections: list[dict], duration_seconds: float) -> list[float]:
-    """章节时长：优先用 Content 时间戳的跨度，缺失时按时长 / 章节数均摊。"""
+    """章节时长：标题区间优先，其次 Content 时间码边界，最后按时长兜底。"""
     duration = max(0.0, float(duration_seconds or 0))
     if not sections:
         return []
+    total_minutes = duration / 60.0 if duration else 0.0
+    default_span = total_minutes / len(sections) if total_minutes else 1.0
+    starts = [_section_start(section) for section in sections]
+
     result: list[float] = []
+    previous_end = 0
     for index, section in enumerate(sections):
-        stamps = section.get("timestamps") or []
-        if stamps:
-            start = min(stamps)
-            next_start = None
-            for later in sections[index + 1 :]:
-                if later.get("timestamps"):
-                    next_start = min(later["timestamps"])
-                    break
-            end = next_start if next_start and next_start > start else (duration or start + 60)
-        else:
-            start = 0
-            end = duration or 60
-        minutes = max((end - start) / 60.0, 0.5)
-        result.append(round(minutes, 2))
+        start = starts[index]
+        has_explicit_start = (
+            section.get("range_start") is not None
+            or bool(section.get("heading_timestamps"))
+        )
+        # 缺少起点，或只有正文稀疏标记且明显晚于上一章结束时，按相邻章连续处理
+        if start is None or (
+            not has_explicit_start and previous_end and start > previous_end + 60
+        ):
+            start = previous_end
+        if not has_explicit_start and start < previous_end:
+            start = previous_end
+
+        end = section.get("range_end")
+        if end is None or end <= start:
+            next_start = next(
+                (value for value in starts[index + 1 :] if value is not None and value > start),
+                None,
+            )
+            if next_start is not None:
+                end = next_start
+            elif duration > start:
+                end = duration
+            else:
+                stamps = section.get("timestamps") or []
+                end = max(stamps) + 60 if stamps else start + default_span
+        if end <= start:
+            end = start + max(default_span, 0.5)
+
+        result.append(round((end - start) / 60.0, 2))
+        previous_end = end
     return result
 
 
@@ -460,6 +525,14 @@ def _has_real_terms(body: str) -> bool:
     return bool(chinese)
 
 
+def _is_chapter_section(section: dict) -> bool:
+    if "chapter" in section:
+        return bool(section["chapter"])
+    return bool(section.get("timestamps")) or bool(
+        _CHAPTER_HEADING_RE.search(section["heading"])
+    )
+
+
 def check_note_density(
     markdown: str,
     transcript_text: str = "",
@@ -485,21 +558,15 @@ def check_note_density(
     warnings: list[str] = []
 
     sections = parse_sections(markdown or "")
-    minutes_list = _chapter_minutes(sections, duration_seconds)
+    chapter_sections = [section for section in sections if _is_chapter_section(section)]
+    minutes_list = _chapter_minutes(chapter_sections, duration_seconds)
     chapter_reports: list[dict] = []
-    for section, minutes in zip(sections, minutes_list):
-        # parse_sections 会给真正的章节打标；兼容旧调用方传入手工 section 的情况再退回标题启发
-        if "chapter" in section:
-            is_chapter = bool(section["chapter"])
-        else:
-            is_chapter = bool(section.get("timestamps")) or bool(
-                _CHAPTER_HEADING_RE.search(section["heading"])
-            )
-        if not is_chapter:
-            continue
-        cpm = round(section["chars"] / minutes, 1) if minutes else 0.0
+    for section, minutes in zip(chapter_sections, minutes_list):
+        raw_cpm = section["chars"] / minutes if minutes else 0.0
+        cpm = round(raw_cpm, 2)
         topics = count_parallel_topics(section["body"])
-        ok = min_cpm <= cpm <= max_cpm
+        # 用未四舍五入的实测值比较阈值，避免 89.9x 被显示成 90.0 后误判通过
+        ok = min_cpm <= raw_cpm <= max_cpm
         chapter_reports.append(
             {
                 "heading": section["heading"],
@@ -535,6 +602,44 @@ def check_note_density(
                     "code": "too_many_topics",
                     "level": "warning",
                     "location": section["heading"],
+                    "message": message,
+                }
+            )
+
+    total_minutes = float(duration_seconds or 0) / 60.0
+    chapters_minutes = round(sum(item["minutes"] for item in chapter_reports), 2)
+    timeline = {
+        "total_minutes": round(total_minutes, 2),
+        "chapters_minutes": chapters_minutes,
+        "delta_minutes": round(chapters_minutes - total_minutes, 2),
+    }
+    if total_minutes > 0:
+        for item in chapter_reports:
+            if len(chapter_reports) > 1 and item["minutes"] > total_minutes * 0.9:
+                message = (
+                    f"「{item['heading']}」时长 {item['minutes']:g} 分钟，"
+                    f"接近或超过整篇总时长 {total_minutes:g} 分钟，疑似时间码解析异常"
+                )
+                violations.append(
+                    {
+                        "code": "chapter_duration_outlier",
+                        "level": "warning",
+                        "location": item["heading"],
+                        "message": message,
+                    }
+                )
+        tolerance = max(1.0, total_minutes * 0.25)
+        if len(chapter_reports) > 1 and abs(chapters_minutes - total_minutes) > tolerance:
+            message = (
+                f"章节时长合计 {chapters_minutes:g} 分钟，与整篇总时长 "
+                f"{total_minutes:g} 分钟相差 {timeline['delta_minutes']:g} 分钟，"
+                "疑似章节时间码或首尾边界解析异常"
+            )
+            violations.append(
+                {
+                    "code": "chapter_timeline_mismatch",
+                    "level": "warning",
+                    "location": "章节时长",
                     "message": message,
                 }
             )
@@ -615,6 +720,7 @@ def check_note_density(
         },
         "checks": {
             "chapters": chapter_reports,
+            "timeline": timeline,
             "repeated_spans": repeated,
             "empty_shell_sections": empty_sections,
             "placeholders": placeholders,
