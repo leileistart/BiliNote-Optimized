@@ -353,7 +353,9 @@
   .tr-row .tx{font-size:12px;line-height:1.75;color:var(--fg-2)}
   .tr-row.on .tx{color:var(--fg)}
   .tr-row .spk{display:inline-block;font-size:9px;color:var(--muted);border:1px solid var(--line);border-radius:2px;padding:0 3px;margin-right:5px;vertical-align:1px}
-  .tr-foot{flex:none;border-top:1px solid var(--line);padding:8px 16px;font-size:9.5px;color:var(--muted);display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+  .tr-foot{flex:none;border-top:1px solid var(--line);padding:8px 16px;font-size:9.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+  .tr-more{border:0;background:none;color:var(--muted);font-size:9.5px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;padding:0}
+  .tr-more:hover{color:var(--fg)}
   .failbox{max-width:760px;margin:0 auto;border:1px solid var(--line);border-left:2px solid var(--danger);border-radius:var(--r-md);background:var(--surface);padding:22px 24px}
   .failbox .ft{font-family:var(--font-serif);font-size:22px;font-weight:600;margin:0 0 8px}
   .failbox .fr{font-size:12px;color:var(--fg-2);margin:0 0 4px}
@@ -397,7 +399,7 @@
         <div class="rd-body">
           <div class="note-col">
             <div class="note-inner">
-              <div class="kicker">书童整理 · deepseek-v3 · 精简</div>
+              <div class="kicker">笔记 · 书童整理 · deepseek-v3 · 精简</div>
               <p class="lede">这支 32 分钟的视频只回答一个问题：为什么书总是读不完。它的答案不是“你不够自律”，而是一组关于时间、篇幅与注意力的算术。</p>
               <h2><span class="n">01</span>读不完，不是你慢</h2>
               <p>视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 <b>6 小时 40 分</b>。这个时长并不离谱，离谱的是我们的预期。<a class="cite"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
@@ -444,7 +446,7 @@
           <div>
             <div class="crumb">书架 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg> 十二月</div>
             <h1 class="rd-title">为什么我们读不完一本书</h1>
-            <div class="rd-meta"><span>哔哩哔哩 · <b>慢读实验室</b></span><span>32 分 14 秒</span><span><b>2,846</b> 字</span><span>原文 <b>214</b> 段</span></div>
+            <div class="rd-meta"><span>哔哩哔哩 · <b>慢读实验室</b></span><span>32 分 14 秒</span><span><b>2,846</b> 字</span><span>原文 <b>18</b> 段</span></div>
           </div>
           <div class="rd-tools">
             <div class="seg"><button>总结</button><button class="on">对照</button><button>原文</button></div>
@@ -456,7 +458,7 @@
         <div class="rd-body">
           <div class="note-col" style="padding-right:32px">
             <div class="note-inner" style="max-width:560px">
-              <div class="kicker">书童整理 · 与右侧原文同步</div>
+              <div class="kicker">笔记 · 书童整理 · 精简</div>
               <h2><span class="n">01</span>读不完，不是你慢</h2>
               <p>视频开头给出一组数字：中国人年均读书 <b>4.7 本</b>，而一本非虚构的平均篇幅是 <b>12 万字</b>。按每分钟 300 字计算，读完一本需要 <b>6 小时 40 分</b>。</p>
               <p>这个时长本身并不离谱，离谱的是我们对它的预期——大多数人以为自己缺少的是意志，其实缺的是被完整留出的 6 小时 40 分。<a class="cite"><svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg>04:12</a></p>
@@ -467,21 +469,28 @@
             </div>
           </div>
           <aside class="tr-col">
-            <div class="tr-head"><span>原文</span><span class="n">214 段 · 32 分 14 秒</span></div>
-            <div class="tr-list">
-              <div class="tr-row"><span class="tm">00:00</span><span class="tx">今天想聊一个可能有点扫兴的话题：为什么我们总是读不完一本书。</span></div>
-              <div class="tr-row"><span class="tm">00:14</span><span class="tx">先说结论，不是因为你懒，也不是因为书太厚。</span></div>
-              <div class="tr-row"><span class="tm">00:26</span><span class="tx"><span class="spk">主持</span>那我们先看一组数字。</span></div>
-              <div class="tr-row"><span class="tm">00:41</span><span class="tx">中国人均每年读 4.7 本书。这个数字每年都在被引用，但很少有人算过另一头。</span></div>
-              <div class="tr-row on"><span class="tm">04:12</span><span class="tx">一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。这句话是我从一个编辑的手记里抄来的。</span></div>
-              <div class="tr-row"><span class="tm">04:58</span><span class="tx">所以我们其实要区分两件事：把书读完，和把书用上。</span></div>
-              <div class="tr-row"><span class="tm">05:30</span><span class="tx"><span class="spk">主持</span>“用上”这个说法会不会太功利了？</span></div>
-              <div class="tr-row"><span class="tm">07:38</span><span class="tx">不功利。你翻回去查一个概念，也是用上。阅读本来就允许不完整。</span></div>
-              <div class="tr-row"><span class="tm">09:20</span><span class="tx">第二组数字更关键。一次打断之后，重新进入状态平均需要 23 分钟。</span></div>
-              <div class="tr-row"><span class="tm">09:47</span><span class="tx">也就是说，你晚上读 40 分钟，回两条消息，这 40 分钟基本就没了。</span></div>
-              <div class="tr-row"><span class="tm">11:05</span><span class="tx">这跟自律没关系，这是切换成本。</span></div>
+            <div class="tr-head" style="height:auto;padding:7px 16px">
+              <div>
+                <span>原文</span>
+                <em style="display:block;font-style:normal;font-size:9px;color:var(--muted);margin-top:1px">书面稿 · 已去口水、补标点、分段</em>
+              </div>
+              <span class="n">18 段 · 32 分 14 秒</span>
             </div>
-            <div class="tr-foot"><span>点击片段跳到对应笔记</span><span>58% 已读</span></div>
+            <div class="tr-list">
+              <div class="tr-row"><span class="tm">00:00</span><span class="tx">今天想聊一个可能有点扫兴的话题：为什么我们总是读不完一本书。先说结论，不是因为你懒，也不是因为书太厚。</span></div>
+              <div class="tr-row"><span class="tm">00:41</span><span class="tx">中国人均每年读 4.7 本书。这个数字每年都在被引用，但很少有人算过另一头：一本非虚构的平均篇幅是 12 万字。</span></div>
+              <div class="tr-row on"><span class="tm">04:12</span><span class="tx">一本书你只读到第三章，并不代表你失败了，它代表你目前只需要这三章。这句话是我从一个编辑的手记里抄来的，一直贴在桌子上。</span></div>
+              <div class="tr-row"><span class="tm">04:58</span><span class="tx">所以要区分两件事：把书读完，和把书用上。前者是一次性消耗，后者需要反复回到某几页。</span></div>
+              <div class="tr-row"><span class="tm">07:38</span><span class="tx">阅读本来就允许不完整。你翻回去查一个概念，也是用上。</span></div>
+              <div class="tr-row"><span class="tm">09:20</span><span class="tx">第二组数字更关键：一次打断之后，重新进入状态平均需要 23 分钟。</span></div>
+              <div class="tr-row"><span class="tm">11:05</span><span class="tx">所以这跟自律没关系，是切换成本。</span></div>
+              <div class="tr-row"><span class="tm">12:10</span><span class="tx">第三条建议是：允许弃书，并且把弃书的标准写下来。你不需要为每一本书负责，只需要为你想弄清楚的那件事负责。</span></div>
+              <div class="tr-row"><span class="tm">15:30</span><span class="tx">这也是今天想说的全部：读不完不是失败，是算术。</span></div>
+            </div>
+            <div class="tr-foot">
+              <span>与左侧笔记逐段对应</span>
+              <button class="tr-more">查看转写 · 214 段</button>
+            </div>
           </aside>
         </div>
       </div>
@@ -500,7 +509,7 @@
     <div class="failbox">
       <p class="ft">这次没读成。</p>
       <p class="fr">转写模型还没下载完：需要 1.4 GB，当前 0.6 GB。</p>
-      <p class="fs">其他文件已就位。下载完成后可以直接重试，不用重新解析链接。</p>
+      <p class="fs">其他文件已就位。转写完成后会生成原文与笔记，可以直接重试，不用重新解析链接。</p>
       <div class="fa">
         <button class="go" style="height:34px;padding:0 14px;font-size:12px">继续下载</button>
         <button class="pill" style="padding:5px 11px">换一个转写模型</button>
@@ -969,7 +978,7 @@
           </div>
         </div>
       </div>
-      <div class="orig-tab"><span>原文 <b>214</b></span></div>
+      <div class="orig-tab"><span>原文 <b>18</b></span></div>
     </div>
   </div></div>
   <p class="note">其余两页的窄屏规则：笔记库保持书脊横滑、每层只露 6 本；设置页左侧分类收成一行横向标签，表单字段单列、保存栏固定在底部。</p>
@@ -1126,7 +1135,7 @@
 
 <section class="doc-sec apx" id="p-response">
   <div class="sec-title"><span class="no">A</span><h2>评审回应 r2</h2></div>
-  <p class="sec-lead">两个疑问都成立，而且指向同一件事：<b>材质是对的，容器说过头了</b>。纸墨让笔记显得可读、可存；但书脊、书架、按月分层把产品说成“书房”。下面是定位的两个方向、一个记忆点方案，以及金句卡的视觉规格。<b>不推翻前面四页</b>，改动集中在这一节与之后的落地。</p>
+  <p class="sec-lead">两个疑问都成立，而且指向同一件事：<b>材质是对的，容器说过头了</b>。纸墨让笔记显得可读、可存；但书脊、书架、按月分层把产品说成“书房”。下面是定位的两个方向、一个记忆点方案，以及金句卡的视觉规格。<b>不推翻前面四页</b>，改动集中在这一节与之后的落地。命名约束单列为 A4：<b>笔记 / 原文 / 转写</b> 三个词分工。</p>
 
   <h3>A1 · 定位：把“书”拆成三层</h3>
   <table class="tok">
@@ -1297,7 +1306,7 @@
         <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
         <div class="qh">读到 07:38</div>
         <div class="qt long">一本书你只读到第三章，并不代表你失败了。它代表你目前只需要这三章。</div>
-        <div class="qs">《为什么我们读不完一本书》<br />哔哩哔哩 · 慢读实验室 · 07:38</div>
+        <div class="qs">引自原文 · 《为什么我们读不完一本书》<br />哔哩哔哩 · 慢读实验室 · 07:38</div>
         <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
       </div>
       <div class="qlabel">单句卡 · 3:4 · 1080 × 1440</div>
@@ -1313,7 +1322,7 @@
         <div class="qitem"><span class="no" style="color:var(--accent)">02</span><span class="tx">把书读完，和把书用上，是两件事。</span></div>
         <div class="qsep"></div>
         <div class="qitem"><span class="no" style="color:var(--accent)">03</span><span class="tx">读不完是一道算术题，不是品格问题。</span></div>
-        <div class="qs">《为什么我们读不完一本书》 · 04:12 / 07:38</div>
+        <div class="qs">引自原文 · 《为什么我们读不完一本书》 · 04:12 / 07:38</div>
         <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
       </div>
       <div class="qlabel">三句卡 · 3:4 · 1080 × 1440</div>
@@ -1328,7 +1337,7 @@
         <div class="qnum"><span class="k">01</span><span class="v">4.7 本 · 人均年阅读量</span></div>
         <div class="qnum"><span class="k">02</span><span class="v">12.0 万字 · 单本平均篇幅</span></div>
         <div class="qnum"><span class="k">03</span><span class="v">23 分钟 · 一次打断的重入</span></div>
-        <div class="qs">《为什么我们读不完一本书》 · 09:20–11:05</div>
+        <div class="qs">引自笔记 · 第二章《三个数字》 · 09:20–11:05</div>
         <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
       </div>
       <div class="qlabel">章末摘要卡 · 3:4 · 1080 × 1440</div>
@@ -1342,7 +1351,7 @@
         <svg class="mk" viewBox="0 0 24 24" fill="none"><path d="M5.4 2.6h9l3.4 3.4v14.4H5.4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.4 2.6v3.4h3.4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.7 7.7h2.6v7.3l-1.3-1-1.3 1z" fill="var(--accent)"/></svg>
         <div class="qh">读到 07:38</div>
         <div class="qt" style="font-size:19px">读不完是一道算术题，<br />不是品格问题。</div>
-        <div class="qs">《为什么我们读不完一本书》 · 32:14 → 2,846 字</div>
+        <div class="qs">引自笔记 · 《为什么我们读不完一本书》 · 32:14 → 2,846 字</div>
         <div class="ft"><span class="sig"></span><span class="sig"><b>书童</b> Pageboy</span></div>
       </div>
       <div class="qlabel">单句卡 · 1:1 · 1080 × 1080</div>
@@ -1372,6 +1381,14 @@
     <li><b>断行</b>：按标点断，不把「的 / 了 / 是」留在行首；最后一行至少 4 字，避免孤字。</li>
   </ul>
 
+  <h4>引文来源与署名</h4>
+  <ul>
+    <li>每张卡必须标注 <b>引自笔记</b> 或 <b>引自原文</b>；引自原文时另带时间点。</li>
+    <li>署名文案随来源变化：笔记 →「书童 · 笔记」；原文 →「《标题》 · 原文 07:38」。</li>
+    <li>同一张卡不混来源；三句卡的三句必须同源。</li>
+    <li><b>转写内容不出卡</b>：口水、重复、未校对的句子一律不进入分享图。</li>
+  </ul>
+
   <h4>水印与署名</h4>
   <ul>
     <li>位置：右下角，压在安全边距内；格式为标记 16px + 「书童 Pageboy」16px，灰墨，不加粗。</li>
@@ -1381,7 +1398,33 @@
     <li>导出图不带播放器控件、不带进度条、不带平台角标。</li>
   </ul>
 
-  <h3>A4 · 这轮能定 / 要等全量规范</h3>
+  <h3 style="margin-top:44px">A4 · 三种文本：笔记 / 原文 / 转写</h3>
+  <p>界面里同时存在三种文本，<b>必须是三个词，不能都叫“原文”</b>。这不是命名洁癖：用户分不清哪个能引用、哪个能导出，分享出去的句子就可能带着口水。</p>
+  <table class="tok">
+    <thead><tr><th style="width:70px">词</th><th style="width:270px">是什么</th><th style="width:250px">出现在哪</th><th>不出现在哪</th></tr></thead>
+    <tbody>
+      <tr><td>笔记</td><td>成品。有结构、有观点归属、带截图与时间点，进笔记库。</td><td>阅读页主栏、笔记库、导出、金句卡（默认来源）</td><td>不叫“原文”；不在转写抽屉里</td></tr>
+      <tr><td>原文</td><td>给人读的书面稿。去口水、补标点、分段、留时间戳。</td><td>对照右侧、阅读页“原文”态、导出原文、金句卡（标“引自原文”）</td><td>不用机器分段数（214 段）；不带说话人标签</td></tr>
+      <tr><td>转写</td><td>机器的原始记录。逐句、含口水、含说话人、含置信度。</td><td>原文栏底部“查看转写”、失败日志、设置里的转写模型</td><td>首屏、对照视图、分享图、默认导出菜单</td></tr>
+    </tbody>
+  </table>
+
+  <h4>阅读页的落实</h4>
+  <table class="tok">
+    <thead><tr><th style="width:150px">位置</th><th style="width:240px">上一版</th><th>改成</th></tr></thead>
+    <tbody>
+      <tr><td>对照右栏标题</td><td>“原文 · 214 段”（其实是转写）</td><td><b>原文 · 18 段</b>，副标“书面稿 · 已去口水、补标点、分段”</td></tr>
+      <tr><td>对照左侧</td><td>没有标签</td><td>标注 <b>笔记</b>（kicker 里写“笔记 · 书童整理”）</td></tr>
+      <tr><td>原文栏底部</td><td>“58% 已读”</td><td><b>查看转写 · 214 段</b>（二级入口，点开抽屉）</td></tr>
+      <tr><td>原文正文</td><td>逐句片段、带“主持”标签</td><td><b>整理过的段落</b>：补标点、合句、去重复，段落首标时间点</td></tr>
+      <tr><td>失败态</td><td>“转写模型还没下载完”</td><td>保留“转写模型”，补一句“<b>转写完成后会生成原文与笔记</b>”</td></tr>
+      <tr><td>导出</td><td>一个“导出”</td><td>拆成 <b>导出笔记</b> / <b>导出原文</b>；转写不默认导出</td></tr>
+      <tr><td>金句卡</td><td>没有来源</td><td><b>引自笔记</b> / <b>引自原文（+时间点）</b></td></tr>
+    </tbody>
+  </table>
+  <p>上面 02 节的对照态样张已按这套命名改过：右栏是整理后的 18 段原文，转写收进底部二级入口；金句卡也标了来源。</p>
+
+  <h3>A5 · 这轮能定 / 要等全量规范</h3>
   <div class="stack2">
     <div class="dc">
       <div class="dc-hd"><b>这轮能定</b><span>可直接进开发</span></div>
@@ -1390,7 +1433,8 @@
         2. 动词改口：正在整理 / 最近整理完的 / 32:14 → 2,846 字。<br />
         3. 记忆点只用「一线朱」，三处位置与长度规则。<br />
         4. 渐变、纹理、图表、动效、暗色五组值。<br />
-        5. 金句卡三种版式、两种尺寸、截断与水印规则。
+        5. 金句卡三种版式、两种尺寸、截断与水印规则。<br />
+        6. 笔记 / 原文 / 转写 三词分工，以及阅读页的标签与二级入口。
       </div>
     </div>
     <div class="dc">
@@ -1400,7 +1444,8 @@
         2. 缩略图抓帧与裁切（16:10 / 16:9、是否去黑边）。<br />
         3. 卡片导出方式：前端 canvas 还是后端渲染。<br />
         4. 字体授权与子集：桌面随包 vs 系统字体回退。<br />
-        5. 监控页具体图表指标；插件内的分享入口。
+        5. 监控页具体图表指标；插件内的分享入口。<br />
+        6. 原文“去口水”的校对尺度与抽检规则。
       </div>
     </div>
   </div>
