@@ -601,6 +601,7 @@ class NoteGenerator:
                 markdown=markdown,
                 transcript=transcript,
                 audio_meta=audio_meta,
+                note_depth=note_depth or quality_tier,
             )
 
             # 4.6 书面原文：默认每次生成；失败不阻断任务，只标记 status=failed 供单独重试
@@ -1526,6 +1527,7 @@ class NoteGenerator:
         markdown: str,
         transcript: TranscriptResult,
         audio_meta: AudioDownloadResult,
+        note_depth: Optional[str] = None,
     ) -> Optional[dict]:
         """出稿后跑一次密度校验；异常与不通过都不影响任务终态。"""
         try:
@@ -1538,6 +1540,7 @@ class NoteGenerator:
                 markdown,
                 transcript_text=transcript_text,
                 duration_seconds=float(getattr(audio_meta, "duration", 0) or 0),
+                note_depth=note_depth,
                 require_quotes=(getattr(audio_meta, "media_type", "video") or "video") != "images",
             )
             try:

@@ -23,9 +23,17 @@ TranscriptResult = note_service.TranscriptResult
 TranscriptSegment = note_service.TranscriptSegment
 from app.services.knowledge_config_manager import KnowledgeConfigManager
 from app.services.knowledge_export import ObsidianExporter, register_document_from_note, slugify
-from app.services.note_density import check_note_density
+from app.services.long_video.assembler import assemble_note
+from app.services.long_video.types import ChapterCard, ChapterOutline, ComposeResult, OutlinePlan
+from app.services.note_density import (
+    check_note_density,
+    extract_quotes,
+    min_chars_per_minute,
+    parse_sections,
+)
 from app.services.verbatim import VerbatimGenerator
 from app.services.verbatim.retry import VerbatimRetryError, retry_verbatim
+from app.utils.note_helper import replace_content_markers
 
 SENTENCES = [
     "我们先用 Docker 部署 FastAPI 项目，需要确认 Docker 版本在 24 以上，否则 Compose 写法会不一样。",
@@ -338,7 +346,7 @@ Dockerfile 只有三步，关键是先复制依赖清单再安装，最后复制
 
 Dockerfile 只有三步，关键是先复制依赖清单再安装，最后复制其余代码，这样能利用缓存。
 
-> 「这句话在转写里根本不存在，只是一句编造的引用。」
+> 「这句话在转写里根本不存在，只是一句编造的引用。」 *Content-[00:10]*
 
 占位符 {term} 还没有替换。
 """
@@ -385,6 +393,190 @@ Dockerfile 只有三步，先复制依赖清单再安装，最后复制其余代
         max_cpm=1000,
     )
     assert result["passed"] is True
+
+
+def _dense_bodies() -> dict[int, str]:
+    return {
+        1: (
+            "缓存分层的关键是让依赖安装与代码复制停留在不同镜像层。团队先复制依赖清单并安装依赖，"
+            "再复制其余源码，这样修改业务代码不会让依赖层失效。构建日志里可以观察每层是命中缓存"
+            "还是重新执行，从而验证策略确实生效。固定基础镜像版本与依赖锁定文件，可以避免上游标签"
+            "漂移导致缓存键变化。跨平台构建时缓存键还要包含架构与操作系统，防止错误产物被复用。"
+            "构建目录与包管理器缓存需要显式挂载，否则容器退出后缓存随之丢失。"
+        ),
+        2: (
+            "构建收益要分阶段测量，不能只看总时长。先在干净环境记录基线，再启用依赖层缓存重复同一"
+            "提交。观察拉取镜像、安装依赖、复制代码与运行测试四段耗时，确认收益来自缓存而不是网络"
+            "波动。缓存命中时依赖安装会从数分钟降到数秒，代码复制与测试时间基本不变。把数据记录到"
+            "构建报表并连续观察一周，才能区分偶发波动和稳定改进。若收益不明显，检查缓存挂载路径与"
+            "权限，确认写入的缓存下一轮能读到。"
+        ),
+        3: (
+            "流程改造从目录结构和提交习惯开始。把依赖清单放在仓库根部，源码放入独立目录，确保复制"
+            "顺序稳定。流水线先恢复缓存，再安装依赖，最后复制源码并执行构建。镜像构建与流水线缓存"
+            "使用同一套键规则，避免本地和线上行为不一致。发布阶段复用构建产物，回滚时直接使用上一次"
+            "镜像。团队约定依赖升级窗口，集中处理版本变更，避免每天触发全量缓存失效。监控面板展示"
+            "命中率、构建时长与失败率，异常时提醒负责人。"
+        ),
+    }
+
+
+def test_density_check_passes_real_long_form_output():
+    plan = OutlinePlan(
+        chapters=[
+            ChapterOutline(index=1, title="依赖分层", start=0, end=120),
+            ChapterOutline(index=2, title="构建收益", start=120, end=240),
+            ChapterOutline(index=3, title="流程改造", start=240, end=360),
+        ],
+        duration=360,
+    )
+    quotes = [
+        {"ts": "00:10", "text": "先复制依赖清单再安装依赖"},
+        {"ts": "02:10", "text": "缓存命中时依赖安装会降到数秒"},
+        {"ts": "04:10", "text": "流水线先恢复缓存再安装依赖"},
+    ]
+    cards = [
+        ChapterCard(
+            index=index,
+            title=chapter.title,
+            start=chapter.start,
+            end=chapter.end,
+            points=[f"{chapter.title}需要按证据链展开，不堆砌并列口号。"],
+            conclusion=f"{chapter.title}的结论要落回构建流程。",
+            quotes=[quotes[index - 1]],
+        )
+        for index, chapter in enumerate(plan.chapters, start=1)
+    ]
+    markdown, _ = assemble_note(
+        "缓存优化实战",
+        plan,
+        cards,
+        [],
+        ComposeResult(
+            one_line_conclusion="构建慢的根因是依赖层缓存没有命中。",
+            highlights=["依赖顺序决定缓存命中", "缓存收益落在构建时长"],
+            actions=["把依赖清单单独复制到镜像里"],
+        ),
+        bodies=_dense_bodies(),
+        include_content_markers=True,
+    )
+
+    assert "## 正文" in markdown
+    assert "### 1." in markdown
+    result = check_note_density(
+        markdown,
+        transcript_text="。".join(item["text"] for item in quotes),
+        duration_seconds=360,
+        note_depth="standard",
+    )
+
+    assert result["passed"] is True, result["violations"]
+    assert result["thresholds"]["min_chars_per_minute"] == 90
+    chapters = result["checks"]["chapters"]
+    assert [item["heading"].split()[0] for item in chapters] == ["1.", "2.", "3."]
+    assert all(item["chars_per_minute"] >= 90 for item in chapters)
+    assert all(item["topics"] == 1 for item in chapters)
+
+
+def test_density_hour_timestamp_and_threshold_config(monkeypatch):
+    monkeypatch.delenv("DENSITY_MIN_CHARS_PER_MINUTE", raising=False)
+    for depth in ("BRIEF", "STANDARD", "DEEP"):
+        monkeypatch.delenv(f"DENSITY_MIN_CHARS_PER_MINUTE_{depth}", raising=False)
+    monkeypatch.delenv("DENSITY_MAX_TOPICS_PER_CHAPTER", raising=False)
+
+    assert min_chars_per_minute("brief") == 60
+    assert min_chars_per_minute("standard") == 90
+    assert min_chars_per_minute("deep") == 120
+    monkeypatch.setenv("DENSITY_MIN_CHARS_PER_MINUTE_DEEP", "150")
+    assert min_chars_per_minute("deep") == 150
+
+    body = (
+        "小时级时间码要按实际秒数换算，不能把一小时节目压成半分钟。"
+        "章节字数密度需要和评分卡三档对齐，评审才能直接引用实测值。"
+        "构建缓存按依赖层拆分后，日常提交只重建源码层，安装步骤直接命中。"
+        "固定基础镜像与依赖锁定文件，可以避免上游标签漂移改变缓存键。"
+        "跨平台构建时缓存键还要包含架构与操作系统，防止错误产物被复用。"
+        "把命中率、构建时长与失败率写进报表，连续观察一周再判断收益。"
+        "若收益不明显，先检查缓存挂载路径与权限，确认写入的缓存下一轮能读到。"
+        "团队约定依赖升级窗口，集中处理版本变更，避免每天触发全量缓存失效。"
+    )
+    markdown = (
+        "## 正文\n\n"
+        "### 1. 一小时后的章节 [1:02:30–1:05:00] *Content-[1:02:30]*\n\n"
+        f"{body}\n"
+    )
+    sections = parse_sections(markdown)
+    assert sections[0]["timestamps"] == [3750]
+
+    result = check_note_density(
+        markdown,
+        duration_seconds=3900,
+        note_depth="standard",
+    )
+    chapter = result["checks"]["chapters"][0]
+    assert chapter["minutes"] == 2.5
+    assert chapter["chars_per_minute"] > 90
+    assert result["thresholds"]["min_chars_per_minute"] == 90
+    assert result["warnings"]
+    assert result["passed"] is True
+
+    replaced = replace_content_markers(
+        "*Content-[1:02:30]*", "BV1xx411c7mD", "bilibili"
+    )
+    assert "t=3750" in replaced
+    assert "1:02:30" in replaced
+
+
+def test_extract_quotes_only_keeps_direct_quote_blocks():
+    markdown = """## 正文
+
+> **编者注（00:00–01:00）**：开场寒暄与赞助口播，与主题无关。
+
+### 1. 第一章 [00:00–05:00] *Content-[00:00]*
+
+正文继续。
+
+> 这是一段普通引用，既没有时间码也不在章末。
+
+正文继续。
+
+> **提示**：以上是概括，不是原话。
+
+> "带时间码的直引内容" *Content-[00:10]*
+
+> 「章末无标记直引内容」
+
+### 2. 第二章 [05:00–10:00] *Content-[05:00]*
+
+第二章正文。
+"""
+    assert extract_quotes(markdown) == ["带时间码的直引内容", "章末无标记直引内容"]
+
+
+def test_density_warns_when_chapter_has_more_than_two_topics():
+    markdown = """## 正文
+
+### 1. 五个论点挤在一章 [00:00–05:00] *Content-[00:00]*
+
+**本章论点**
+
+- 第一个并列主题说明缓存分层。
+- 第二个并列主题说明镜像版本。
+- 第三个并列主题说明依赖锁定。
+- 第四个并列主题说明跨平台构建。
+- 第五个并列主题说明缓存清理。
+"""
+    result = check_note_density(
+        markdown,
+        duration_seconds=300,
+        min_cpm=1,
+        max_cpm=1000,
+    )
+    codes = [item["code"] for item in result["violations"]]
+    assert "too_many_topics" in codes
+    assert result["checks"]["chapters"][0]["topics"] == 5
+    assert result["checks"]["chapters"][0]["min_chars_per_minute"] == 1
+    assert result["passed"] is False
 
 
 @pytest.fixture()

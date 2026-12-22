@@ -54,8 +54,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--transcript-text", help="直接传入转写纯文本")
     parser.add_argument("--duration", type=float, default=0, help="视频时长（秒）")
     parser.add_argument("--note-dir", default="note_results", help="note_results 目录")
-    parser.add_argument("--min-cpm", type=float, default=None, help="每章最低字数/分钟")
-    parser.add_argument("--max-cpm", type=float, default=None, help="每章最高字数/分钟")
+    parser.add_argument(
+        "--depth",
+        choices=("brief", "standard", "deep"),
+        default="standard",
+        help="笔记深度，决定评分卡密度下限（精简 60 / 标准 90 / 详细 120）",
+    )
+    parser.add_argument("--min-cpm", type=float, default=None, help="覆盖每章最低字数/分钟")
+    parser.add_argument("--max-cpm", type=float, default=None, help="覆盖每章最高字数/分钟")
+    parser.add_argument("--max-topics", type=int, default=None, help="单章并列主题上限，默认 2")
     parser.add_argument("--no-quotes", action="store_true", help="跳过直引定位校验")
     parser.add_argument("--strict", action="store_true", help="未通过时以非 0 退出码结束")
     args = parser.parse_args(argv)
@@ -88,8 +95,10 @@ def main(argv: list[str] | None = None) -> int:
         markdown,
         transcript_text=transcript_text,
         duration_seconds=duration,
+        note_depth=args.depth,
         min_cpm=args.min_cpm,
         max_cpm=args.max_cpm,
+        max_topics=args.max_topics,
         require_quotes=not args.no_quotes,
     )
     result["warnings"] = density_warnings(result, limit=50)

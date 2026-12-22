@@ -60,25 +60,64 @@ _TERM_SECTION_RE = re.compile(r"(术语|名词|关键词|关键数据|数字|数
 _CHAPTER_HEADING_RE = re.compile(r"(章节|详解|正文|第[一二三四五六七八九十\d]+[章节部分]|部分|chapter)", re.IGNORECASE)
 # 长视频正文的 H2 标题随笔记风格变化；只有这些节下的 H3 才是正文章节
 _BODY_HEADING_RE = re.compile(r"^(正文|道法术|解释|步骤|证据|原文|片段)$")
+_BULLET_RE = re.compile(r"^(?:[-*+]|\d+[.、])\s+(?!\[[ xX]\])\S")
+_POINTS_HEADING = "**本章论点**"
+
+# 评分卡：精简 / 标准 / 详细 三档的字数密度下限
+_SCORECARD_MIN_CPM = {"brief": 60.0, "standard": 90.0, "deep": 120.0}
+_DEPTH_ALIASES = {
+    "brief": "brief",
+    "精简": "brief",
+    "economy": "brief",
+    "省钱": "brief",
+    "standard": "standard",
+    "标准": "standard",
+    "normal": "standard",
+    "deep": "deep",
+    "详细": "deep",
+    "fine": "deep",
+    "精细": "deep",
+}
 _EN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.+#\-]{1,}")
 _CN_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _QUOTE_STRIP_RE = re.compile(r"[\s\u3000,，.。!！?？;；:：、…·\-—_~～\"'“”‘’「」『』（）()\[\]【】《》<>/\\|*#`]+")
 
 
-def _env_float(name: str, default: float) -> float:
+def _normalize_depth(note_depth: Optional[str]) -> str:
+    key = str(note_depth or "").strip().lower()
+    return _DEPTH_ALIASES.get(key, "standard")
+
+
+def _env_number(name: str) -> Optional[float]:
+    value = os.getenv(name, "").strip()
+    if not value:
+        return None
     try:
-        return float(os.getenv(name, str(default)))
+        return float(value)
     except (TypeError, ValueError):
-        return default
+        return None
 
 
-def min_chars_per_minute() -> float:
-    return _env_float("DENSITY_MIN_CHARS_PER_MINUTE", 3)
+def min_chars_per_minute(note_depth: Optional[str] = None) -> float:
+    """密度下限：优先读深度专属配置，其次全局配置，最后回落到评分卡。"""
+    depth = _normalize_depth(note_depth)
+    specific = _env_number(f"DENSITY_MIN_CHARS_PER_MINUTE_{depth.upper()}")
+    if specific is not None:
+        return specific
+    global_value = _env_number("DENSITY_MIN_CHARS_PER_MINUTE")
+    if global_value is not None:
+        return global_value
+    return _SCORECARD_MIN_CPM[depth]
 
 
 def max_chars_per_minute() -> float:
-    return _env_float("DENSITY_MAX_CHARS_PER_MINUTE", 400)
+    return _env_number("DENSITY_MAX_CHARS_PER_MINUTE") or 400.0
+
+
+def max_topics_per_chapter() -> int:
+    value = _env_number("DENSITY_MAX_TOPICS_PER_CHAPTER")
+    return int(value) if value is not None else 2
 
 
 def _strip_code_and_tables(text: str) -> str:
@@ -374,6 +413,35 @@ def extract_quotes(markdown: str) -> list[str]:
     return list(dict.fromkeys(quote for quote in quotes if quote))
 
 
+def count_parallel_topics(body: str) -> int:
+    """统计单章并列主题数：优先数「本章论点」的列表项，没有时取最大连续列表块。"""
+    lines = (body or "").splitlines()
+    points = 0
+    in_points = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith(_POINTS_HEADING):
+            in_points = True
+            continue
+        if in_points and stripped.startswith("**") and stripped.endswith("**"):
+            in_points = False
+        if in_points and _BULLET_RE.match(stripped):
+            points += 1
+    if points:
+        return points
+
+    best = 0
+    current = 0
+    for line in lines:
+        stripped = line.strip()
+        if _BULLET_RE.match(stripped) and len(line) - len(line.lstrip()) <= 3:
+            current += 1
+            best = max(best, current)
+        elif stripped:
+            current = 0
+    return best
+
+
 def _has_real_terms(body: str) -> bool:
     value = _strip_code_and_tables(body)
     value = _MARKDOWN_MARK_RE.sub(" ", value)
@@ -391,13 +459,22 @@ def check_note_density(
     transcript_text: str = "",
     duration_seconds: float = 0,
     *,
+    note_depth: Optional[str] = None,
     min_cpm: Optional[float] = None,
     max_cpm: Optional[float] = None,
+    max_topics: Optional[int] = None,
     require_quotes: bool = True,
 ) -> dict:
-    """跑一次密度校验，返回结构化结果（不抛异常）。"""
-    min_cpm = min_chars_per_minute() if min_cpm is None else min_cpm
+    """跑一次密度校验，返回结构化结果（不抛异常）。
+
+    密度下限默认按笔记深度从评分卡读取（精简 60 / 标准 90 / 详细 120 字/分钟），
+    也可用 ``DENSITY_MIN_CHARS_PER_MINUTE[_BRIEF|_STANDARD|_DEEP]`` 覆盖。
+    低于阈值只产出 warnings，不决定任务终态。
+    """
+    depth = _normalize_depth(note_depth)
+    min_cpm = min_chars_per_minute(depth) if min_cpm is None else min_cpm
     max_cpm = max_chars_per_minute() if max_cpm is None else max_cpm
+    max_topics = max_topics_per_chapter() if max_topics is None else max_topics
     violations: list[dict] = []
     warnings: list[str] = []
 
@@ -415,6 +492,7 @@ def check_note_density(
         if not is_chapter:
             continue
         cpm = round(section["chars"] / minutes, 1) if minutes else 0.0
+        topics = count_parallel_topics(section["body"])
         ok = min_cpm <= cpm <= max_cpm
         chapter_reports.append(
             {
@@ -422,6 +500,9 @@ def check_note_density(
                 "chars": section["chars"],
                 "minutes": minutes,
                 "chars_per_minute": cpm,
+                "min_chars_per_minute": min_cpm,
+                "max_chars_per_minute": max_cpm,
+                "topics": topics,
                 "ok": ok,
             }
         )
@@ -431,7 +512,25 @@ def check_note_density(
                 f"超出 {min_cpm:g}~{max_cpm:g} 区间（{section['chars']} 字 / {minutes:g} 分钟）"
             )
             violations.append(
-                {"code": "chapter_density", "location": section["heading"], "message": message}
+                {
+                    "code": "chapter_density",
+                    "level": "warning",
+                    "location": section["heading"],
+                    "message": message,
+                }
+            )
+        if topics > max_topics:
+            message = (
+                f"「{section['heading']}」含 {topics} 个并列主题，"
+                f"超过单章上限 {max_topics} 个，建议拆章或合并同类项"
+            )
+            violations.append(
+                {
+                    "code": "too_many_topics",
+                    "level": "warning",
+                    "location": section["heading"],
+                    "message": message,
+                }
             )
 
     repeated = find_repeated_spans(markdown or "")
@@ -502,6 +601,12 @@ def check_note_density(
     return {
         "schema": SCHEMA,
         "passed": not violations,
+        "thresholds": {
+            "note_depth": depth,
+            "min_chars_per_minute": min_cpm,
+            "max_chars_per_minute": max_cpm,
+            "max_topics_per_chapter": max_topics,
+        },
         "checks": {
             "chapters": chapter_reports,
             "repeated_spans": repeated,

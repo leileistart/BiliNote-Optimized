@@ -63,12 +63,9 @@ def replace_content_markers(markdown: str, video_id: str, platform: str = 'bilib
         total_seconds = hours * 3600 + minutes * 60 + seconds
 
         if platform == 'bilibili':
-            video_id = video_id.replace("_p", "?p=")
-            url = f"https://www.bilibili.com/video/{video_id}&t={total_seconds}"
             parsed_video_id = safe_video_id.replace("_p", "?p=")
             url = f"https://www.bilibili.com/video/{parsed_video_id}&t={total_seconds}"
         elif platform == 'youtube':
-            url = f"https://www.youtube.com/watch?v={video_id}&t={total_seconds}s"
             url = f"https://www.youtube.com/watch?v={safe_video_id}&t={total_seconds}s"
         elif platform == 'douyin':
             url = f"https://www.douyin.com/video/{video_id}"
