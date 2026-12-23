@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "id": "bilinote-gpu-runtime",
+  "id": "pageboy-gpu-runtime",
   "version": "0.0.0-placeholder",
   "status": "placeholder",
   "description": "可选 GPU 加速包：cuDNN 9 + cuBLAS 12 + CUDA 12 运行时。本期只提供检测与入口，不构建安装包，也不随主包分发。",

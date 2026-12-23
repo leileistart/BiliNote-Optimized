@@ -34,7 +34,7 @@ def _ensure_stubs():
 
     # path_helper 只在 state_dir() 里用；这里给个临时目录即可
     path_mod = types.ModuleType("app.utils.path_helper")
-    path_mod.get_data_dir = lambda: tempfile.mkdtemp(prefix="bilinote-data-")
+    path_mod.get_data_dir = lambda: tempfile.mkdtemp(prefix="pageboy-data-")
     sys.modules["app.utils.path_helper"] = path_mod
 
 
@@ -51,16 +51,16 @@ def _load_module():
 class SafeModeTest(unittest.TestCase):
     def setUp(self):
         self.mod = _load_module()
-        self.tmp = tempfile.mkdtemp(prefix="bilinote-safe-mode-")
-        self._old_state = os.environ.get("BILINOTE_STATE_DIR")
-        self._old_disable = os.environ.get("BILINOTE_DISABLE_SAFE_MODE")
-        os.environ["BILINOTE_STATE_DIR"] = self.tmp
-        os.environ.pop("BILINOTE_DISABLE_SAFE_MODE", None)
+        self.tmp = tempfile.mkdtemp(prefix="pageboy-safe-mode-")
+        self._old_state = os.environ.get("PAGEBOY_STATE_DIR")
+        self._old_disable = os.environ.get("PAGEBOY_DISABLE_SAFE_MODE")
+        os.environ["PAGEBOY_STATE_DIR"] = self.tmp
+        os.environ.pop("PAGEBOY_DISABLE_SAFE_MODE", None)
 
     def tearDown(self):
         for key, value in (
-            ("BILINOTE_STATE_DIR", self._old_state),
-            ("BILINOTE_DISABLE_SAFE_MODE", self._old_disable),
+            ("PAGEBOY_STATE_DIR", self._old_state),
+            ("PAGEBOY_DISABLE_SAFE_MODE", self._old_disable),
         ):
             if value is None:
                 os.environ.pop(key, None)
@@ -106,7 +106,7 @@ class SafeModeTest(unittest.TestCase):
 
     def test_disable_env_skips_auto_safe_mode(self):
         self.mod._write_json(self.mod.SESSION_FILE, {"pid": 1, "graceful": False})
-        os.environ["BILINOTE_DISABLE_SAFE_MODE"] = "1"
+        os.environ["PAGEBOY_DISABLE_SAFE_MODE"] = "1"
 
         status = self.mod.begin_session()
         self.assertFalse(status["active"])

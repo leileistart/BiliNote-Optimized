@@ -9,7 +9,7 @@
   4. 记录每次导出流水，并按配置触发 webhook
 
 文件契约：
-  - frontmatter 含 bili_schema / bili_id / bili_task_id
+  - frontmatter 含 pageboy_schema / pageboy_id / pageboy_task_id（旧文件为 bili_*）
   - 系统内容包在 bili 区块内
   - `<!-- agent:begin -->...<!-- agent:end -->` 留给维护 Agent
 """
@@ -39,9 +39,13 @@ logger = get_logger(__name__)
 DEFAULT_NOTE_OUTPUT_DIR = Path(os.getenv("NOTE_OUTPUT_DIR", "note_results"))
 
 # 文件契约版本；后续结构变更时升级这个值，维护 Agent 可据此分支处理
-BILI_SCHEMA = "bilinote.note/v1"
-BILI_BEGIN = "<!-- bili:begin -->"
-BILI_END = "<!-- bili:end -->"
+BILI_SCHEMA = "pageboy.note/v1"
+BILI_BEGIN = "<!-- pageboy:begin -->"
+BILI_END = "<!-- pageboy:end -->"
+# 旧版标记：只用于「读」已有文件，新写一律用上面的新标记。
+# 改名后老笔记里的系统区块仍要能被找到并原地更新，否则会追加出第二份内容。
+LEGACY_BILI_BEGIN = "<!-- bili:begin -->"
+LEGACY_BILI_END = "<!-- bili:end -->"
 AGENT_BEGIN = "<!-- agent:begin -->"
 AGENT_END = "<!-- agent:end -->"
 
@@ -396,14 +400,23 @@ def _frontmatter_data(raw: str) -> Dict[str, Any]:
 
 
 def find_system_block(text: str) -> Optional[Tuple[int, int]]:
-    """返回最后一个系统区块的 (start, end)；标记不完整时返回 None。"""
-    start = text.rfind(BILI_BEGIN)
-    if start == -1:
-        return None
-    end = text.find(BILI_END, start + len(BILI_BEGIN))
-    if end == -1:
-        return None
-    return start, end + len(BILI_END)
+    """返回最后一个系统区块的 (start, end)；标记不完整时返回 None。
+
+    新旧两套标记都认：老笔记用 `<!-- bili:begin -->`，改名后新写用
+    `<!-- pageboy:begin -->`。两套都存在时取位置最靠后的那个完整区块。
+    """
+    best: Optional[Tuple[int, int]] = None
+    for begin, end_marker in ((BILI_BEGIN, BILI_END), (LEGACY_BILI_BEGIN, LEGACY_BILI_END)):
+        start = text.rfind(begin)
+        if start == -1:
+            continue
+        end = text.find(end_marker, start + len(begin))
+        if end == -1:
+            continue
+        span = (start, end + len(end_marker))
+        if best is None or span[0] > best[0]:
+            best = span
+    return best
 
 
 def has_agent_block(text: str) -> bool:
@@ -428,10 +441,10 @@ def render_frontmatter(
         "key_points": document.get("key_points") or [],
         "quotes": document.get("quotes") or [],
         "related": [f"[[{name}]]" for name in (document.get("collections") or [])],
-        "bili_schema": BILI_SCHEMA,
-        "bili_id": document.get("document_id") or "",
-        "bili_task_id": document.get("task_id") or document.get("document_id") or "",
-        "bili_kind": "summary",
+        "pageboy_schema": BILI_SCHEMA,
+        "pageboy_id": document.get("document_id") or "",
+        "pageboy_task_id": document.get("task_id") or document.get("document_id") or "",
+        "pageboy_kind": "summary",
         "status": document.get("status") or "processed",
     }
     if extra:
@@ -536,9 +549,12 @@ def apply_system_update(
 
     # 标记缺失：只在 frontmatter 确认是本系统生成时替换头部，否则保持原文不动
     fm_data = _frontmatter_data(fm_raw)
+    # 新旧键名都认：老笔记里是 bili_id / bili_task_id
+    fm_id = fm_data.get("pageboy_id") or fm_data.get("bili_id") or ""
+    fm_task_id = fm_data.get("pageboy_task_id") or fm_data.get("bili_task_id") or ""
     ours = bool(fm_data) and (
-        str(fm_data.get("bili_id") or "") == str(document.get("document_id") or "")
-        or str(fm_data.get("bili_task_id") or "") == str(document.get("task_id") or "")
+        str(fm_id) == str(document.get("document_id") or "")
+        or str(fm_task_id) == str(document.get("task_id") or "")
     )
     if ours:
         prefix = f"{frontmatter}{rest}"
@@ -657,8 +673,8 @@ class ObsidianExporter:
         logger.warning(f"知识库导出失败 (document_id={document_id})：{message}")
         return {
             "document_id": document_id,
-            "bili_id": document_id,
-            "bili_task_id": "",
+            "pageboy_id": document_id,
+            "pageboy_task_id": "",
             "status": STATUS_FAILED,
             "file_path": "",
             "message": message,
@@ -786,9 +802,9 @@ class ObsidianExporter:
         """写同目录的 `{summary_stem}-原文.md`，失败只返回状态不抛异常。"""
         verbatim_target = target.with_name(f"{target.stem}-原文.md")
         extra = {
-            "bili_schema": "bilinote.verbatim/v1",
-            "bili_kind": "verbatim",
-            "bili_companion": f"[[{summary_stem}]]",
+            "pageboy_schema": "pageboy.verbatim/v1",
+            "pageboy_kind": "verbatim",
+            "pageboy_companion": f"[[{summary_stem}]]",
             "verbatim_ratio": verbatim.get("ratio"),
             "verbatim_status": verbatim.get("status") or "ok",
         }
@@ -886,12 +902,12 @@ class ObsidianExporter:
         except KnowledgeConfigError as e:
             return self._fail(document["document_id"], str(e), db=db)
 
-        folder = config.get("target_folder") or "BiliNote/Inbox"
+        folder = config.get("target_folder") or "Pageboy/Inbox"
         slug = slugify(document.get("title") or "")
         target = build_target_path(Path(vault_path), folder, processed_at, slug)
 
         companion_name = f"{target.stem}-原文"
-        summary_extra = {"bili_companion": f"[[{companion_name}]]"} if verbatim_available else {}
+        summary_extra = {"pageboy_companion": f"[[{companion_name}]]"} if verbatim_available else {}
         frontmatter = render_frontmatter(document, processed_at, summary_extra)
         system_content = render_system_content(document, body, segments)
         new_file = render_new_file(frontmatter, system_content)
@@ -1046,8 +1062,8 @@ class ObsidianExporter:
         exported_at = (now or datetime.now()).isoformat(timespec="seconds")
         result = {
             "document_id": document["document_id"],
-            "bili_id": document["document_id"],
-            "bili_task_id": document.get("task_id") or document["document_id"],
+            "pageboy_id": document["document_id"],
+            "pageboy_task_id": document.get("task_id") or document["document_id"],
             "status": status,
             "file_path": str(target),
             "verbatim_file_path": verbatim_file_path,
@@ -1063,7 +1079,7 @@ class ObsidianExporter:
         _dispatch_webhook(config, {
             "event": "knowledge.export",
             **{k: result[k] for k in (
-                "document_id", "bili_id", "bili_task_id", "status", "file_path", "exported_at"
+                "document_id", "pageboy_id", "pageboy_task_id", "status", "file_path", "exported_at"
             )},
             "title": document.get("title") or "",
             "url": document.get("source_url") or "",

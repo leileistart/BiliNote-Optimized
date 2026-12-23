@@ -8,6 +8,7 @@ import { systemCheck } from '@/services/system.ts'
 import BackendInitDialog from '@/components/BackendInitDialog'
 import StartupBanner from '@/components/SystemDiagnostic/StartupBanner'
 import BackendHealthIndicator from '@/components/BackendHealth/BackendHealthIndicator'
+import { STORAGE_KEYS } from '@/lib/brand'
 
 // 非首屏页面使用 React.lazy 按需加载
 const AppShell = lazy(() => import('@/layouts/AppShell.tsx'))
@@ -31,7 +32,7 @@ const BriefingPage = lazy(() => import('@/pages/BriefingPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
 
 // 首启引导标记：与 pages/Onboarding 的 ONBOARD_KEY 保持一致
-const ONBOARD_KEY = 'bilinote-onboarded'
+const ONBOARD_KEY = STORAGE_KEYS.onboarded
 
 /**
  * 桌面端首启引导守卫：未完成 onboarding 时强制跳到 /onboarding。

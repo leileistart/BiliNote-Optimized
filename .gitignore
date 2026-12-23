@@ -9,7 +9,7 @@ lerna-debug.log*
 .DS_Store
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
-BiliNote/pnpm-lock.yaml
+Pageboy/pnpm-lock.yaml
 # Runtime data
 pids
 *.pid
@@ -62,7 +62,7 @@ web_modules/
 .rts2_cache_cjs/
 .rts2_cache_es/
 .rts2_cache_umd/
-.BiliNote-dev/*
+.Pageboy-dev/*
 # Optional REPL history
 .node_repl_history
 

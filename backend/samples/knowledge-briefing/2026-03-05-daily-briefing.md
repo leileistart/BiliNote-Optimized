@@ -1,15 +1,15 @@
 ---
 title: 每日简报 · 2026-03-05
-bili_schema: bilinote.briefing/v1
-bili_id: briefing:daily:2026-03-05
-bili_task_id: briefing:daily:2026-03-05
+pageboy_schema: pageboy.briefing/v1
+pageboy_id: briefing:daily:2026-03-05
+pageboy_task_id: briefing:daily:2026-03-05
 type: daily
 date: '2026-03-05'
 documents: 3
 status: generated
 ---
 
-<!-- bili:begin -->
+<!-- pageboy:begin -->
 
 # 每日简报 · 2026-03-05
 
@@ -40,7 +40,7 @@ status: generated
 
 **一条视频如何走完知识流水线**：用一个真实视频做全程演示：下载、转写、生成笔记、写入 Obsidian、周末回顾。
 
-<!-- bili:end -->
+<!-- pageboy:end -->
 
 <!-- agent:begin -->
 

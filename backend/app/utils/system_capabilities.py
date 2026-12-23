@@ -46,7 +46,7 @@ import time
 from typing import Dict, List, Optional
 
 from app.utils import safe_mode
-from app.utils.cuda_probe_worker import MARKER
+from app.utils.cuda_probe_worker import MARKER, MARKER_LEGACY
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -57,7 +57,8 @@ CACHE_TTL_SECONDS = 600.0
 # 子进程上限：nvidia-smi 8s + ctranslate2 import/DLL 加载，30s 足够且不至于让接口卡死
 PROBE_TIMEOUT_SECONDS = 30.0
 # 子进程环境标记：探测脚本据此知道自己就是「被拉起的那个子进程」
-CHILD_ENV = "BILINOTE_CAPABILITY_PROBE_CHILD"
+CHILD_ENV = "PAGEBOY_CAPABILITY_PROBE_CHILD"
+CHILD_ENV_LEGACY = "BILINOTE_CAPABILITY_PROBE_CHILD"
 
 PREFS_FILE = "device_prefs.json"
 
@@ -72,7 +73,7 @@ _cache: Dict[str, object] = {"at": 0.0, "result": None}
 
 def is_child_process() -> bool:
     """当前进程是否就是探测子进程（子进程里绝不能再次拉起子进程，否则递归）。"""
-    return (os.getenv(CHILD_ENV) or "").strip() == "1"
+    return (os.getenv(CHILD_ENV) or os.getenv(CHILD_ENV_LEGACY) or "").strip() == "1"
 
 
 def _backend_dir() -> str:
@@ -84,7 +85,7 @@ def child_command() -> List[str]:
     """拉起探测子进程的命令。
 
     - 源码运行：[python, backend/main.py, --probe-cuda]
-    - 打包运行：[BiliNoteBackend.exe, --probe-cuda]（PyInstaller 下 sys.executable 就是入口）
+    - 打包运行：[PageboyBackend.exe, --probe-cuda]（PyInstaller 下 sys.executable 就是入口）
     """
     if getattr(sys, "frozen", False):
         return [sys.executable, "--probe-cuda"]
@@ -159,10 +160,12 @@ def _run_child() -> Dict[str, object]:
     payload = None
     for line in (proc.stdout or "").splitlines():
         line = line.strip()
-        if not line.startswith(MARKER):
+        # 新旧标记都认：升级瞬间可能拉到还没退干净的旧版 sidecar
+        marker = next((m for m in (MARKER, MARKER_LEGACY) if line.startswith(m)), None)
+        if marker is None:
             continue
         try:
-            payload = json.loads(line[len(MARKER):])
+            payload = json.loads(line[len(marker):])
         except Exception as e:
             logger.warning(f"探测子进程输出无法解析：{e}")
             payload = None

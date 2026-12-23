@@ -118,7 +118,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $internal = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal'
+          $internal = 'BillNote_frontend/src-tauri/bin/PageboyBackend/_internal'
           $cudnnDest = Join-Path $internal 'cudnn/bin'
           $cublasDest = Join-Path $internal 'cublas/bin'
           New-Item -ItemType Directory -Force -Path $cudnnDest, $cublasDest | Out-Null
@@ -167,7 +167,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dest = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal/ffmpeg'
+          $dest = 'BillNote_frontend/src-tauri/bin/PageboyBackend/_internal/ffmpeg'
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-essentials.zip'
@@ -208,7 +208,7 @@ jobs:
         shell: pwsh
         run: |
           $wanted = "${{ github.event_name }}" -eq 'push' -or "${{ inputs.bundle_ffmpeg }}" -eq 'true'
-          $exe = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend/_internal/ffmpeg/ffmpeg.exe'
+          $exe = 'BillNote_frontend/src-tauri/bin/PageboyBackend/_internal/ffmpeg/ffmpeg.exe'
           $exists = Test-Path $exe
           $outcome = "${{ steps.ffmpeg.outcome }}"
           $bundled = $wanted -and $outcome -eq 'success' -and $exists
@@ -277,10 +277,10 @@ jobs:
           # 实测（run 49347083551）：tauri 把 NSIS 产物写到
           #   BillNote_frontend/src-tauri/target/release/bundle/nsis/Pageboy_<version>_x64-setup.exe
           # 而 sidecar 不会被复制到 target/release，仍然是打包源目录
-          #   BillNote_frontend/src-tauri/bin/BiliNoteBackend/BiliNoteBackend-<triple>.exe
+          #   BillNote_frontend/src-tauri/bin/PageboyBackend/PageboyBackend-<triple>.exe
           # 所以这里不写死 release 目录，改为在 target 下递归找 bundle/nsis，并把真实文件列表打进日志。
           $targetRoot = 'BillNote_frontend/src-tauri/target'
-          $sidecarDir = 'BillNote_frontend/src-tauri/bin/BiliNoteBackend'
+          $sidecarDir = 'BillNote_frontend/src-tauri/bin/PageboyBackend'
           $diag = 'bundle-contents.log'
           New-Item -ItemType Directory -Force -Path 'release-artifacts' | Out-Null
           "== 构建产物诊断 ==" | Out-File -FilePath $diag -Encoding utf8
@@ -306,8 +306,8 @@ jobs:
               Out-File -FilePath $diag -Append -Encoding utf8
             Get-ChildItem $sidecarDir -Directory -ErrorAction SilentlyContinue |
               ForEach-Object { "  $($_.Name)/" } | Out-File -FilePath $diag -Append -Encoding utf8
-            if (-not (Get-ChildItem $sidecarDir -Filter 'BiliNoteBackend*.exe' -File -ErrorAction SilentlyContinue)) {
-              Write-Host "::warning::sidecar 源目录里没有 BiliNoteBackend*.exe，请检查第 09 步"
+            if (-not (Get-ChildItem $sidecarDir -Filter 'PageboyBackend*.exe' -File -ErrorAction SilentlyContinue)) {
+              Write-Host "::warning::sidecar 源目录里没有 PageboyBackend*.exe，请检查第 09 步"
             }
           }
           else {

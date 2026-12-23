@@ -61,7 +61,7 @@ def _write_fake_ffmpeg(path: Path, exit_code: int = 0) -> None:
 class FfmpegHelperTest(unittest.TestCase):
     def setUp(self):
         self.helper = _load_helper()
-        self.tmp = Path(tempfile.mkdtemp(prefix="bilinote-ffmpeg-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="pageboy-ffmpeg-"))
         self._old_env = os.environ.get("FFMPEG_BIN_PATH")
         self._old_path = os.environ.get("PATH", "")
         # 把 PATH 清空，确保「找到」只能来自被测的候选目录

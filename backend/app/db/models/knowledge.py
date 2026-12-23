@@ -18,8 +18,8 @@ class KnowledgeConfig(Base):
     id = Column(Integer, primary_key=True)
     # Obsidian vault 的绝对路径；未配置时为空字符串
     vault_path = Column(String, nullable=False, default="")
-    # vault 内的目标文件夹，支持多级（如 BiliNote/Inbox）
-    target_folder = Column(String, nullable=False, default="BiliNote/Inbox")
+    # vault 内的目标文件夹，支持多级（如 Pageboy/Inbox）
+    target_folder = Column(String, nullable=False, default="Pageboy/Inbox")
     auto_export = Column(Boolean, nullable=False, default=False)
     webhook_enabled = Column(Boolean, nullable=False, default=False)
     webhook_url = Column(String, nullable=False, default="")

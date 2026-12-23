@@ -120,7 +120,7 @@ export interface WhisperLocalModelsResponse {
   configured_dir: string
   /** WHISPER_MODEL_DIR 环境变量 */
   env_dir: string
-  /** 安装版默认目录（%APPDATA%\BiliNote\models\whisper） */
+  /** 安装版默认目录（%APPDATA%\Pageboy\models\whisper；旧版 BiliNote 目录仍会沿用） */
   default_dir: string
   effective_dir: string
   search_dirs: { path: string; exists: boolean }[]

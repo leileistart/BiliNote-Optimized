@@ -1,7 +1,7 @@
 
 services:
   backend:
-    container_name: bilinote-backend
+    container_name: pageboy-backend
     build:
       context: .
       dockerfile: backend/Dockerfile.gpu
@@ -39,7 +39,7 @@ services:
               capabilities: ["gpu"]
 
   frontend:
-    container_name: bilinote-frontend
+    container_name: pageboy-frontend
     build:
       context: .
       dockerfile: BillNote_frontend/Dockerfile
@@ -53,7 +53,7 @@ services:
     mem_limit: 512m
 
   nginx:
-    container_name: bilinote-nginx
+    container_name: pageboy-nginx
     image: nginx:1.25-alpine
     ports:
       - "${APP_PORT}:80"

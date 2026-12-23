@@ -51,7 +51,7 @@ class CudaRuntimeTest(unittest.TestCase):
     def setUp(self):
         self.mod = _load_module()
         self.mod.clear_cache()
-        self.tmp = Path(tempfile.mkdtemp(prefix="bilinote-cuda-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="pageboy-cuda-"))
         # 保存真实实现，供需要验证目录枚举的用例恢复
         self._real_search_dirs = self.mod.search_dirs
         # 预检里 os.add_dll_directory / WinDLL 都只能在 Windows 上跑，

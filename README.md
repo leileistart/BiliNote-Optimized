@@ -59,11 +59,11 @@
 
 ## 📸 界面预览
 
-![screenshot](./doc/image1.png)
-![screenshot](./doc/image3.png)
-![screenshot](./doc/image.png)
-![screenshot](./doc/image4.png)
-![screenshot](./doc/image5.png)
+![生成页](./doc/screenshots/01-generate.png)
+![阅读页](./doc/screenshots/02-reading.png)
+![笔记库](./doc/screenshots/03-library.png)
+![夜读模式](./doc/screenshots/04-generate-dark.png)
+![笔记与原文对照](./doc/screenshots/05-compare.png)
 
 ## 🚀 使用指南
 
@@ -99,15 +99,15 @@
 docker pull ghcr.io/<your-org>/pageboy:latest
 
 docker run -d -p 3015:80 \
-  -v bilinote-data:/app/backend/data \
-  -v bilinote-config:/app/backend/config \
-  -v bilinote-static:/app/backend/static \
-  -v bilinote-models:/app/backend/models \
-  --name bilinote \
+  -v pageboy-data:/app/backend/data \
+  -v pageboy-config:/app/backend/config \
+  -v pageboy-static:/app/backend/static \
+  -v pageboy-models:/app/backend/models \
+  --name pageboy \
   ghcr.io/<your-org>/pageboy:latest
 ```
 
-> 待填：`<your-org>` 需在 CI 推送镜像后替换为实际组织名；卷名与容器名暂沿用 `bilinote-*` 以兼容既有部署。
+> 待填：`<your-org>` 需在 CI 推送镜像后替换为实际组织名；卷名与容器名已随品牌改名为 `pageboy-*`，既有部署升级时请先按旧名备份数据卷。
 
 四个卷分别持久化：笔记数据库、供应商配置、截图、转写模型缓存。访问 `http://localhost:3015`。
 

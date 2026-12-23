@@ -2,9 +2,10 @@
  * 类型 / 深度选择埋点：只做前端本地事件，不接后端。
  *
  * 监听方式（便于本地调试或后续接统计 SDK）：
- *   window.addEventListener('bilinote:note-style-selected', e => console.log(e.detail))
+ *   window.addEventListener('pageboy:note-style-selected', e => console.log(e.detail))
  */
 import type { NoteDepth, NoteStyleType } from '@/constant/note'
+import { EVENTS, STORAGE_KEYS } from '@/lib/brand'
 
 export interface NoteStyleSelectionEvent {
   note_style_type: NoteStyleType
@@ -13,7 +14,7 @@ export interface NoteStyleSelectionEvent {
   at: string
 }
 
-const EVENTS_KEY = 'bilinote:note-style-events'
+const EVENTS_KEY = STORAGE_KEYS.noteStyleEvents
 const MAX_LOCAL_EVENTS = 50
 
 export const trackNoteStyleSelection = (
@@ -23,7 +24,7 @@ export const trackNoteStyleSelection = (
   const detail: NoteStyleSelectionEvent = { ...payload, at: new Date().toISOString() }
 
   try {
-    window.dispatchEvent(new CustomEvent('bilinote:note-style-selected', { detail }))
+    window.dispatchEvent(new CustomEvent(EVENTS.noteStyleSelected, { detail }))
   } catch {
     /* 自定义事件不可用时忽略 */
   }

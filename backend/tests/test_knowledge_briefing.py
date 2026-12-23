@@ -365,9 +365,9 @@ def test_daily_frontmatter_contract(db, vault, config_manager):
 
     text = read(briefing_path(vault, "daily", DAILY_TARGET))
     frontmatter = yaml.safe_load(text.split("---\n")[1])
-    assert frontmatter["bili_schema"] == BRIEFING_SCHEMA
-    assert frontmatter["bili_id"] == daily_key(DAILY_TARGET)
-    assert frontmatter["bili_task_id"] == daily_key(DAILY_TARGET)
+    assert frontmatter["pageboy_schema"] == BRIEFING_SCHEMA
+    assert frontmatter["pageboy_id"] == daily_key(DAILY_TARGET)
+    assert frontmatter["pageboy_task_id"] == daily_key(DAILY_TARGET)
     assert frontmatter["type"] == "daily"
     assert frontmatter["date"] == "2026-03-05"
     assert result["content_hash"] == __import__("hashlib").sha256(text.encode("utf-8")).hexdigest()
@@ -387,7 +387,7 @@ def test_obsidian_uri_encodes_vault_and_relative_path(db, tmp_path, config_manag
 
     data = service.read_briefing("daily", DAILY_TARGET, db=db)
 
-    expected_file = quote("BiliNote/Daily/2026-03-05.md", safe="")
+    expected_file = quote("Pageboy/Daily/2026-03-05.md", safe="")
     expected_vault = quote("My Vault 知识库", safe="")
     assert data["obsidian_uri"] == (
         f"obsidian://open?vault={expected_vault}&file={expected_file}"
@@ -411,7 +411,7 @@ def test_read_briefing_generated_at_uses_latest_success_record(db, vault, config
     assert data["generated_at"] is not None
     assert data["generated_at"] == records[0]["exported_at"]
     assert data["obsidian_uri"].endswith(
-        "&file=" + quote("BiliNote/Daily/2026-03-05.md", safe="")
+        "&file=" + quote("Pageboy/Daily/2026-03-05.md", safe="")
     )
 
 

@@ -10,7 +10,7 @@
     app/utils/system_capabilities.py（`probe()` 用 subprocess 拉起本文件）
     被拉起的方式：
       - 源码运行：[python, backend/main.py, --probe-cuda]
-      - 打包运行：[BiliNoteBackend.exe, --probe-cuda]（PyInstaller 打包后 sys.executable 即入口）
+      - 打包运行：[PageboyBackend.exe, --probe-cuda]（PyInstaller 打包后 sys.executable 即入口）
 
 本模块只做「采集原始事实」：驱动、显存、DLL 是否加载成功、ctranslate2 能看到几个 GPU。
 「这次该不该用 GPU」「对应哪个错误码」由父进程 system_capabilities._evaluate 决定，
@@ -24,7 +24,9 @@ import time
 from typing import Dict, List, Optional
 
 # 父进程只认这一行：库自身的日志（ctranslate2 / CUDA）走 stderr，不会污染解析
-MARKER = "##BILINOTE_CAPABILITY_PROBE##"
+MARKER = "##PAGEBOY_CAPABILITY_PROBE##"
+# 旧标记仍认：升级瞬间可能有旧版 sidecar 还没退干净
+MARKER_LEGACY = "##BILINOTE_CAPABILITY_PROBE##"
 
 NVIDIA_SMI_TIMEOUT_SECONDS = 8
 

@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
@@ -6,7 +7,42 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # 默认 SQLite，如果想换 PostgreSQL 或 MySQL，可以直接改 .env
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///bili_note.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///pageboy.db")
+
+LEGACY_DB_FILENAME = "bili_note.db"
+DB_FILENAME = "pageboy.db"
+
+
+def _migrate_legacy_sqlite(url: str) -> None:
+    """把旧的 bili_note.db 就地改名为 pageboy.db。
+
+    只在「用的是默认相对库名、目标库还不存在、旧库存在」时动手，
+    不覆盖任何已存在的新库，也不碰用户显式配置的 DATABASE_URL 指向的其它路径。
+    """
+    prefix = "sqlite:///"
+    if not url.startswith(prefix):
+        return
+    raw = url[len(prefix):]
+    if not raw or raw.startswith("/"):
+        return  # 绝对路径由调用方自己负责
+    legacy = Path(raw)
+    if legacy.name != LEGACY_DB_FILENAME:
+        return
+    target = legacy.with_name(DB_FILENAME)
+    if target.exists() or not legacy.exists():
+        return
+    try:
+        legacy.replace(target)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(legacy) + suffix)
+            if sidecar.exists():
+                sidecar.replace(Path(str(target) + suffix))
+    except OSError:
+        # 迁移失败就继续用旧库名启动，绝不因为改名丢数据
+        pass
+
+
+_migrate_legacy_sqlite(DATABASE_URL)
 
 # SQLite 需要特定连接参数，其他数据库不需要
 engine_args = {}

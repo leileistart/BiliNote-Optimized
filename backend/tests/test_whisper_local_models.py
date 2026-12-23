@@ -53,7 +53,7 @@ def _load_isolated():
     if not hasattr(sys.modules.get("app.utils.path_helper"), "get_model_dir"):
         path_helper = types.ModuleType("app.utils.path_helper")
         path_helper.get_model_dir = lambda subdir="whisper": os.path.join(
-            tempfile.gettempdir(), "bilinote-models", subdir
+            tempfile.gettempdir(), "pageboy-models", subdir
         )
         sys.modules["app.utils.path_helper"] = path_helper
 
@@ -109,7 +109,7 @@ class TestNormalizeModelName(unittest.TestCase):
         self.assertFalse(lm.is_known_size("my-finetune"))
 
     def test_path_like_input_uses_basename(self):
-        self.assertEqual(lm.normalize_model_name(r"D:\BiliNote\backend\models\whisper\whisper-base"), "base")
+        self.assertEqual(lm.normalize_model_name(r"D:\Pageboy\backend\models\whisper\whisper-base"), "base")
         self.assertEqual(lm.normalize_model_name("models/whisper/whisper-large-v3-turbo/"), "large-v3-turbo")
 
 
@@ -327,7 +327,7 @@ class TestExtraSearchDirs(_LocalModelsCase):
     """回归：2.5.0 用户把模型放在安装目录的 backend/models/whisper 却显示「未下载」。
 
     默认扫描目录必须覆盖：安装目录下 models/whisper、backend/models/whisper，
-    以及 %APPDATA% / %LOCALAPPDATA% 下的 BiliNote/models/whisper。
+    以及 %APPDATA% / %LOCALAPPDATA% 下的 Pageboy/models/whisper。
     """
 
     def setUp(self):
@@ -355,8 +355,8 @@ class TestExtraSearchDirs(_LocalModelsCase):
         dirs = lm.extra_search_dirs()
         self.assertIn(os.path.join(str(self.install), "models", "whisper"), dirs)
         self.assertIn(os.path.join(str(self.install), "backend", "models", "whisper"), dirs)
-        self.assertIn(os.path.join(str(self.base / "appdata"), "BiliNote", "models", "whisper"), dirs)
-        self.assertIn(os.path.join(str(self.base / "localappdata"), "BiliNote", "models", "whisper"), dirs)
+        self.assertIn(os.path.join(str(self.base / "appdata"), "Pageboy", "models", "whisper"), dirs)
+        self.assertIn(os.path.join(str(self.base / "localappdata"), "Pageboy", "models", "whisper"), dirs)
 
     def test_model_in_install_backend_dir_is_resolved(self):
         # 用户真实布局：<安装目录>/backend/models/whisper/whisper-large-v3-turbo/model.bin

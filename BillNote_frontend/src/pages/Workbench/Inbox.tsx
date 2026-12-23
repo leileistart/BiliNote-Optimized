@@ -8,6 +8,7 @@ import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { STAGE_FLOW, STAGE_LABEL, stageOfPhase } from '@/lib/taskPhases'
 import { videoPlatforms } from '@/constant/note'
+import { STORAGE_KEYS } from '@/lib/brand'
 import {
   noteDepths,
   noteFormats,
@@ -178,7 +179,7 @@ const InboxPage: FC = () => {
   const defaultModel = useMemo(() => {
     if (modelList.length === 0) return null
     try {
-      const raw = localStorage.getItem('bilinote-default-model')
+      const raw = localStorage.getItem(STORAGE_KEYS.defaultModel)
       if (raw) {
         const saved = JSON.parse(raw) as { model_name?: string; provider_id?: string }
         const matched = modelList.find(

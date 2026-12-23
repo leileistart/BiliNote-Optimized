@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ChatSource } from '@/services/chat'
+import { STORAGE_KEYS } from '@/lib/brand'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -37,7 +38,7 @@ export const useChatStore = create<ChatState>()(
       getMessages: (taskId) => get().chatHistory[taskId] || [],
     }),
     {
-      name: 'bilinote-chat-storage',
+      name: STORAGE_KEYS.chat,
     },
   ),
 )

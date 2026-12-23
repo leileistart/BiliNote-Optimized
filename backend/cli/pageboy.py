@@ -9,7 +9,7 @@
   pageboy config [--server http://127.0.0.1:8483] [--token blc_xxx] [--show]
 
 直接运行：python -m cli.pageboy <子命令>（工作目录在 backend/）。
-兼容别名：python -m cli.bilinote 仍然可用，等价于本模块。
+历史别名 python -m cli.bilinote 已随品牌改名移除，请改用 python -m cli.pageboy。
 
 退出码（脚本可直接判断）：
   0 成功 / 1 参数或网络错误 / 2 任务失败 / 3 等待超时 / 4 任务不存在
@@ -24,8 +24,8 @@ from typing import Any, Dict, List, Optional
 
 from cli.client import (
     DEFAULT_SERVER,
-    BiliNoteClient,
-    BiliNoteError,
+    PageboyClient,
+    PageboyError,
     config_path,
     load_config,
     mask_token,
@@ -75,7 +75,7 @@ def _print_error_block(data: Dict[str, Any]) -> None:
 # ---------------- 子命令 ----------------
 
 
-def _cmd_submit(client: BiliNoteClient, args) -> int:
+def _cmd_submit(client: PageboyClient, args) -> int:
     data = client.submit(
         args.url,
         note_style_type=args.note_type,
@@ -99,7 +99,7 @@ def _cmd_submit(client: BiliNoteClient, args) -> int:
     return EXIT_OK
 
 
-def _cmd_status(client: BiliNoteClient, args) -> int:
+def _cmd_status(client: PageboyClient, args) -> int:
     data = client.status(args.task_id)
     if args.as_json:
         _print_json(data)
@@ -119,7 +119,7 @@ def _cmd_status(client: BiliNoteClient, args) -> int:
     return EXIT_OK
 
 
-def _cmd_wait(client: BiliNoteClient, args) -> int:
+def _cmd_wait(client: PageboyClient, args) -> int:
     deadline = time.monotonic() + max(0.0, float(args.timeout))
     interval = max(0.05, float(args.interval))
     last_status = ""
@@ -157,7 +157,7 @@ def _cmd_wait(client: BiliNoteClient, args) -> int:
         time.sleep(min(interval, remaining))
 
 
-def _cmd_get(client: BiliNoteClient, args) -> int:
+def _cmd_get(client: PageboyClient, args) -> int:
     data = client.note(
         args.task_id,
         include_transcript=not args.no_transcript,
@@ -195,7 +195,7 @@ def _cmd_get(client: BiliNoteClient, args) -> int:
     return EXIT_OK
 
 
-def _cmd_list(client: BiliNoteClient, args) -> int:
+def _cmd_list(client: PageboyClient, args) -> int:
     data = client.list_tasks(limit=args.limit, status=args.status)
     if args.as_json:
         _print_json(data)
@@ -212,7 +212,7 @@ def _cmd_list(client: BiliNoteClient, args) -> int:
     return EXIT_OK
 
 
-def _cmd_config(client: BiliNoteClient, args) -> int:
+def _cmd_config(client: PageboyClient, args) -> int:
     if args.clear:
         path = config_path()
         if path.exists():
@@ -307,16 +307,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[List[str]] = None, client: Optional[BiliNoteClient] = None) -> int:
+def main(argv: Optional[List[str]] = None, client: Optional[PageboyClient] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
     if client is None:
-        client = BiliNoteClient(server=args.server, token=args.token)
+        client = PageboyClient(server=args.server, token=args.token)
     # config 子命令的 --server/--token 是「要写入的值」，不要让它们覆盖解析结果
     try:
         return int(args.handler(client, args))
-    except BiliNoteError as e:
+    except PageboyError as e:
         if e.http_status == 404:
             _err(f"任务不存在：{e.message}")
             return EXIT_NOT_FOUND

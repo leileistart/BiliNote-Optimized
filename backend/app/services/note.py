@@ -1767,7 +1767,7 @@ class NoteGenerator:
                 message="书面原文生成失败，总结不受影响；可在阅读页单独重试",
             )
             return {
-                "schema": "bilinote.verbatim/v1",
+                "schema": "pageboy.verbatim/v1",
                 "status": "failed",
                 "markdown": None,
                 "file": "",
@@ -1789,7 +1789,7 @@ class NoteGenerator:
     @staticmethod
     def _verbatim_skipped(reason: str, message: str) -> dict:
         return {
-            "schema": "bilinote.verbatim/v1",
+            "schema": "pageboy.verbatim/v1",
             "status": "skipped",
             "reason": reason,
             "message": message,

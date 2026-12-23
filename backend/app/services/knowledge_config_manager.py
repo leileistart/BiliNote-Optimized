@@ -16,7 +16,7 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-DEFAULT_TARGET_FOLDER = "BiliNote/Inbox"
+DEFAULT_TARGET_FOLDER = "Pageboy/Inbox"
 DEFAULT_DAILY_BRIEF_TIME = "21:30"
 DEFAULT_WEEKLY_REVIEW_TIME = "20:00"
 DEFAULT_WEEKLY_REVIEW_DAY = 6  # 周日
@@ -83,7 +83,7 @@ def validate_vault_path(raw_path: Any) -> Path:
     # 不使用 os.access 单独判断：root / 只读挂载等场景下它可能给出错误结论，
     # 真实写一个临时文件最能代表后续导出时的情况。
     try:
-        with tempfile.NamedTemporaryFile(dir=str(path), prefix=".bilinote_write_test_", delete=True):
+        with tempfile.NamedTemporaryFile(dir=str(path), prefix=".pageboy_write_test_", delete=True):
             pass
     except OSError as e:
         raise KnowledgeConfigError(f"Obsidian vault 路径不可写：{text}（请检查目录权限，{e.strerror or e}）")

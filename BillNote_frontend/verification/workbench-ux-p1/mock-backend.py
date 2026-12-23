@@ -498,7 +498,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok({
                 "enabled": True,
                 "vault_path": "/tmp/obsidian-vault",
-                "target_folder": "BiliNote/Inbox",
+                "target_folder": "Pageboy/Inbox",
                 "auto_export": True,
                 "webhook_enabled": False,
                 "webhook_url": "",
@@ -561,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "id": str(uuid.uuid4()),
                     "document_id": document_id,
-                    "file_path": f"/tmp/obsidian-vault/BiliNote/Inbox/{document_id}.md",
+                    "file_path": f"/tmp/obsidian-vault/Pageboy/Inbox/{document_id}.md",
                     "status": "success",
                     "exported_at": iso(0),
                 },

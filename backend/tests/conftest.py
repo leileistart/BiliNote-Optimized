@@ -6,7 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
-_TMP_ROOT = Path(tempfile.mkdtemp(prefix="bilinote-tests-"))
+_TMP_ROOT = Path(tempfile.mkdtemp(prefix="pageboy-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_ROOT / 'bili_note_test.db'}"
 os.environ["NOTE_OUTPUT_DIR"] = str(_TMP_ROOT / "note_results")
 os.environ["OUT_DIR"] = str(_TMP_ROOT / "screenshots")

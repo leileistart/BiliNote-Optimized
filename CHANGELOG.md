@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **品牌统一为「书童 / Pageboy」**：全仓库与软件界面里所有 bilinote 相关内容（品牌名、logo、文案、图标、资源文件、配置与代码引用，含大小写变体）统一替换为书童；设计并启用新的书童 logo（墨底 + 纸页 + 朱砂书签 + 墨线，小尺寸另有简化变体），替换前端 `icon.svg`、favicon、桌面端 `icon.ico` / `icon.png` 与浏览器插件图标。
+- **标识符改名并保留旧值兼容**：前端本地存储键与自定义事件改为 `pageboy-*`（启动时自动迁移旧 `bilinote-*` 键，不丢主题、默认模型、引导状态与布局）；后端环境变量改为 `PAGEBOY_*`（旧 `BILINOTE_*` 仍读）；CLI / MCP 客户端类名与服务名改为 `PageboyClient` / `PageboyError` / `pageboy`，配置目录改为 `~/.pageboy`（旧 `~/.bilinote` 仍读）；Tauri sidecar 改为 `PageboyBackend`，端口占用检测同时认新旧进程名。
+- **用户数据路径改名且不丢数据**：SQLite 库文件改为 `pageboy.db`（启动时把 `bili_note.db` 就地改名，新库已存在则不覆盖）；模型目录默认改为 `%APPDATA%\Pageboy\models`（旧 `BiliNote` 目录存在时沿用，避免重下 1.5GB）；知识库默认目录与简报目录改为 `Pageboy/...`（vault 里已有旧目录时继续写旧目录）；导出的 frontmatter 键与区块标记改为 `pageboy_*` / `<!-- pageboy:begin -->`，读取时仍认旧键与旧标记。
+- **移除 `python -m cli.bilinote` 兼容别名**：请改用 `python -m cli.pageboy`。
+
 ### Added
 
 - **前端新增小红书图文与小宇宙播客入口**：首页平台下拉扩展为 7 项（B 站 / YouTube / 抖音 / 快手 / 小红书 / 小宇宙 / 本地视频），自动识别小红书、小宇宙链接；提交时透传 `note_type`（小红书无法从链接区分视频/图文，固定传 `null` 由后端识别；小宇宙传 `audio`；其余传 `video`）。
