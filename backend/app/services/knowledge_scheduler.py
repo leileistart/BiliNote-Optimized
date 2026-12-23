@@ -1,7 +1,7 @@
 """知识库调度器：到点触发每日简报 / 每周回顾。
 
-  - 每日简报（默认 21:30）→ <vault>/BiliNote/Daily/YYYY-MM-DD.md
-  - 每周回顾（默认周日 20:00）→ <vault>/BiliNote/Weekly/YYYY-Www.md
+  - 每日简报（默认 21:30）→ <vault>/Pageboy/Daily/YYYY-MM-DD.md（旧 vault 沿用 BiliNote/Daily）
+  - 每周回顾（默认周日 20:00）→ <vault>/Pageboy/Weekly/YYYY-Www.md（旧 vault 沿用 BiliNote/Weekly）
   - 真正的生成逻辑在 app.services.knowledge_briefing.BriefingService，本类只负责
     读配置、判断到点、调用服务与隔离异常
   - 生成成功后按 knowledge_config 的 webhook 配置推送，与手动生成共用

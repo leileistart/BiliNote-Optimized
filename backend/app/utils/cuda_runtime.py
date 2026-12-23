@@ -51,7 +51,9 @@ OPTIONAL_DLLS = (
     "cudart64_12.dll",
 )
 
-_ENV_LIB_DIR = "BILINOTE_CUDA_LIB_DIR"
+_ENV_LIB_DIR = "PAGEBOY_CUDA_LIB_DIR"
+# 旧名仍读：升级用户的排障脚本可能还在用
+_ENV_LIB_DIR_LEGACY = "BILINOTE_CUDA_LIB_DIR"
 
 _CACHE_TTL_SECONDS = 10.0
 _cache: Dict[str, object] = {"at": 0.0, "result": None}
@@ -127,7 +129,7 @@ def _candidate_dirs() -> List[tuple]:
         add(base, "bundled")
 
     # 2) 显式环境变量（用户自定义目录：可以是 bin 目录，也可以是它的父目录）
-    for env_name in (_ENV_LIB_DIR, "CUDNN_PATH", "CUDNN_BIN_PATH"):
+    for env_name in (_ENV_LIB_DIR, _ENV_LIB_DIR_LEGACY, "CUDNN_PATH", "CUDNN_BIN_PATH"):
         raw = (os.getenv(env_name) or "").strip().strip('"')
         if not raw:
             continue

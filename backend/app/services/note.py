@@ -676,12 +676,15 @@ class NoteGenerator:
             markdown = prepend_source_link(markdown, str(video_url))
 
             # 4.5 出稿后密度校验：失败只写 warnings / 日志，不阻断任务
+            # 深度与长视频质量档是两件事：深度只管「写多细」，质量档只管长视频怎么切章。
+            # 这里用本次实际生效的深度（resolve_note_style 的结果，含旧 style 映射与
+            # 类型默认值），不再拿 quality_tier 顶替缺省深度。
             self._density_result = self._run_density_check(
                 task_id=task_id,
                 markdown=markdown,
                 transcript=transcript,
                 audio_meta=audio_meta,
-                note_depth=note_depth or quality_tier,
+                note_depth=resolved_style_depth,
             )
 
             # 4.6 书面原文：默认每次生成；失败不阻断任务，只标记 status=failed 供单独重试
@@ -1764,7 +1767,7 @@ class NoteGenerator:
                 message="书面原文生成失败，总结不受影响；可在阅读页单独重试",
             )
             return {
-                "schema": "bilinote.verbatim/v1",
+                "schema": "pageboy.verbatim/v1",
                 "status": "failed",
                 "markdown": None,
                 "file": "",
@@ -1786,7 +1789,7 @@ class NoteGenerator:
     @staticmethod
     def _verbatim_skipped(reason: str, message: str) -> dict:
         return {
-            "schema": "bilinote.verbatim/v1",
+            "schema": "pageboy.verbatim/v1",
             "status": "skipped",
             "reason": reason,
             "message": message,

@@ -23,16 +23,14 @@ import type {
   WorkspaceDocument,
   WorkspaceTask,
 } from '@/types/workspace'
+import { CACHE_KEYS as BRAND_CACHE_KEYS, STORAGE_KEYS, migrateLegacyIdb } from '@/lib/brand'
 
-const CACHE_KEYS = {
-  tasks: 'bilinote-wb:tasks:v1',
-  documents: 'bilinote-wb:documents:v1',
-}
+const CACHE_KEYS = BRAND_CACHE_KEYS
 
 /** 笔记库请求序号：丢弃迟到的旧响应，避免筛选态被上一个条件的返回覆盖 */
 let documentsRequestId = 0
 
-const DEFAULT_MODEL_KEY = 'bilinote-default-model'
+const DEFAULT_MODEL_KEY = STORAGE_KEYS.defaultModel
 
 const DEFAULT_TASK_QUERY: TaskListQuery = { page: 1, pageSize: 50 }
 const DEFAULT_DOCUMENT_QUERY: DocumentListQuery = { page: 1, pageSize: 12, range: 'all' }
@@ -129,6 +127,23 @@ interface WorkspaceState {
     videoUrl: string
     platform: string
     transcribe?: TranscribeOptionsValue
+    /**
+     * 读法（生成页抽屉）：留空的项走默认值。
+     * 默认值与 handoff 一致：通用笔记 / 标准深度 / 目录 + 要点总结 / 均衡下载质量 / 视频理解关闭。
+     */
+    note?: {
+      modelName?: string
+      providerId?: string
+      noteStyleType?: string
+      noteDepth?: string
+      format?: string[]
+      quality?: string
+      videoUnderstanding?: boolean
+      videoInterval?: number
+      gridSize?: [number, number]
+      extras?: string
+      noteType?: string | null
+    }
   }) => Promise<string>
   cancelTask: (taskId: string) => Promise<void>
   retryTask: (taskId: string) => Promise<void>
@@ -166,6 +181,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     if (get().bootstrapping || get().hydrated) return
     set({ bootstrapping: true })
 
+    // 0) 品牌改名前的旧 IndexedDB 缓存键先迁过来，升级用户首屏不空
+    await migrateLegacyIdb()
+
     // 1) 先展示 IndexedDB 缓存，避免白屏
     try {
       const [cachedTasks, cachedDocuments] = await Promise.all([
@@ -190,16 +208,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       console.warn('[workspace] 读取缓存失败：', error)
     }
 
-    // 2) 兼容旧版本地历史
+    // 2) 兼容旧版本地历史：只作为「服务端不可用时的缓存快照」备用，
+    //    服务端可用时不再混进列表（否则服务端已删的任务会一直阴魂不散）。
     const legacy = await readLegacyHistory()
-    set(state => ({
+    set({
       localTasks: legacy.tasks,
       localDocuments: legacy.documents,
-      tasks: mergeById(state.tasks, legacy.tasks),
-      documents: mergeById(state.documents, legacy.documents),
-      tasksTotal: state.tasksTotal + legacy.tasks.length,
-      documentsTotal: state.documentsTotal + legacy.documents.length,
-    }))
+    })
 
     // 3) 以服务端为准拉取首页
     await Promise.all([get().refreshTasks({ page: 1 }), get().refreshDocuments({ page: 1 })])
@@ -212,17 +227,29 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     try {
       const raw = await workspaceApi.listTasks(query)
       const page = extractPage(raw, normalizeTask, query.page, query.pageSize)
-      set(state => {
-        const merged = query.page === 1 ? mergeById(page.items, state.localTasks) : page.items
+      set(() => {
+        // 单一状态源：服务端可用时列表只认服务端数据，不混入旧版本地历史
         return {
           serverTasks: page.items,
-          tasks: merged,
-          tasksTotal: query.page === 1 ? page.total + (merged.length - page.items.length) : page.total,
+          tasks: page.items,
+          tasksTotal: page.total,
           serverAvailable: true,
           tasksLoading: false,
           lastSyncedAt: new Date().toISOString(),
         }
       })
+      // 把权威状态推给生成页 / 任务坞用的 taskStore，本地 persist 退化为缓存快照
+      useTaskStore.getState().syncServerStatuses(
+        page.items.map(task => ({
+          id: task.id,
+          status: task.status,
+          progress: task.progress,
+          sub: task.sub,
+          errorTitle: task.errorTitle,
+          errorDetail: task.errorDetail,
+          errorSuggestion: task.errorSuggestion,
+        })),
+      )
       idbSet(CACHE_KEYS.tasks, {
         items: page.items,
         total: page.total,
@@ -346,24 +373,29 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     }
   },
 
-  submitToInbox: async ({ videoUrl, platform, transcribe }) => {
+  submitToInbox: async ({ videoUrl, platform, transcribe, note }) => {
     if (useModelStore.getState().modelList.length === 0) {
       await useModelStore.getState().loadEnabledModels()
     }
     const model = resolveDefaultModel()
-    if (!model) {
-      throw new Error('还没有可用的模型，请先到「设置 → AI 模型」添加')
+    if (!model && !note?.modelName) {
+      throw new Error('还没有可用的模型，请先到「设置 → 模型供应商」添加')
     }
     const result: any = await generateNote({
       video_url: videoUrl,
       platform,
-      quality: 'medium',
-      model_name: model.model_name,
-      provider_id: model.provider_id,
-      note_style_type: 'general',
-      note_depth: 'brief',
-      format: ['toc', 'summary'],
-      grid_size: [],
+      quality: note?.quality || 'medium',
+      model_name: note?.modelName || model!.model_name,
+      provider_id: note?.providerId || model!.provider_id,
+      note_style_type: note?.noteStyleType || 'general',
+      // 深度缺省按「标准」：与 handoff 拍板一致，不再由质量档悄悄改写
+      note_depth: note?.noteDepth || 'standard',
+      format: note?.format ?? ['toc', 'summary'],
+      grid_size: note?.gridSize ?? [],
+      video_understand: note?.videoUnderstanding ?? false,
+      video_interval: note?.videoInterval,
+      extras: note?.extras || undefined,
+      note_type: note?.noteType,
       // 与生成页同一套字段：空字符串 / auto 由后端按全局配置处理
       transcriber_type: transcribe?.transcriber_type || undefined,
       whisper_model_size: transcribe?.whisper_model_size || undefined,
@@ -385,7 +417,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       source: 'server',
     }
     set(state => ({
-      localTasks: [optimistic, ...state.localTasks.filter(task => task.id !== taskId)],
+      // 乐观条目只进当前列表等服务端确认，不写进 localTasks ——
+      // localTasks 是「旧版本地历史」的缓存快照，不能被新提交污染
       tasks: [optimistic, ...state.tasks.filter(task => task.id !== taskId)],
       tasksTotal: state.tasksTotal + 1,
     }))

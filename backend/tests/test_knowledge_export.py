@@ -52,7 +52,7 @@ MARKDOWN = """## 简介
 
 ## 案例
 
-用 BiliNote 生成笔记后自动写入 Obsidian Inbox。
+用书童生成笔记后自动写入 Obsidian Inbox。
 
 > 做笔记不是为了收藏，而是为了行动。
 
@@ -155,7 +155,7 @@ def read_frontmatter(file_path) -> tuple:
 def configure(config_manager, db, vault, **overrides):
     values = {
         "vault_path": str(vault),
-        "target_folder": "BiliNote/Inbox",
+        "target_folder": "Pageboy/Inbox",
         "enabled": True,
         "auto_export": True,
     }
@@ -186,7 +186,7 @@ def test_export_writes_contract_frontmatter_and_blocks(db, vault, note_dir, conf
     result = exporter.export_document(document["document_id"], db=db)
 
     assert result["status"] == "success"
-    target = vault / "BiliNote" / "Inbox" / "2026" / "03" / (
+    target = vault / "Pageboy" / "Inbox" / "2026" / "03" / (
         EXPECTED_FILE_PREFIX + slugify(document["title"]) + ".md"
     )
     assert result["file_path"] == str(target)
@@ -205,9 +205,9 @@ def test_export_writes_contract_frontmatter_and_blocks(db, vault, note_dir, conf
     assert "AI 总结" not in frontmatter["key_points"]
     assert "做笔记不是为了收藏，而是为了行动。" in frontmatter["quotes"]
     assert frontmatter["related"] == ["[[AI 学习]]"]
-    assert frontmatter["bili_schema"] == BILI_SCHEMA
-    assert frontmatter["bili_id"] == task_id
-    assert frontmatter["bili_task_id"] == task_id
+    assert frontmatter["pageboy_schema"] == BILI_SCHEMA
+    assert frontmatter["pageboy_id"] == task_id
+    assert frontmatter["pageboy_task_id"] == task_id
     assert frontmatter["status"] == "processed"
 
     # 系统内容被 bili 区块包住，且保留原笔记正文 + 原片引用
@@ -344,7 +344,7 @@ def test_foreign_file_without_markers_is_not_overwritten(db, vault, note_dir, co
     task_id = write_note(note_dir)
     document = register_document_from_note(task_id, db=db, note_output_dir=note_dir)
 
-    target = vault / "BiliNote" / "Inbox" / "2026" / "03" / (
+    target = vault / "Pageboy" / "Inbox" / "2026" / "03" / (
         EXPECTED_FILE_PREFIX + slugify(document["title"]) + ".md"
     )
     target.parent.mkdir(parents=True)
@@ -512,7 +512,7 @@ def test_legacy_documents_table_is_migrated(tmp_path, config_manager):
 
         assert result["status"] == "success"
         frontmatter, _, body_text = read_frontmatter(Path(result["file_path"]))
-        assert frontmatter["bili_id"] == "legacy-task"
+        assert frontmatter["pageboy_id"] == "legacy-task"
         assert frontmatter["title"] == "旧版笔记"
         # 关系表为空时回退老库的 JSON 列
         assert frontmatter["tags"] == ["旧标签"]

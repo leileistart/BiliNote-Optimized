@@ -27,9 +27,9 @@ class TranscriberConfigManager:
     def get_config(self) -> Dict[str, Any]:
         """获取当前转写器配置，fallback 到环境变量默认值。
 
-        whisper 默认 size 从 'medium' (~1.5GB) 改为 'tiny' (~75MB)：
-        新装用户没主动设置时不应该被首次下载卡住。想要更高精度可在「音频转写配置」
-        页主动切换。
+        whisper 默认 size 为 'medium' (~1.5GB)：精度够用，且不再静默降级到
+        精度最低的 tiny。首次使用时的下载由「设置引导页 / 音频转写配置」显式
+        引导（后端 is_model_ready 会拦住未下载的档位，不会让任务悄悄用小模型顶替）。
         """
         data = self._read()
         return {
@@ -39,7 +39,7 @@ class TranscriberConfigManager:
             ),
             "whisper_model_size": data.get(
                 "whisper_model_size",
-                os.getenv("WHISPER_MODEL_SIZE", "tiny"),
+                os.getenv("WHISPER_MODEL_SIZE", "medium"),
             ),
         }
 
@@ -77,7 +77,7 @@ class TranscriberConfigManager:
 
         transcriber_type / model_size 可传单个任务的覆盖值；不传则用全局配置。
         这样工作台选了 `fast-whisper / small` 时，门禁检查的是 small，而不是
-        全局设置里的 tiny。
+        全局设置里的默认档位。
         """
         cfg = self.get_config()
         ttype = str(transcriber_type or cfg["transcriber_type"]).strip()

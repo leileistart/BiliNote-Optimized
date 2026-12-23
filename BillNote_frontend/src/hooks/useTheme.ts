@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { STORAGE_KEYS } from '@/lib/brand'
 
 export type Theme = 'light' | 'dark'
 
-const STORAGE_KEY = 'bilinote-theme'
+const STORAGE_KEY = STORAGE_KEYS.theme
 
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light'

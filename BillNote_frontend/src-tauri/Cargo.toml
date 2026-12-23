@@ -33,6 +33,6 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 
 [package.metadata.tauri.bundle.macOS]
-frameworks = ["bin/BiliNoteBackend/_internal/"]
+frameworks = ["bin/PageboyBackend/_internal/"]
 
 

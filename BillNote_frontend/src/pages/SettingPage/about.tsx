@@ -4,46 +4,45 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Github, ExternalLink } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area.tsx'
-import logo from '@/assets/icon.svg'
+import logo from '@/assets/shutong-logo.svg'
 
 // 本仓库地址：衍生版本声明、Issue、文档都指向这里，不再指向上游
 const REPO_URL = 'https://github.com/leileistart/BiliNote-Optimized'
 
 export default function AboutPage() {
   const appVersion = __APP_VERSION__
+  // 截图随包本地存放，不引外链：旧版这里用的是带 BiliNote 标识的线上旧图
   const images = [
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504102850.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103028.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103304.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103625.png',
+    { src: '/screenshots/01-generate.png', alt: '书童 · 生成页' },
+    { src: '/screenshots/02-reading.png', alt: '书童 · 阅读页（笔记）' },
+    { src: '/screenshots/03-library.png', alt: '书童 · 笔记库' },
+    { src: '/screenshots/04-generate-dark.png', alt: '书童 · 夜读模式' },
   ]
   return (
     <ScrollArea className={'h-full overflow-y-auto bg-background'}>
       <div className="container mx-auto px-4 py-12">
-        {/* Hero Section */}
-        <div className="mb-16 flex flex-col items-center justify-center text-center">
-          <div className="mb-4 flex items-center gap-4">
+        {/* 头部：左对齐，与其它设置子页同一版式 */}
+        <div className="mb-12">
+          <div className="mb-3 flex items-center gap-3">
             <img
               src={logo}
-              alt="Pageboy Logo"
-              width={50}
-              height={50}
-              className="rounded-lg"
+              alt="书童 Pageboy Logo"
+              width={40}
+              height={40}
+              className="rounded-md"
             />
-            <h1 className="text-4xl font-bold">书童 Pageboy v{appVersion}</h1>
+            <h1>书童 Pageboy v{appVersion}</h1>
           </div>
-          <p className="text-muted-foreground mb-6 text-xl italic">
-            AI 视频笔记生成工具 让 AI 为你的视频做笔记
-          </p>
+          <p className="pb-meta">链接放这儿，笔记随后就到。</p>
 
-          <div className="mb-8 flex flex-wrap justify-center gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <Badge variant="secondary">React</Badge>
             <Badge variant="secondary">FastAPI</Badge>
             <Badge variant="secondary">Docker Compose</Badge>
             <Badge variant="secondary">Active</Badge>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild>
               <a href={REPO_URL} target="_blank">
                 <Github className="mr-2 h-4 w-4" />
@@ -61,19 +60,17 @@ export default function AboutPage() {
 
         {/* Project Introduction */}
         <section className="mb-16">
-          <h2 className="mb-6 text-center text-3xl font-bold">✨ 项目简介</h2>
-          <div className="mx-auto max-w-3xl text-center">
-            <p className="text-lg">
-              书童 Pageboy 是一个 AI 视频笔记助手，支持通过哔哩哔哩、YouTube、抖音等视频链接，
-              自动提取内容并生成结构清晰、重点明确的 Markdown
-              格式笔记。支持插入截图、原片跳转等功能。
-            </p>
-          </div>
+          <h2>项目简介</h2>
+          <p className="pb-ui">
+            书童 Pageboy 是一个 AI 视频笔记助手，支持通过哔哩哔哩、YouTube、抖音等视频链接，
+            自动提取内容并生成结构清晰、重点明确的 Markdown 格式笔记。
+            支持插入截图、原片跳转等功能。
+          </p>
         </section>
 
         {/* Features Section */}
         <section className="mb-16">
-          <h2 className="mb-8 text-center text-3xl font-bold">🔧 功能特性</h2>
+          <h2>功能特性</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {[
               { title: '多平台支持', desc: '支持 Bilibili、YouTube、本地视频、抖音等多个平台' },
@@ -88,8 +85,8 @@ export default function AboutPage() {
             ].map((feature, index) => (
               <Card key={index} className="h-full">
                 <CardContent className="pt-2">
-                  <h3 className="mb-2 text-xl font-semibold">{feature.title}</h3>
-                  <p className="text-muted-foreground">{feature.desc}</p>
+                  <h3 className="mb-1">{feature.title}</h3>
+                  <p className="pb-caption">{feature.desc}</p>
                 </CardContent>
               </Card>
             ))}
@@ -98,13 +95,13 @@ export default function AboutPage() {
 
         {/* Screenshots Section */}
         <section className="mb-16">
-          <h2 className="mb-8 text-center text-3xl font-bold">📸 截图预览</h2>
+          <h2>截图预览</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {images.map(num => (
-              <div key={num} className="overflow-hidden rounded-lg border shadow-sm">
+            {images.map(image => (
+              <div key={image.src} className="overflow-hidden rounded-lg border shadow-sm">
                 <img
-                  src={num}
-                  alt={`Pageboy Screenshot ${num}`}
+                  src={image.src}
+                  alt={image.alt}
                   width={600}
                   height={400}
                   className="w-full object-cover transition-transform hover:scale-105"
@@ -116,7 +113,7 @@ export default function AboutPage() {
 
         {/* Quick Start Section */}
         <section className="mb-16">
-          <h2 className="mb-8 text-center text-3xl font-bold">🚀 快速开始</h2>
+          <h2>快速开始</h2>
           <Tabs defaultValue="manual" className="mx-auto max-w-3xl">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="manual">手动安装</TabsTrigger>
@@ -124,7 +121,7 @@ export default function AboutPage() {
             </TabsList>
             <TabsContent value="manual" className="mt-6 space-y-6">
               <div>
-                <h3 className="mb-3 text-xl font-semibold">1. 克隆仓库</h3>
+                <h3 className="mb-2">1. 克隆仓库</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
                   git clone https://github.com/leileistart/BiliNote-Optimized.git
                   <br />
@@ -134,7 +131,7 @@ export default function AboutPage() {
                 </div>
               </div>
               <div>
-                <h3 className="mb-3 text-xl font-semibold">2. 启动后端（FastAPI）</h3>
+                <h3 className="mb-2">2. 启动后端（FastAPI）</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
                   cd backend
                   <br />
@@ -144,7 +141,7 @@ export default function AboutPage() {
                 </div>
               </div>
               <div>
-                <h3 className="mb-3 text-xl font-semibold">3. 启动前端（Vite + React）</h3>
+                <h3 className="mb-2">3. 启动前端（Vite + React）</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
                   cd BiliNote_frontend
                   <br />
@@ -159,7 +156,7 @@ export default function AboutPage() {
             </TabsContent>
             <TabsContent value="docker" className="mt-6 space-y-6">
               <div>
-                <h3 className="mb-3 text-xl font-semibold">1. 克隆仓库</h3>
+                <h3 className="mb-2">1. 克隆仓库</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
                   git clone https://github.com/leileistart/BiliNote-Optimized.git
                   <br />
@@ -169,7 +166,7 @@ export default function AboutPage() {
                 </div>
               </div>
               <div>
-                <h3 className="mb-3 text-xl font-semibold">2. 启动 Docker Compose</h3>
+                <h3 className="mb-2">2. 启动 Docker Compose</h3>
                 <div className="bg-muted rounded-md p-4 font-mono text-sm">
                   docker compose up --build
                 </div>
@@ -250,7 +247,7 @@ export default function AboutPage() {
           </p>
 
           <p className="mt-4">
-            本版本为独立衍生发行版，非 BiliNote 官方版本，
+            本版本为独立衍生发行版，非上游 BiliNote 官方版本，
             <br />
             与原作者无隶属、合作或背书关系，不以原作者名义提供任何服务或承诺。
           </p>
@@ -268,8 +265,8 @@ export default function AboutPage() {
         </section>
 
         {/* Footer */}
-        <footer className="border-t pt-8 text-center">
-          <p className="mb-4">💬 你的支持与反馈是我持续优化的动力！欢迎 PR、提 issue、Star ⭐️</p>
+        <footer className="mt-10 border-t border-border pt-6">
+          <p className="pb-caption">你的支持与反馈是我持续优化的动力；欢迎 PR、提 issue、Star。</p>
         </footer>
       </div>
     </ScrollArea>

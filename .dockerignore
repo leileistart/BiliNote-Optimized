@@ -29,6 +29,14 @@ build/
 *.tar
 *.egg-info/
 
+# 前端目录下的纯交付物 / 验收截图（约 12MB），不参与 pnpm build，
+# 但会被 COPY ./BillNote_frontend/ 一起塞进构建上下文，白白拖慢构建。
+BillNote_frontend/pageboy-ui-preview
+BillNote_frontend/pageboy-ui-preview-v2
+BillNote_frontend/verification
+BillNote_frontend/verify-shots
+BillNote_frontend/preview
+
 # 额外排除：不要打包虚拟环境和会话记忆文件
 backend/venv/
 .workbuddy/
@@ -41,3 +49,12 @@ backend/venv/
 .env.local
 .env.*.local
 !.env.example
+
+# 前端目录下的 .env / .env.* 一律不进构建上下文（.env.tauri 也不需要，桌面端构建不走 Docker）。
+# 为什么必须排除：两个 Dockerfile 都是 COPY ./BillNote_frontend/ 后直接 pnpm run build，
+# 而 Vite 的 envDir 就是这个目录。宿主机上只要留了一个 .env（本地开发时很常见），
+# VITE_API_BASE_URL 就会被烤进 bundle，浏览器改为直连 127.0.0.1:8483 —— 而 compose 里
+# 后端只 expose 不 ports，外部根本连不上，结果是全站接口失败。
+# 排除后 bundle 里该变量为空，axios / SSE 统一回退到相对 /api，由 nginx 反代，Docker 部署才正确。
+BillNote_frontend/.env
+BillNote_frontend/.env.*

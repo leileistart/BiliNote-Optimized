@@ -1,9 +1,9 @@
-"""BiliNote agent HTTP 客户端（CLI 与 MCP 服务共用）。
+"""书童 Pageboy agent HTTP 客户端（CLI 与 MCP 服务共用）。
 
 只依赖 httpx 与标准库，不 import 任何后端模块：
 既能跟后端一起跑，也能被 agent 侧单独复制使用（依赖见 requirements-agent.txt）。
 
-约定：所有方法只在成功时返回 data；失败一律抛 BiliNoteError，
+约定：所有方法只在成功时返回 data；失败一律抛 PageboyError，
 携带后端给的稳定错误码（code）与中文说明（message），方便 agent 分支判断。
 """
 
@@ -17,12 +17,16 @@ import httpx
 DEFAULT_SERVER = "http://127.0.0.1:8483"
 DEFAULT_TIMEOUT = 30.0
 
-ENV_SERVER = "BILINOTE_SERVER"
-ENV_TOKEN = "BILINOTE_TOKEN"
-ENV_CONFIG = "BILINOTE_CONFIG"
+ENV_SERVER = "PAGEBOY_SERVER"
+ENV_TOKEN = "PAGEBOY_TOKEN"
+ENV_CONFIG = "PAGEBOY_CONFIG"
+# 旧名仍读：升级用户的脚本 / MCP 配置里可能还写着 BILINOTE_*
+ENV_SERVER_LEGACY = "BILINOTE_SERVER"
+ENV_TOKEN_LEGACY = "BILINOTE_TOKEN"
+ENV_CONFIG_LEGACY = "BILINOTE_CONFIG"
 
 
-class BiliNoteError(Exception):
+class PageboyError(Exception):
     """调用失败：code 是后端稳定错误码（网络层错误码见 client 内部常量）。"""
 
     def __init__(self, message: str, code: str = "error", http_status: Optional[int] = None):
@@ -35,7 +39,7 @@ class BiliNoteError(Exception):
         return self.message
 
 
-class BiliNoteClient:
+class PageboyClient:
     def __init__(
         self,
         server: Optional[str] = None,
@@ -62,7 +66,7 @@ class BiliNoteClient:
             with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
                 response = client.request(method, url, headers=self._headers(), **kwargs)
         except httpx.HTTPError as e:
-            raise BiliNoteError(
+            raise PageboyError(
                 f"连不上 Pageboy 后端（{self.server}）：{e}。"
                 "请确认后端已启动，或用 `pageboy config --server <地址>` 修改服务地址",
                 code="backend_unreachable",
@@ -78,7 +82,7 @@ class BiliNoteClient:
         code = body.get("code")
         message = str(body.get("msg") or body.get("detail") or "").strip()
         if response.status_code >= 400 or code not in (None, 0, "ok"):
-            raise BiliNoteError(
+            raise PageboyError(
                 message or f"请求失败（HTTP {response.status_code}）",
                 code=str(code or f"http_{response.status_code}"),
                 http_status=response.status_code,
@@ -137,24 +141,35 @@ class BiliNoteClient:
 # ---------------- 配置解析 ----------------
 
 
+LEGACY_CONFIG_DIR = ".bilinote"
+CONFIG_DIR = ".pageboy"
+
+
 def config_path() -> Path:
-    explicit = os.getenv(ENV_CONFIG)
+    explicit = os.getenv(ENV_CONFIG) or os.getenv(ENV_CONFIG_LEGACY)
     if explicit:
         return Path(explicit).expanduser()
-    return Path.home() / ".bilinote" / "config.json"
+    return Path.home() / CONFIG_DIR / "config.json"
+
+
+def _legacy_config_path() -> Path:
+    return Path.home() / LEGACY_CONFIG_DIR / "config.json"
 
 
 def load_config() -> Dict[str, Any]:
-    path = config_path()
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+    """读配置：新路径优先；新路径还没有时读旧路径（升级用户不用重新配令牌）。"""
+    for path in (config_path(), _legacy_config_path()):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return {}
 
 
 def save_config(**values) -> Path:
-    """写入 ~/.bilinote/config.json（权限 0600：里面有令牌）。"""
+    """写入 ~/.pageboy/config.json（权限 0600：里面有令牌）。"""
     path = config_path()
     current = load_config()
     for key in ("server", "token"):
@@ -177,6 +192,7 @@ def resolve_server(explicit: Optional[str] = None) -> str:
     value = (
         explicit
         or os.getenv(ENV_SERVER)
+        or os.getenv(ENV_SERVER_LEGACY)
         or load_config().get("server")
         or DEFAULT_SERVER
     )
@@ -187,7 +203,13 @@ def resolve_server(explicit: Optional[str] = None) -> str:
 
 
 def resolve_token(explicit: Optional[str] = None) -> str:
-    value = explicit or os.getenv(ENV_TOKEN) or load_config().get("token") or ""
+    value = (
+        explicit
+        or os.getenv(ENV_TOKEN)
+        or os.getenv(ENV_TOKEN_LEGACY)
+        or load_config().get("token")
+        or ""
+    )
     return str(value).strip()
 
 

@@ -1,10 +1,11 @@
 """每日简报 / 每周回顾生成。
 
-文件位置（固定路径，不跟随手记的 Inbox 目录走；目录名沿用 BiliNote 以免打断已有数据）：
-  <vault>/BiliNote/Daily/YYYY-MM-DD.md
-  <vault>/BiliNote/Weekly/YYYY-Www.md
+文件位置（固定路径，不跟随手记的 Inbox 目录走）：
+  <vault>/Pageboy/Daily/YYYY-MM-DD.md
+  <vault>/Pageboy/Weekly/YYYY-Www.md
+  旧版写在 <vault>/BiliNote/... 下；vault 里已有旧目录时继续写旧目录，不打断已有数据。
 
-契约与单篇笔记一致：系统内容包在 `<!-- bili:begin -->...<!-- bili:end -->`，
+契约与单篇笔记一致：系统内容包在 `<!-- pageboy:begin -->...<!-- pageboy:end -->`，
 `<!-- agent:begin -->...<!-- agent:end -->` 留给维护 Agent；重跑只替换系统区块。
 
 数据来源：
@@ -45,9 +46,12 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-BRIEFING_SCHEMA = "bilinote.briefing/v1"
-DAILY_DIR = "BiliNote/Daily"
-WEEKLY_DIR = "BiliNote/Weekly"
+BRIEFING_SCHEMA = "pageboy.briefing/v1"
+DAILY_DIR = "Pageboy/Daily"
+WEEKLY_DIR = "Pageboy/Weekly"
+# 旧版目录：vault 里已经有 BiliNote/Daily 时继续写在那里，避免历史简报被切成两处
+LEGACY_DAILY_DIR = "BiliNote/Daily"
+LEGACY_WEEKLY_DIR = "BiliNote/Weekly"
 STATUS_SKIPPED = "skipped"
 
 BRIEFING_TYPES = ("daily", "weekly")
@@ -134,10 +138,19 @@ def week_range(target: date_cls) -> Tuple[date_cls, date_cls]:
     return start, start + timedelta(days=6)
 
 
+def _briefing_dir(vault: Path, new_dir: str, legacy_dir: str) -> str:
+    """新目录不存在而旧目录已存在时沿用旧目录，保证升级后简报仍写回原处。"""
+    if not (vault / new_dir).exists() and (vault / legacy_dir).exists():
+        return legacy_dir
+    return new_dir
+
+
 def briefing_path(vault: Path, kind: str, target: date_cls) -> Path:
     if kind == "daily":
-        return vault / DAILY_DIR / f"{target.isoformat()}.md"
-    return vault / WEEKLY_DIR / f"{week_label(target)}.md"
+        folder = _briefing_dir(vault, DAILY_DIR, LEGACY_DAILY_DIR)
+        return vault / folder / f"{target.isoformat()}.md"
+    folder = _briefing_dir(vault, WEEKLY_DIR, LEGACY_WEEKLY_DIR)
+    return vault / folder / f"{week_label(target)}.md"
 
 
 def build_obsidian_uri(vault: Path, path: Path) -> str:
@@ -736,9 +749,9 @@ class BriefingService:
     def _render_frontmatter(self, kind: str, target: date_cls, key: str, count: int) -> str:
         data: Dict[str, Any] = {
             "title": f"每日简报 · {target.isoformat()}" if kind == "daily" else f"每周回顾 · {week_label(target)}",
-            "bili_schema": BRIEFING_SCHEMA,
-            "bili_id": key,
-            "bili_task_id": key,
+            "pageboy_schema": BRIEFING_SCHEMA,
+            "pageboy_id": key,
+            "pageboy_task_id": key,
             "type": kind,
             "date": target.isoformat(),
             "documents": count,

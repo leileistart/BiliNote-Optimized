@@ -2,10 +2,10 @@
 
 为什么需要这个模块（真实用户案例）：
   用户把 `whisper-base` / `whisper-large-v3-turbo` 两个文件夹放进了
-  `D:\\BiliNote\\backend\\models\\whisper`，安装版的「部署监控」却一直显示「未下载」，
+  `D:\\Pageboy\\backend\\models\\whisper`，安装版的「部署监控」却一直显示「未下载」，
   首次转写还要重新下载。原因有三层，缺一层都对不上：
     1) 目录层：打包后（PyInstaller onedir）`get_model_dir("whisper")` 返回的是
-       `%APPDATA%\\BiliNote\\models\\whisper`，而 `backend/models/whisper` 只是
+       `%APPDATA%\\Pageboy\\models\\whisper`（旧版为 BiliNote），而 `backend/models/whisper` 只是
        源码 / Docker 部署的默认目录，安装版根本不会去看它；
     2) 命名层：faster-whisper 的 HF cache 布局是
        `models--Systran--faster-whisper-base/snapshots/<hash>/model.bin`，
@@ -38,7 +38,7 @@ from app.utils.path_helper import get_model_dir
 
 logger = get_logger(__name__)
 
-# 显式覆盖项：`{"model_dir": "D:\\BiliNote\\backend\\models\\whisper"}`
+# 显式覆盖项：`{"model_dir": "D:\\Pageboy\\backend\\models\\whisper"}`
 CONFIG_FILE = "config/whisper_local_models.json"
 ENV_VAR = "WHISPER_MODEL_DIR"
 
@@ -141,7 +141,7 @@ def get_env_dir() -> Optional[str]:
 
 
 def get_default_dir() -> str:
-    """历史默认目录：打包后是 %APPDATA%\\BiliNote\\models\\whisper，源码是 backend/models/whisper。"""
+    """历史默认目录：打包后是 %APPDATA%\\Pageboy\\models\\whisper（旧版为 BiliNote），源码是 backend/models/whisper。"""
     return get_model_dir("whisper")
 
 
@@ -166,13 +166,13 @@ def _install_dir() -> Optional[str]:
 def extra_search_dirs() -> List[str]:
     """额外候选目录：用户常见的「按源码 / 安装目录结构放模型」的位置。
 
-    安装版默认目录是 `%APPDATA%\\BiliNote\\models\\whisper`，但用户实际更常把模型
+    安装版默认目录是 `%APPDATA%\\Pageboy\\models\\whisper`（旧版为 BiliNote），但用户实际更常把模型
     放在安装目录旁边的 `backend\\models\\whisper` / `models\\whisper`（照着源码结构），
     默认不扫这些位置就永远显示「未下载」（2.5.0 实机反馈）。所以这里把三类位置都补上：
       1) exe 所在安装目录：models/whisper、backend/models/whisper、resources/models/whisper
       2) 源码 / 绿色版：backend/models/whisper（按本文件位置推）、仓库根 models/whisper
       3) 当前工作目录：models/whisper、backend/models/whisper
-      4) Windows 数据目录：%APPDATA% / %LOCALAPPDATA% / %PROGRAMDATA% 下的 BiliNote/models/whisper
+      4) Windows 数据目录：%APPDATA% / %LOCALAPPDATA% / %PROGRAMDATA% 下的 Pageboy/models/whisper（旧版 BiliNote 仍扫）
     """
     out: List[str] = []
 
@@ -203,7 +203,9 @@ def extra_search_dirs() -> List[str]:
     for env_var in ("APPDATA", "LOCALAPPDATA", "PROGRAMDATA"):
         root = (os.getenv(env_var) or "").strip()
         if root:
-            _add(os.path.join(root, "BiliNote", "models", "whisper"))
+            # 新旧两个品牌目录都扫：老版本把模型下在 BiliNote 下
+            for app_dir in ("Pageboy", "BiliNote"):
+                _add(os.path.join(root, app_dir, "models", "whisper"))
 
     return out
 

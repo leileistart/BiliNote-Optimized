@@ -163,7 +163,32 @@ interface TaskStore {
   setCurrentTask: (taskId: string | null) => void
   getCurrentTask: () => Task | null
   retryTask: (id: string, options?: RetryOptions) => Promise<RetryOutcome>
+  /**
+   * 用服务端任务列表对齐本地状态（单一状态源）。
+   *
+   * 本地 persist 只是缓存快照：任务状态以服务端 `/api/tasks` 为准。
+   * - 服务端有这条 → 用服务端状态覆盖本地的 status / progress / sub / 错误字段；
+   * - 服务端没有这条、而本地还认为它在跑 → 标成 INTERRUPTED（服务端已无此任务）。
+   * markdown / transcript / streamText 等富字段仍留在本地，仅作展示缓存。
+   */
+  syncServerStatuses: (server: ServerTaskSnapshot[]) => void
 }
+
+/** 服务端任务列表里与「状态」有关的字段（由 workspaceStore 归一化后传入） */
+export interface ServerTaskSnapshot {
+  id: string
+  status: string
+  progress?: number | null
+  sub?: string | null
+  errorTitle?: string | null
+  errorDetail?: string | null
+  errorSuggestion?: string | null
+}
+
+const KNOWN_STATUSES = new Set<TaskStatus>([
+  'PENDING', 'RUNNING', 'PARSING', 'DOWNLOADING', 'TRANSCRIBING',
+  'SUMMARIZING', 'SAVING', 'SUCCESS', 'FAILED', 'INTERRUPTED', 'CANCELLED',
+])
 
 /** 同一任务的重试请求互斥：按钮连点 / 历史列表与失败卡同时点，只发一次。 */
 const retryingTasks = new Set<string>()
@@ -394,6 +419,46 @@ export const useTaskStore = create<TaskStore>()(
       clearTasks: () => set({ tasks: [], currentTaskId: null }),
 
       setCurrentTask: taskId => set({ currentTaskId: taskId }),
+
+      syncServerStatuses: server => {
+        if (!Array.isArray(server) || server.length === 0) return
+        const byId = new Map(server.map(item => [item.id, item]))
+        set(state => ({
+          tasks: state.tasks.map(task => {
+            const snapshot = byId.get(task.id)
+            // 列表是分页 / 可筛选的，「不在这一页」不等于「服务端已删除」，
+            // 所以缺席的任务一律不动，交给逐条轮询（/task_status）去对齐。
+            if (!snapshot) return task
+
+            const nextStatus = String(snapshot.status || '').toUpperCase() as TaskStatus
+            if (!KNOWN_STATUSES.has(nextStatus)) return task
+
+            // 已经成功且服务端也说成功：不要重复写，避免再造一个 markdown 版本
+            if (task.status === 'SUCCESS' && nextStatus === 'SUCCESS') return task
+            if (task.status === nextStatus) return task
+
+            const finishedPatch =
+              isTerminal(nextStatus) && task.status !== nextStatus
+                ? { finishedAt: new Date().toISOString() }
+                : {}
+
+            return {
+              ...task,
+              status: nextStatus,
+              // 列表接口未必带这些细粒度字段，缺了就保留轮询写进来的值
+              progress: snapshot.progress ?? task.progress ?? null,
+              sub: snapshot.sub ?? task.sub ?? null,
+              errorTitle: snapshot.errorTitle ?? task.errorTitle ?? null,
+              errorDetail: snapshot.errorDetail ?? task.errorDetail ?? null,
+              errorSuggestion: snapshot.errorSuggestion ?? task.errorSuggestion ?? null,
+              // 服务端有权威状态：本地「状态未知 / 正在重连」的提示可以撤掉
+              connectionLost: false,
+              pollFailures: 0,
+              ...finishedPatch,
+            }
+          }),
+        }))
+      },
     }),
     {
       name: 'task-storage',

@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useIsDark } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
-import { createMarkdownComponents } from '@/pages/HomePage/components/note-reading/markdown'
+import { createMarkdownComponents } from '@/components/note/reading/markdown'
 import {
   Briefing as BriefingData,
   BriefingType,

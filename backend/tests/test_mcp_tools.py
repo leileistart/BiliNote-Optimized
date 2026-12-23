@@ -5,7 +5,7 @@
 
 import json
 
-from cli.client import BiliNoteError
+from cli.client import PageboyError
 from integrations import mcp_server
 
 
@@ -28,7 +28,7 @@ class FakeClient:
     def status(self, task_id):
         self.status_calls += 1
         if task_id == "missing":
-            raise BiliNoteError("任务不存在：missing", code="task_not_found", http_status=404)
+            raise PageboyError("任务不存在：missing", code="task_not_found", http_status=404)
         return {
             "task_id": task_id,
             "status": "SUMMARIZING",
@@ -78,7 +78,7 @@ def test_initialize_returns_tools_capability():
 
     assert response["result"]["protocolVersion"] == mcp_server.PROTOCOL_VERSION
     assert "tools" in response["result"]["capabilities"]
-    assert response["result"]["serverInfo"]["name"] == "bilinote"
+    assert response["result"]["serverInfo"]["name"] == "pageboy"
 
 
 def test_tools_list_covers_required_tools():

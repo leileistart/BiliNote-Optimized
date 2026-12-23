@@ -18,11 +18,26 @@ def get_data_dir():
     return data_path
 
 
+# 品牌改名后模型目录默认落到 Pageboy；但老用户已经下过模型（medium 约 1.5GB），
+# 旧目录存在且新目录还没有时继续用旧目录，避免升级后重下。
+LEGACY_APP_DIR_NAME = "BiliNote"
+APP_DIR_NAME = "Pageboy"
+
+
+def _appdata_models_base() -> str:
+    root = os.getenv("APPDATA") or str(Path.home())
+    new_base = os.path.join(root, APP_DIR_NAME, "models")
+    legacy_base = os.path.join(root, LEGACY_APP_DIR_NAME, "models")
+    if not os.path.isdir(new_base) and os.path.isdir(legacy_base):
+        return legacy_base
+    return new_base
+
+
 def get_model_dir(subdir: str = "whisper") -> str:
     # 判断是否为打包状态（PyInstaller）
     if getattr(sys, 'frozen', False):
         # exe 执行，放在 APPDATA 或 ~/.cache 下
-        base_dir = os.path.join(os.getenv("APPDATA") or str(Path.home()), "BiliNote", "models")
+        base_dir = _appdata_models_base()
     else:
         # 开发时，相对项目根目录
         base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../models"))

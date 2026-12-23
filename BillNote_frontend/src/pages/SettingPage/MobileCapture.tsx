@@ -163,13 +163,13 @@ export default function MobileCapturePage() {
 
   return (
     <ScrollArea className="h-full overflow-y-auto bg-background">
-      <div className="container mx-auto max-w-3xl px-4 py-8">
+      <div className="container">
         <div className="mb-6 flex items-start gap-3">
           <div className="bg-primary/10 text-primary flex h-10 w-10 items-center justify-center rounded-xl">
             <Smartphone className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold">手机投递</h1>
+            <h1>手机投递</h1>
             <p className="text-muted-foreground text-sm">
               手机扫码贴链接，电脑自动开始生成笔记。只在局域网内可用，不对外网开放。
             </p>

@@ -99,7 +99,7 @@ def test_get_config_defaults(client):
     assert body["code"] == 0
     data = body["data"]
     assert data["vault_path"] == ""
-    assert data["target_folder"] == "BiliNote/Inbox"
+    assert data["target_folder"] == "Pageboy/Inbox"
     assert data["auto_export"] is False
     assert data["webhook_enabled"] is False
     assert data["daily_brief_time"] == "21:30"
@@ -145,7 +145,7 @@ def test_put_config_rejects_invalid_time(client, vault):
 def test_config_test_endpoint_valid_path(client, vault):
     response = client.post(
         "/api/knowledge/config/test",
-        json={"vault_path": str(vault), "target_folder": "BiliNote/Inbox"},
+        json={"vault_path": str(vault), "target_folder": "Pageboy/Inbox"},
     )
     body = response.json()
 
@@ -161,7 +161,7 @@ def test_config_test_endpoint_missing_path(client, tmp_path):
     missing = tmp_path / "not-exists"
     body = client.post(
         "/api/knowledge/config/test",
-        json={"vault_path": str(missing), "target_folder": "BiliNote/Inbox"},
+        json={"vault_path": str(missing), "target_folder": "Pageboy/Inbox"},
     ).json()
 
     assert body["code"] == 0
@@ -176,7 +176,7 @@ def test_config_test_endpoint_unwritable_path(client, tmp_path):
     try:
         body = client.post(
             "/api/knowledge/config/test",
-            json={"vault_path": str(readonly), "target_folder": "BiliNote/Inbox"},
+            json={"vault_path": str(readonly), "target_folder": "Pageboy/Inbox"},
         ).json()
         assert body["data"]["ok"] is False
         assert "不可写" in body["data"]["message"]
@@ -215,7 +215,7 @@ def test_config_field_names_are_stable(client, vault):
 def test_put_config_persists_and_get_returns_it(client, vault):
     payload = {
         "vault_path": str(vault),
-        "target_folder": "BiliNote/Inbox/Web",
+        "target_folder": "Pageboy/Inbox/Web",
         "auto_export": True,
         "webhook_enabled": True,
         "webhook_url": "https://example.com/hook",
@@ -230,7 +230,7 @@ def test_put_config_persists_and_get_returns_it(client, vault):
 
     data = client.get("/api/knowledge/config").json()["data"]
     assert data["vault_path"] == str(vault)
-    assert data["target_folder"] == "BiliNote/Inbox/Web"
+    assert data["target_folder"] == "Pageboy/Inbox/Web"
     assert data["auto_export"] is True
     assert data["webhook_enabled"] is True
     assert data["webhook_url"] == "https://example.com/hook"

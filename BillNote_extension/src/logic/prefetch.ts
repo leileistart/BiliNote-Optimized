@@ -4,7 +4,7 @@ import { type XiaohongshuPrefetch, isCompleteXiaohongshuPrefetch, readXiaohongsh
 import { type XiaoyuzhouPrefetch, isCompleteXiaoyuzhouPrefetch, readXiaoyuzhouPrefetch } from './xiaoyuzhou-prefetch'
 
 // background 向当前 tab 的 content script 索要页面预取数据
-export const PREFETCH_MESSAGE = 'bilinote-prefetch'
+export const PREFETCH_MESSAGE = 'pageboy-prefetch'
 export const PREFETCH_TIMEOUT_MS = 1200
 
 export type PagePrefetch = XiaoyuzhouPrefetch | XiaohongshuPrefetch
@@ -78,7 +78,7 @@ export async function awaitPagePrefetch(sender: () => Promise<unknown>): Promise
     ])
   }
   catch (e) {
-    console.warn('[bilinote] 页面预取不可用，按原流程提交:', (e as Error).message)
+    console.warn('[pageboy] 页面预取不可用，按原流程提交:', (e as Error).message)
     return null
   }
 }

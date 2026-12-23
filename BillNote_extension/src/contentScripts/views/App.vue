@@ -27,7 +27,7 @@ async function trigger() {
   busy.value = true
   toast.value = null
   try {
-    const res = await sendMessage('bilinote-start', {
+    const res = await sendMessage('pageboy-start', {
       url: window.location.href,
       platform,
       title: document.title,
@@ -48,7 +48,7 @@ async function trigger() {
 </script>
 
 <template>
-  <div v-if="platform" class="bilinote-fab fixed bottom-24 right-6 z-[2147483647] flex flex-col items-end gap-2 font-sans select-none">
+  <div v-if="platform" class="pageboy-fab fixed bottom-24 right-6 z-[2147483647] flex flex-col items-end gap-2 font-sans select-none">
     <div
       v-if="toast"
       class="text-xs px-3 py-2 rounded shadow max-w-[260px]"

@@ -335,7 +335,7 @@ def screenshot_svg(name):
   <circle cx="800" cy="400" r="86" fill="#ffffff" opacity="0.14"/>
   <path d="M775 358 L850 400 L775 442 Z" fill="#ffffff" opacity="0.9"/>
   <text x="800" y="590" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="42" fill="#ffffff" opacity="0.92">演示截图 {number:02d}</text>
-  <text x="800" y="640" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="24" fill="#ffffff" opacity="0.6">BiliNote 笔记阅读 P1 验证素材</text>
+  <text x="800" y="640" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="24" fill="#ffffff" opacity="0.6">书童笔记阅读 P1 验证素材</text>
   <rect x="80" y="742" width="1440" height="88" fill="#000000" opacity="0.45"/>
   <text x="120" y="798" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="30" fill="#ffffff" opacity="0.9">长视频不是用来看完的，而是用来切片、提炼、再调用。</text>
 </svg>"""
@@ -425,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"detail": "Document not found"})
         if path == "/api/knowledge/config":
             return self._ok({
-                "enabled": True, "vault_path": "/tmp/obsidian-vault", "target_folder": "BiliNote/Inbox",
+                "enabled": True, "vault_path": "/tmp/obsidian-vault", "target_folder": "Pageboy/Inbox",
                 "auto_export": True, "webhook_enabled": False, "webhook_url": "",
                 "daily_brief_time": "21:30", "weekly_review_day": 6, "weekly_review_time": "20:00",
             })
@@ -458,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok({
                 "id": "export-1",
                 "document_id": document_id,
-                "file_path": f"/tmp/obsidian-vault/BiliNote/Inbox/{document_id}.md",
+                "file_path": f"/tmp/obsidian-vault/Pageboy/Inbox/{document_id}.md",
                 "status": "success",
                 "exported_at": iso(0),
             }, msg="已导出到 Obsidian")

@@ -31,24 +31,27 @@ COOLDOWN_FILE = "gpu_failure.json"
 # GPU 失败后 7 天内 auto 模式不再尝试 GPU（用户仍可用 WHISPER_DEVICE=cuda 手动强制）
 GPU_COOLDOWN_DAYS = 7
 # 排障开关：置 1 时不做「崩溃→安全模式」的自动切换（其它能力不受影响）
-DISABLE_ENV = "BILINOTE_DISABLE_SAFE_MODE"
+DISABLE_ENV = "PAGEBOY_DISABLE_SAFE_MODE"
+# 旧名仍读：升级用户可能还在用 BILINOTE_* 配过排障开关
+DISABLE_ENV_LEGACY = "BILINOTE_DISABLE_SAFE_MODE"
 # 测试 / 多实例隔离用：覆盖状态目录
-STATE_DIR_ENV = "BILINOTE_STATE_DIR"
+STATE_DIR_ENV = "PAGEBOY_STATE_DIR"
+STATE_DIR_ENV_LEGACY = "BILINOTE_STATE_DIR"
 
 # 安全模式下强制的最小档位：先把「能不能跑通」放在「转写精度」之前
 SAFE_MODE_MODEL_SIZE = "tiny"
 
 
 def state_dir() -> str:
-    """状态目录（可用 BILINOTE_STATE_DIR 覆盖，便于单测与多实例隔离）。"""
-    override = (os.getenv(STATE_DIR_ENV) or "").strip()
+    """状态目录（可用 PAGEBOY_STATE_DIR 覆盖，便于单测与多实例隔离）。"""
+    override = (os.getenv(STATE_DIR_ENV) or os.getenv(STATE_DIR_ENV_LEGACY) or "").strip()
     if override:
         os.makedirs(override, exist_ok=True)
         return override
     try:
         return get_data_dir()
     except Exception:  # 极端情况下（只读目录）退回临时目录
-        fallback = os.path.join(os.path.expanduser("~"), ".bilinote", "state")
+        fallback = os.path.join(os.path.expanduser("~"), ".pageboy", "state")
         os.makedirs(fallback, exist_ok=True)
         return fallback
 
@@ -102,7 +105,8 @@ def _remove(name: str) -> None:
 
 
 def _disabled_by_env() -> bool:
-    return (os.getenv(DISABLE_ENV) or "").strip() in ("1", "true", "True", "yes", "on")
+    raw = os.getenv(DISABLE_ENV) or os.getenv(DISABLE_ENV_LEGACY) or ""
+    return raw.strip() in ("1", "true", "True", "yes", "on")
 
 
 # ---------------------------------------------------------------- 安全模式

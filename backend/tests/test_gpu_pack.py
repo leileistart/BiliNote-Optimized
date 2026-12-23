@@ -50,7 +50,7 @@ def _load_module():
 class GpuPackTest(unittest.TestCase):
     def setUp(self):
         self.mod = _load_module()
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="bilinote-gpu-pack-"))
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="pageboy-gpu-pack-"))
         self.mod.install_base = lambda: str(self.tmp)
         self.mod.BACKEND_DIR = str(self.tmp)
 
@@ -73,7 +73,7 @@ class GpuPackTest(unittest.TestCase):
 
     def test_manifest_is_loaded(self):
         self._write_manifest({
-            "id": "bilinote-gpu-runtime",
+            "id": "pageboy-gpu-runtime",
             "version": "0.0.0-placeholder",
             "status": "placeholder",
             "files": [{"name": "cudnn_ops64_9.dll", "target": "cudnn"}],
@@ -132,7 +132,7 @@ class GpuPackTest(unittest.TestCase):
         status = self.mod.status()
         self.assertTrue(status["manifest_found"])
         self.assertEqual(status["status"], "placeholder")
-        self.assertEqual(status["id"], "bilinote-gpu-runtime")
+        self.assertEqual(status["id"], "pageboy-gpu-runtime")
 
 
 if __name__ == "__main__":

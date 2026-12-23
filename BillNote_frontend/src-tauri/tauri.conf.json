@@ -31,14 +31,14 @@
   },
   "bundle": {
     "externalBin": [
-      "bin/BiliNoteBackend/BiliNoteBackend"
+      "bin/PageboyBackend/PageboyBackend"
     ],
     "resources": {
-    "bin/BiliNoteBackend/_internal":"_internal"
+    "bin/PageboyBackend/_internal":"_internal"
     },
     "macOS":{
       "files": {
-               "Frameworks": "bin/BiliNoteBackend/_internal"
+               "Frameworks": "bin/PageboyBackend/_internal"
       }
     },
     "active": true,
