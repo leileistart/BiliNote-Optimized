@@ -215,6 +215,30 @@ main{flex:1 0 auto;padding-bottom:var(--block)}
 .gpu-manual{margin-top:14px;padding-top:2px;border-top:1px solid var(--line)}
 .gpu-manual .sub-head{margin-top:14px}
 
+/* ---------- 首次打开引导页 ---------- */
+.ob-wrap{max-width:860px;margin:0 auto;padding-top:46px}
+.ob-head h1{font:600 27px/38px var(--serif);margin:10px 0 0;letter-spacing:.02em}
+.ob-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:26px 0 18px}
+.ob-step{display:flex;flex-direction:column;gap:2px;text-align:left;padding:12px 14px;border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--surface)}
+.ob-step .n{font:400 11px/16px var(--sans);letter-spacing:.14em;color:var(--muted)}
+.ob-step .nm{font:500 15px/24px var(--serif);color:var(--fg-2)}
+.ob-step .ds{font:400 12px/18px var(--sans);color:var(--muted)}
+.ob-step[data-s="now"]{border-color:var(--ink);box-shadow:inset 2px 0 0 var(--ink)}
+.ob-step[data-s="now"] .nm{color:var(--fg)}
+.ob-step[data-s="done"] .n::after{content:" · 已就绪";color:var(--ok)}
+.ob-card{padding:20px 24px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.ob-card h2{font:600 19px/30px var(--serif);margin:0 0 4px}
+.ob-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:20px}
+.ob-foot .acts{margin-left:auto;display:flex;gap:10px}
+
+/* 「还没配」一行提示：不是卡片，只指路 */
+.todo-line{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px;padding:8px 14px;
+  border:1px solid var(--line);border-left:2px solid var(--warn);border-radius:var(--r-sm);
+  background:var(--surface);font:400 13px/20px var(--sans);color:var(--fg-2)}
+.todo-line .x{margin-left:auto;width:24px;height:24px;border:0;background:none;color:var(--muted);border-radius:var(--r-sm)}
+.todo-line .x:hover{background:var(--surface-3);color:var(--fg)}
+
 /* 首次引导下载：默认档位未下载时出现一次 */
 .guide{margin-top:12px;padding:16px 18px;border:1px solid var(--line);border-left:2px solid var(--accent);
   border-radius:var(--r-sm);background:var(--surface)}
@@ -617,6 +641,8 @@ body.is-narrow .fail-grid{grid-template-columns:1fr}
 body.is-narrow .lib-row{grid-template-columns:32px minmax(0,1fr) 32px}
 body.is-narrow .lib-row>span:nth-child(3),body.is-narrow .lib-row>span:nth-child(4){display:none}
 body.is-narrow .app-foot{flex-direction:column;gap:6px}
+body.is-narrow .ob-rail{grid-template-columns:minmax(0,1fr)}
+body.is-narrow .ob-foot .acts{margin-left:0}
 body.is-narrow .switcher{width:210px}
 body.is-narrow .app{padding-right:44px}
 body.is-narrow .src-tab{display:block;position:fixed;right:0;top:50%;transform:translateY(-50%);width:30px;
@@ -655,6 +681,8 @@ body.is-narrow .src-tab:hover{color:var(--fg);background:var(--surface-2)}
   .lib-row{grid-template-columns:32px minmax(0,1fr) 32px}
   .lib-row>span:nth-child(3),.lib-row>span:nth-child(4){display:none}
   .app-foot{flex-direction:column;gap:6px}
+  .ob-rail{grid-template-columns:minmax(0,1fr)}
+  .ob-foot .acts{margin-left:0}
   .switcher{width:210px}
   .app{padding-right:44px}
   .src-tab{display:block;position:fixed;right:0;top:50%;transform:translateY(-50%);width:30px;

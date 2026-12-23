@@ -15,6 +15,9 @@
     genHint: "", genMismatch: "", genUpload: "", deviceOpen: false, logOpen: false, gpu: "ok",
     /* GPU 四态：ok 完整 / missing 有显卡缺运行库 / none 无显卡 / fail 检测失败；gpuDl 为自动下载反馈 */
     gpuDl: "", gpuManual: null, gpuPct: 0,
+    /* 首次打开引导页：step 1 模型 API / 2 转写模型 / 3 GPU / 4 汇总；skipped 表示跳过 */
+    ob: { step: 1, prov: "deepseek", key: "", model: "", base: "", tested: null, skipped: false, done: false },
+    obManual: false,
     /* 自动下载是否有源：后端 gpu_pack.download_url 目前为空，默认 false；评审开关可切到「有」 */
     gpuSrc: false,
     taskState: "idle", failKey: "model", progress: 46,
@@ -35,7 +38,7 @@
     cat: "model", item: "deepseek", dirty: 0,
     /* 设置 · 音频转写：全局值可改，档位状态可流转 */
     trans: { engine: D.TRANS_GLOBAL.engine, size: D.TRANS_GLOBAL.size, device: D.TRANS_GLOBAL.device, lang: D.TRANS_GLOBAL.lang },
-    guideOpen: true, /* 首次引导下载：默认档位未下载时在生成页出现一次 */
+    todoClosed: false, /* 「还没配」一行提示被关掉后不再出现 */
     tiers: D.WHISPER_TIERS.map(function (t) { return { v: t.v, state: t.state, error: t.error || "" }; }),
     tierHidden: false, localDir: D.LOCAL_DIR.value, scanOpen: false, rescan: 0,
     customModels: D.CUSTOM_MODELS.map(function (m) { return { id: m.id, name: m.name, target: m.target, kind: m.kind }; }),
@@ -317,13 +320,23 @@
   }
   /* 手动安装提示：自动下载不可用、失败、权限不足，或用户主动选择手动时才展开 */
   function gpuManualSteps() {
-    var p = D.GPU.pack;
-    return '<div class="gpu-manual"><div class="sub-head">手动下载安装</div>' +
-      '<ol class="steps">' + p.manual.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" +
+    var p = D.GPU.pack, g = D.ONBOARD.gpu;
+    return '<div class="gpu-manual"><div class="sub-head">' + g.manualHead + "（手把手）</div>" +
+      '<ol class="steps">' + g.manual.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" +
       '<p class="t-caption">放置位置：' + p.targets.join("；") + "。" + p.alt + "。</p>" +
+      '<div class="sub-head">常见问题</div>' + notes(g.faq) +
+      '<p class="t-caption">' + g.safety + "</p>" +
       '<div class="kv-row" style="margin-top:10px">' +
-      '<button class="btn btn-outline btn-sm" data-act="gpu-installed">我已装好，重新检测</button>' +
-      '<span class="t-caption">装完不重新检测，界面会显示 GPU 而实际仍用 CPU。</span></div></div>';
+      '<button class="btn btn-outline btn-sm" data-act="gpu-installed">' + g.installed + "</button>" +
+      '<span class="t-caption">' + g.installedNote + "</span></div></div>";
+  }
+  /* 转写模型手动安装（手把手）：引导页与设置 · 模型档位共用 */
+  function modelManualSteps() {
+    var t = D.ONBOARD.trans;
+    return '<div class="gpu-manual"><div class="sub-head">' + t.manualHead + "（手把手）</div>" +
+      '<ol class="steps">' + t.manual.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" +
+      '<div class="sub-head">常见问题</div>' + notes(t.faq) +
+      '<p class="t-caption">' + t.safety + "</p></div>";
   }
   /* 自动下载反馈：进行中给进度与取消；失败 / 权限不足 / 无下载源给原因、重试与手动入口 */
   function gpuDownloadBox() {
@@ -363,40 +376,156 @@
       '<span class="why"><button class="btn btn-quiet btn-sm" data-act="device-toggle" aria-expanded="' + state.deviceOpen + '">' +
       (state.deviceOpen ? "收起" : "为什么") + "</button></span></div>";
     if (!state.deviceOpen) return head;
+    /* 生成页只给结论与影响：下载、手动安装、重新检测都在设置页与引导页，不在这里堆操作 */
     return head + '<div class="device-body"><p>' + g.reason + "</p>" +
       '<div class="kv">' + g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>" +
       '<p class="t-caption">转写引擎：' + engineName(t.engine) + "（" + (engineLocal(t.engine) ? "本地" : "在线") + "）· 档位 " + t.size +
       " · 设备 " + t.device + " · 语言 " + t.lang + "</p>" +
-      (lack ? '<p class="t-caption">默认档位 <b>' + t.size + "</b> 还没下载：已拍板不再用 tiny 静默顶替。先在下方引导里下载，或到「音频转写配置 → 模型档位」换档位 / 改用在线引擎。</p>" : "") +
-      gpuBody(g) + gpuDownloadBox() +
+      (lack ? '<p class="t-caption">「' + t.size + "」还没下载：本地转写暂时跑不了。</p>" : "") +
+      gpuBody(g) +
       '<div class="kv-row" style="margin-top:12px">' +
-      (state.gpuDl ? "" : '<button class="btn btn-outline btn-sm" data-act="gpu-recheck">重新检测</button>') +
-      gpuFixActions() +
-      '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans" data-item="gpu">打开「音频转写配置 → GPU 运行库」</a></div>' +
-      (state.gpu === "missing" && manualShown() && !state.gpuDl ? gpuManualSteps() : "") +
-      (state.gpu === "none" ? "" : '<p class="t-caption" style="margin-top:10px">' + D.GPU.pack.recheckNote + "</p>") + "</div>";
+      (lack ? '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans" data-item="tiers">到「音频转写配置 → 模型档位」下载或手动安装</a>' : "") +
+      (state.gpu === "missing" || state.gpu === "fail"
+        ? '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans" data-item="gpu">到「音频转写配置 → GPU 运行库」处理</a>' : "") +
+      '<a class="link-quiet t-caption" data-act="ob-open">重新打开设置引导</a></div></div>';
   }
 
-  /* 首次引导下载：默认档位未下载时出现一次；下载按钮是这一页唯一的实心按钮 */
-  function firstGuide() {
-    if (!state.guideOpen || !needModel()) return "";
-    var g = D.FIRST_GUIDE, t = state.trans;
-    var st = tierState(t.size);
-    var dl = st && st.state === "downloading";
-    return '<div class="guide"><div class="guide-hd"><b>' + g.title + "</b>" +
-      '<span class="chip warn">' + t.size + " · " + g.size + "</span></div>" +
-      "<p>" + g.why + "</p>" +
-      '<p class="t-caption">' + g.eta + "</p>" +
-      '<ul class="guide-alts">' + g.alts.map(function (a) {
-        return "<li><b>" + a.k + "</b>：" + a.d + "</li>";
-      }).join("") + "</ul>" +
-      '<div class="guide-acts">' +
-      (dl ? '<button class="btn btn-solid" disabled>下载中…</button>'
-        : '<button class="btn btn-solid" data-act="guide-dl">开始下载 ' + t.size + "</button>") +
-      '<button class="btn btn-outline" data-act="guide-small">换 base（约 150 MB）</button>' +
-      '<button class="btn btn-outline" data-act="guide-online">改用在线引擎</button>' +
-      '<a class="link-quiet t-caption" data-act="guide-later">' + g.later + "</a></div>" +
-      '<p class="t-caption">' + g.laterNote + "</p></div>";
+  /* 还没配的必需项：生成页一行提示 + 设置页顶部一条，不做大卡片 */
+  function todoItems() {
+    var d = obDone(), out = [];
+    if (!d.model) out.push("模型 API");
+    if (!d.trans) out.push("转写模型");
+    if (!d.gpu) out.push("GPU 运行库");
+    return out;
+  }
+  function todoLine(inSettings) {
+    var items = todoItems();
+    if (!items.length || state.todoClosed) return "";
+    return '<div class="todo-line"><span>还没配：' + items.join("、") + "</span>" +
+      '<a class="link-quiet t-caption" data-act="ob-open">打开设置引导</a>' +
+      (inSettings ? "" : '<a class="link-quiet t-caption" data-act="go-set" data-cat="model">去设置</a>') +
+      '<button class="x" data-act="todo-close" aria-label="不再提示">×</button></div>';
+  }
+
+  /* ---------------- 0 · 首次打开引导页 ---------------- */
+  function provById(id) {
+    for (var i = 0; i < D.PROVIDERS.length; i++) if (D.PROVIDERS[i].id === id) return D.PROVIDERS[i];
+    return null;
+  }
+  function tierSize(v) {
+    for (var i = 0; i < D.WHISPER_TIERS.length; i++) if (D.WHISPER_TIERS[i].v === v) return D.WHISPER_TIERS[i].size;
+    return "";
+  }
+  function obDone() {
+    var o = state.ob;
+    return {
+      model: (o.prov === "ollama" || !!o.key) && !!o.model,
+      trans: !engineLocal(state.trans.engine) || !needModel(),
+      gpu: state.gpu === "ok" || state.gpu === "none"
+    };
+  }
+  function obModel() {
+    var o = state.ob, m = D.ONBOARD.model, p = provById(o.prov) || D.PROVIDERS[0];
+    var chips = m.provs.map(function (id) {
+      var x = provById(id);
+      if (!x) return "";
+      return '<button class="choice" data-act="ob-prov" data-v="' + id + '" aria-pressed="' + (o.prov === id) + '">' +
+        '<span class="nm">' + esc(x.nm) + '</span><span class="ds">' + x.type + (x.enabled ? " · 已启用" : "") + "</span></button>";
+    }).join("");
+    var tr = o.tested;
+    return '<div class="ob-card"><h2>' + m.head + '</h2><p class="t-caption">' + m.sub + "</p>" +
+      '<div class="sub-head">选一个供应商</div><div class="choice-grid three">' + chips + "</div>" +
+      '<div class="form-grid" style="margin-top:16px">' +
+      '<div class="field"><label>' + m.baseLabel + '</label><input id="obBase" type="text" value="' + esc(o.base || p.base) + '" aria-label="' + m.baseLabel + '"></div>' +
+      '<div class="field"><label>' + m.keyLabel + '</label><input id="obKey" type="password" value="' + esc(o.key) + '" placeholder="' +
+      (o.prov === "ollama" ? "本地模型不需要" : m.keyPh) + '" aria-label="' + m.keyLabel + '"></div>' +
+      '<div class="field"><label>' + m.modelLabel + '</label><input id="obModel" type="text" value="' + esc(o.model) + '" placeholder="' + m.modelPh + '" aria-label="' + m.modelLabel + '"></div>' +
+      "</div>" +
+      '<div class="kv-row" style="margin-top:14px"><button class="btn btn-outline btn-sm" data-act="ob-test">' + m.test + "</button>" +
+      '<span class="t-caption">' + m.testHint + "</span></div>" +
+      (tr ? '<div class="notice ' + (tr.ok ? "info" : "warn") + '" style="margin-top:10px"><span>' + esc(tr.text) + "</span></div>" : "") +
+      '<div class="sub-head">密钥怎么存</div>' + notes(m.security) + "</div>";
+  }
+  function obTrans() {
+    var t = D.ONBOARD.trans, st = state.trans;
+    var local = engineLocal(st.engine);
+    var ts = tierState(st.size);
+    var ready = !local || (ts && ts.state === "ready");
+    var h = '<div class="ob-card"><h2>' + t.head + '</h2><p class="t-caption">' + t.sub + "</p>" +
+      '<div class="form-grid" style="margin-top:16px">' +
+      '<div class="field"><label>转写引擎</label><select id="trEngine" aria-label="转写引擎">' +
+      D.ENGINES.map(function (e) {
+        return '<option value="' + e.v + '"' + (st.engine === e.v ? " selected" : "") + ">" + e.label + "</option>";
+      }).join("") + "</select></div>" +
+      '<div class="field"><label>模型档位</label><select id="trSize" aria-label="模型档位"' + (local ? "" : " disabled") + ">" +
+      tierOptions().map(function (o) {
+        return '<option value="' + o.v + '"' + (st.size === o.v ? " selected" : "") + ">" + o.label + "</option>";
+      }).join("") + "</select></div></div>";
+    if (!local) {
+      h += '<div class="notice info" style="margin-top:14px"><span>在线引擎不用下载模型；<b>音频会上传到对方服务器</b>，介意就换回本地引擎。</span></div>';
+    } else if (ready) {
+      h += '<div class="notice info" style="margin-top:14px"><span>「' + st.size + "」已就绪，可以直接用。</span></div>";
+    } else {
+      h += '<div class="notice warn" style="margin-top:14px"><span>「' + st.size + "」还没下载（" + tierSize(st.size) + "）。</span></div>" +
+        '<div class="kv-row" style="margin-top:12px">' +
+        (ts && ts.state === "downloading"
+          ? '<button class="btn btn-solid" disabled>下载中…</button>'
+          : '<button class="btn btn-solid" data-act="tier-dl" data-v="' + st.size + '">开始下载 ' + st.size + "</button>") +
+        '<button class="btn btn-outline" data-act="ob-manual">' + (state.obManual ? "收起手把手" : t.manualToggle) + "</button></div>" +
+        '<p class="t-caption">' + t.autoNote + "</p>" +
+        (state.obManual ? modelManualSteps() : "");
+    }
+    /* 换档位 / 换引擎始终可选：已就绪时也保留，避免想换时找不到入口 */
+    h += '<div class="sub-head">' + (ready ? "想换别的" : "不想下这个档位") + "</div>" +
+      '<div class="kv-row">' + t.alts.map(function (a, i) {
+        return '<button class="btn btn-outline btn-sm" data-act="' + (i === 0 ? "ob-size-base" : "ob-engine-online") + '">' + a.k + "</button>";
+      }).join("") + "</div>" +
+      '<p class="t-caption">' + t.alts.map(function (a) { return a.k + "：" + a.d; }).join("；") + "。</p>";
+    return h + "</div>";
+  }
+  function obGpu() {
+    var g = D.GPU[state.gpu], G = D.ONBOARD.gpu;
+    var h = '<div class="ob-card"><h2>' + G.head + '</h2><p class="t-caption">' + G.sub + "</p>" +
+      '<div class="notice ' + (state.gpu === "ok" || state.gpu === "none" ? "info" : "warn") + '" style="margin-top:14px"><span>' + g.reason + "</span></div>" +
+      gpuBody(g);
+    if (state.gpu === "none") h += '<p class="t-caption">' + G.noneNote + "</p>";
+    if (state.gpu === "ok") h += '<p class="t-caption">' + G.okNote + "</p>";
+    if (state.gpu === "missing") h += gpuDownloadBox();
+    h += '<div class="kv-row" style="margin-top:14px">' +
+      (state.gpuDl ? "" : '<button class="btn btn-outline btn-sm" data-act="gpu-recheck">重新检测</button>') +
+      gpuFixActions() + "</div>";
+    if (state.gpu === "missing" && manualShown() && !state.gpuDl) h += gpuManualSteps();
+    return h + "</div>";
+  }
+  function obFinish() {
+    var d = obDone();
+    var rows = [["模型 API", d.model, "model"], ["转写模型", d.trans, "trans"], ["GPU 加速", d.gpu, "gpu"]];
+    return '<div class="ob-card"><h2>配置结果</h2><p class="t-caption">没配完的项随时可以在「设置」里补。</p>' +
+      '<table class="rec-table" style="margin-top:14px"><thead><tr><th>项目</th><th>状态</th><th></th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var cat = r[2] === "model" ? "model" : "trans";
+        var item = r[2] === "gpu" ? "gpu" : r[2] === "trans" ? "tiers" : "";
+        return "<tr><td>" + r[0] + '</td><td><span class="chip ' + (r[1] ? "ok" : "warn") + '">' + (r[1] ? "已就绪" : "还没配") + "</span></td>" +
+          (r[1] ? "<td></td>" : '<td><a class="link-quiet t-caption" data-act="go-set" data-cat="' + cat + '" data-item="' + item + '">去设置</a></td>') + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  function pageOnboard() {
+    var o = state.ob, d = D.ONBOARD, done = obDone();
+    var rail = d.steps.map(function (s, i) {
+      var n = i + 1;
+      var st = o.step === n ? "now" : (done[s.id] ? "done" : "wait");
+      return '<button class="ob-step" data-act="ob-step" data-v="' + n + '" data-s="' + st + '" aria-current="' + (o.step === n) + '">' +
+        '<span class="n">' + n + '</span><span class="nm">' + s.nm + '</span><span class="ds">' + s.ds + "</span></button>";
+    }).join("");
+    var body = o.step === 1 ? obModel() : o.step === 2 ? obTrans() : o.step === 3 ? obGpu() : obFinish();
+    return '<div class="ob-wrap"><div class="ob-head"><p class="eyebrow">首次打开 · 设置引导</p>' +
+      "<h1>" + d.title + '</h1><p class="gen-sub">' + d.sub + "</p></div>" +
+      '<div class="ob-rail">' + rail + "</div>" + body +
+      '<div class="ob-foot"><a class="link-quiet t-caption" data-act="ob-skip">' + d.skip + "</a>" +
+      '<span class="t-caption">' + d.skipNote + "</span>" +
+      '<div class="acts">' + (o.step > 1 ? '<button class="btn btn-outline" data-act="ob-prev">上一步</button>' : "") +
+      (o.step < 4 ? '<button class="btn btn-solid" data-act="ob-next">下一步</button>'
+        : '<button class="btn btn-solid" data-act="ob-finish">' + d.finish + "</button>") + "</div></div></div>";
   }
 
   function genInput() {
@@ -410,7 +539,7 @@
       '<span class="vline"></span>' +
       '<input id="url" aria-label="链接" placeholder="粘贴视频、图文、播客链接，或整段分享文案" value="' + esc(state.genUrl) + '">' +
       '<button class="btn ' + (lack ? "btn-outline" : "btn-solid") + '" data-act="start"' + (busy ? " disabled" : "") + ">" +
-      (busy ? "正在读…" : lack ? "先下载模型" : "开始读") + "</button></div>";
+      (busy ? "正在读…" : lack ? "先配置转写" : "开始读") + "</button></div>";
     if (state.genUpload) {
       h += '<div class="upload"><span>已选择本地文件：<b>' + esc(state.genUpload) + "</b></span>" +
         '<span class="t-caption">上传完成后自动填入链接栏</span>' +
@@ -561,7 +690,7 @@
       '<p class="eyebrow">' + EP.dur + " → " + fmt(EP.chars) + " 字 · 原文 " + EP.srcParas + " 段</p>" +
       '<h1 class="gen-lede">链接放这儿，笔记随后就到。</h1>' +
       '<p class="gen-sub">书童把音视频读成两份文本：笔记，和去口水的书面原文。转写只在需要核对时才露脸。</p>' +
-      deviceStrip() + firstGuide() + genInput() + dufaPills() +
+      deviceStrip() + todoLine(false) + genInput() + dufaPills() +
       '<div class="section-head"><h2>正在整理</h2><span class="t-micro">状态与成果分开：任务不进笔记库</span></div>' +
       taskCard() +
       '<div class="section-head"><h2>最近整理完的</h2><span class="t-micro">按整理完的时间排</span></div>' +
@@ -992,6 +1121,11 @@
       '" aria-label="显示隐藏档位"><i></i></button><span class="t-caption">显示 large-v1 / large-v2（默认不露出）</span></div>';
     h += '<p class="t-caption" style="margin-top:14px">已下载判定：本地路径看 model.bin；Hugging Face 布局看 snapshots/&lt;hash&gt;/model.bin。' +
       "检测到可用的本地模型后不会再联网下载。</p>";
+    h += '<div class="kv-row" style="margin-top:14px">' +
+      '<button class="btn btn-quiet btn-sm" data-act="ob-manual">' +
+      (state.obManual ? "收起手把手" : D.ONBOARD.trans.manualToggle) + "</button>" +
+      '<span class="t-caption">自动下载失败、或想自己把模型放到指定目录时用</span></div>' +
+      (state.obManual ? modelManualSteps() : "");
     return h;
   }
   function formTransLocal(cat) {
@@ -1171,6 +1305,7 @@
       form = formGeneric(cat, item);
     }
     return '<div class="lib-head"><div><h1>设置</h1><p class="stat">配置只存在这台机器上。</p></div></div>' +
+      todoLine(true) +
       '<div class="set-wrap"><div class="set-cats">' + cats + "</div>" +
       '<div class="set-list">' + (list || '<div class="cat-note" style="padding:18px">本组没有可选项</div>') + "</div>" +
       '<div class="set-form">' + form +
@@ -1407,13 +1542,13 @@
   /* ---------------- 渲染 ---------------- */
   function render() {
     $("#view").innerHTML = state.page === "gen" ? pageGen() : state.page === "read" ? pageRead()
-      : state.page === "lib" ? pageLib() : pageSet();
+      : state.page === "lib" ? pageLib() : state.page === "onboard" ? pageOnboard() : pageSet();
     renderDegraded();
     renderTaskbar();
     document.documentElement.setAttribute("data-theme", state.night ? "night" : "day");
     document.body.classList.toggle("is-narrow", state.narrow);
     $$("#nav a").forEach(function (a) {
-      var active = state.page === "read" ? "lib" : state.page;
+      var active = state.page === "read" ? "lib" : state.page === "onboard" ? "" : state.page;
       if (a.getAttribute("data-go") === active) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
@@ -1448,8 +1583,6 @@
     $("#swNarrow").setAttribute("aria-checked", String(state.narrow));
     $("#swNight").setAttribute("aria-checked", String(state.night));
     $("#swDegraded").setAttribute("aria-checked", String(state.degraded));
-    var sg = $("#swGuide");
-    if (sg) sg.setAttribute("aria-checked", String(state.guideOpen));
   }
   function syncHash() {
     var h = "#" + state.page;
@@ -1519,34 +1652,33 @@
     switch (act) {
       case "start":
         if (needModel()) {
-          toast("模型 " + state.trans.size + " 还没下载：先在引导里下载，或到「音频转写配置」换档位 / 改用在线引擎");
+          toast("转写模型 " + state.trans.size + " 还没就绪：到「设置 → 音频转写配置」下载，或重新打开设置引导");
           break;
         }
         if (state.taskState === "done") { state.taskState = "running"; state.progress = 8; render(); toast("已提交 · 解析链接"); }
         else { state.taskState = "running"; render(); toast("已提交 · 解析链接"); }
         break;
-      case "guide-dl":
-        var gv = state.trans.size, gs = tierState(gv);
-        if (gs) { gs.state = "downloading"; gs.error = ""; }
-        render(); toast("开始下载 " + gv + "（演示稿不下载任何文件）");
-        setTimeout(function () {
-          var s3 = tierState(gv);
-          if (s3) s3.state = "ready";
-          render(); toast(gv + " 已就绪 · 可以开始读了");
-        }, 2600);
-        break;
-      case "guide-small":
-        state.trans.size = "base"; render();
-        toast("已换到 base（约 150 MB）· " + (needModel() ? "仍需下载" : "已就绪"));
-        break;
-      case "guide-online":
-        state.trans.engine = "bcut"; render();
-        toast("已改用必剪（在线）· 音频会上传到对方服务器");
-        break;
-      case "guide-later":
-        state.guideOpen = false; render();
-        toast("已收起引导 · 到「音频转写配置 → 模型档位」可随时下载");
-        break;
+      case "ob-open": state.ob.step = 1; goPage("onboard"); break;
+      case "ob-step": state.ob.step = +el.getAttribute("data-v"); render(); window.scrollTo(0, 0); break;
+      case "ob-prev": state.ob.step = Math.max(1, state.ob.step - 1); render(); window.scrollTo(0, 0); break;
+      case "ob-next": state.ob.step = Math.min(4, state.ob.step + 1); render(); window.scrollTo(0, 0); break;
+      case "ob-skip": state.ob.skipped = true; goPage("set"); toast("已跳过 · 没配的项列在设置页顶部"); break;
+      case "ob-finish": state.ob.done = true; state.ob.skipped = false; goPage("gen"); toast("配置完成 · 可以开始读了"); break;
+      case "ob-prov":
+        state.ob.prov = el.getAttribute("data-v"); state.ob.tested = null;
+        state.ob.base = ""; state.ob.model = ""; state.ob.key = ""; render(); break;
+      case "ob-test":
+        var opv = provById(state.ob.prov);
+        if (opv && opv.broken) state.ob.tested = { ok: false, text: D.ONBOARD.model.broken };
+        else if (state.ob.prov !== "ollama" && !state.ob.key) state.ob.tested = { ok: false, text: D.ONBOARD.model.noKey };
+        else if (!state.ob.model) state.ob.tested = { ok: false, text: D.ONBOARD.model.noModel };
+        else state.ob.tested = { ok: true, text: D.ONBOARD.model.ok + "（演示稿不真的发请求）" };
+        render(); break;
+      case "ob-manual": state.obManual = !state.obManual; render(); break;
+      case "ob-size-base": state.trans.size = "base"; render(); toast("已换到 base（约 150 MB）"); break;
+      case "ob-engine-online": state.trans.engine = "bcut"; state.trans.device = "auto"; render();
+        toast("已改用必剪（在线）· 音频会上传到对方服务器"); break;
+      case "todo-close": state.todoClosed = true; render(); break;
       case "device-toggle": state.deviceOpen = !state.deviceOpen; render(); break;
       /* 重新检测：只刷新结论，不伪造成功；四种结论各给一句话 */
       case "gpu-recheck":
@@ -1751,7 +1883,7 @@
         render(); toast("开始下载 " + tv + "（演示稿不下载任何文件）");
         setTimeout(function () {
           var s2 = tierState(tv);
-          if (s2) { s2.state = "ready"; if (state.page === "set") render(); }
+          if (s2) { s2.state = "ready"; if (state.page === "set" || state.page === "onboard") render(); }
         }, 2600);
         break;
       case "tier-hidden": state.tierHidden = !state.tierHidden; render(); break;
@@ -1839,12 +1971,8 @@
   $("#swNarrow").addEventListener("click", function () { state.narrow = !state.narrow; render(); });
   $("#swNight").addEventListener("click", function () { state.night = !state.night; render(); });
   $("#swDegraded").addEventListener("click", function () { state.degraded = !state.degraded; render(); });
-  var sgEl = $("#swGuide");
-  if (sgEl) sgEl.addEventListener("click", function () {
-    state.guideOpen = !state.guideOpen;
-    if (state.guideOpen && state.page !== "gen") state.page = "gen";
-    render();
-  });
+  var obBtn = $("#swOnboard");
+  if (obBtn) obBtn.addEventListener("click", function () { state.ob.step = 1; goPage("onboard"); });
   $("#themeBtn").addEventListener("click", function () { state.night = !state.night; render(); });
   $("#setIcon").addEventListener("click", function () { goPage("set"); });
   $("#cmdBtn").addEventListener("click", function () { openPalette(); });
@@ -1873,6 +2001,9 @@
     if (t.id === "trInput") { state.trQuery = t.value; openTranscript(); var i3 = $("#trInput"); if (i3) { i3.focus(); i3.setSelectionRange(t.value.length, t.value.length); } return; }
     if (t.id === "palInput") { state.palQuery = t.value; renderPalette(); return; }
     if (t.id === "newModel") { state.newModel = t.value; return; }
+    if (t.id === "obKey") { state.ob.key = t.value; return; }
+    if (t.id === "obModel") { state.ob.model = t.value; return; }
+    if (t.id === "obBase") { state.ob.base = t.value; return; }
     if (t.id === "dufaInterval") {
       var iv = Math.max(1, Math.min(D.VIDEO.intervalMax, parseInt(t.value, 10) || D.VIDEO.interval));
       state.dufa.videoInterval = iv; return;
@@ -1941,7 +2072,7 @@
   /* ---------------- 启动：支持直达链接 ---------------- */
   (function () {
     var h = (location.hash || "").replace("#", "").split("/");
-    if (["gen", "lib", "set", "read"].indexOf(h[0]) >= 0) state.page = h[0];
+    if (["gen", "lib", "set", "read", "onboard"].indexOf(h[0]) >= 0) state.page = h[0];
     if (["note", "compare", "src", "fail"].indexOf(h[1]) >= 0) { state.mode = h[1]; state.page = "read"; }
     if (h[1] === "list" || h[1] === "card") { state.libview = h[1]; state.page = "lib"; }
     if (h.indexOf("narrow") >= 0) state.narrow = true;
