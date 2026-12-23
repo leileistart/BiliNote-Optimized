@@ -13,6 +13,10 @@
     /* 生成页 */
     platform: "小宇宙", genUrl: "https://www.xiaoyuzhoufm.com/episode/6a1f……",
     genHint: "", genMismatch: "", genUpload: "", deviceOpen: false, logOpen: false, gpu: "ok",
+    /* GPU 四态：ok 完整 / missing 有显卡缺运行库 / none 无显卡 / fail 检测失败；gpuDl 为自动下载反馈 */
+    gpuDl: "", gpuManual: null, gpuPct: 0,
+    /* 自动下载是否有源：后端 gpu_pack.download_url 目前为空，默认 false；评审开关可切到「有」 */
+    gpuSrc: false,
     taskState: "idle", failKey: "model", progress: 46,
     /* 读法：默认值与真实表单 makeDefaultValues() 对齐（format 默认空、quality medium、video_interval 6、grid 2×2） */
     dufa: {
@@ -96,6 +100,8 @@
     return null;
   }
   function engineLabel(v) { var e = engineOf(v); return e ? e.label : v; }
+  /* 引擎短名：去掉标签末尾的括号注释，避免再拼「（本地）」时重复 */
+  function engineName(v) { var e = engineOf(v); return e ? e.label.replace(/（[^）]*）$/, "") : v; }
   function engineLocal(v) { var e = engineOf(v); return !!(e && e.local); }
   /* 篇幅上限：基准 16 分钟，超过后 scale = min(3, sqrt(T/16))；密度下限随深度取 60/90/120 字每分钟 */
   function scaleOf(sec) { return Math.min(3, Math.sqrt(sec / 60 / 16)); }
@@ -119,6 +125,25 @@
     if (!engineLocal(t.engine)) return false;
     var st = tierState(t.size);
     return !!st && st.state !== "ready";
+  }
+  /* 自动下载加速包：进度条原地更新，不整页重绘；完成后自动重新检测 */
+  var gpuTimer = null;
+  function startGpuDownload() {
+    clearInterval(gpuTimer);
+    state.gpuDl = "downloading"; state.gpuPct = 0; state.gpuManual = null;
+    render();
+    toast("开始下载 " + D.GPU.pack.name + "（演示稿不下载任何文件）");
+    gpuTimer = setInterval(function () {
+      state.gpuPct = Math.min(100, state.gpuPct + 20);
+      var bar = $("#gpuBar");
+      if (bar) bar.style.width = state.gpuPct + "%";
+      if (state.gpuPct >= 100) {
+        clearInterval(gpuTimer);
+        state.gpuDl = ""; state.gpu = "ok"; state.gpuPct = 0;
+        render();
+        toast("加速包装好了 · 已重新检测，GPU 加速可用");
+      }
+    }, 520);
   }
   /* 档位下拉顺序 = 后端解析优先级：本地目录 > 自定义登记 > 内置映射；同名只留一条 */
   function tierOptions() {
@@ -252,30 +277,104 @@
   }
 
   /* ---------------- 1 · 生成页 ---------------- */
+  /* 自动下载是否有源：后端 gpu_pack.download_url 为空时不可用，此时直接给手动安装与重新检测 */
+  function autoAvailable() { return state.gpuSrc; }
+  /* 手动步骤是否展开：用户主动展开，或自动下载根本不可用（不把用户挡在折叠后面） */
+  function manualShown() {
+    if (state.gpu !== "missing") return false;
+    if (state.gpuManual === null) return !autoAvailable();
+    return state.gpuManual;
+  }
+  function gpuFixActions() {
+    if (state.gpu !== "missing" || state.gpuDl) return "";
+    var p = D.GPU.pack, h = "";
+    if (autoAvailable()) {
+      h += '<button class="btn btn-outline btn-sm" data-act="gpu-dl">自动下载 ' + p.name + "（" + p.size + "）</button>";
+    } else {
+      h += '<span class="t-caption">自动下载暂不可用：' + p.urlNote + "</span>";
+    }
+    return h + '<button class="btn btn-quiet btn-sm" data-act="gpu-manual">' +
+      (manualShown() ? "收起手动步骤" : "手动下载安装") + "</button>";
+  }
+  /* GPU 四态的正文：none 不提缺库不给下载，fail 给排查步骤，missing 才列缺失项与影响 */
+  function gpuBody(g) {
+    var h = "";
+    if (state.gpu === "missing") {
+      h += '<p class="t-caption">缺少的运行库与影响：</p><ul class="gpu-missing">' +
+        g.missing.map(function (m) {
+          return "<li><b>" + m.name + "</b>（" + m.files + "）：" + m.impact + "</li>";
+        }).join("") + "</ul>";
+    }
+    if (state.gpu === "none" && g.noneNote) h += '<p class="t-caption">' + g.noneNote + "</p>";
+    if (state.gpu === "fail") {
+      h += '<p class="t-caption">' + g.failHint + "</p>" + notes(g.failManual);
+    }
+    if (g.checked.length) {
+      h += '<p class="t-caption">已检查的目录：</p><ul class="paths">' +
+        g.checked.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>";
+    }
+    return h;
+  }
+  /* 手动安装提示：自动下载不可用、失败、权限不足，或用户主动选择手动时才展开 */
+  function gpuManualSteps() {
+    var p = D.GPU.pack;
+    return '<div class="gpu-manual"><div class="sub-head">手动下载安装</div>' +
+      '<ol class="steps">' + p.manual.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>" +
+      '<p class="t-caption">放置位置：' + p.targets.join("；") + "。" + p.alt + "。</p>" +
+      '<div class="kv-row" style="margin-top:10px">' +
+      '<button class="btn btn-outline btn-sm" data-act="gpu-installed">我已装好，重新检测</button>' +
+      '<span class="t-caption">装完不重新检测，界面会显示 GPU 而实际仍用 CPU。</span></div></div>';
+  }
+  /* 自动下载反馈：进行中给进度与取消；失败 / 权限不足 / 无下载源给原因、重试与手动入口 */
+  function gpuDownloadBox() {
+    if (state.gpu !== "missing" || !state.gpuDl) return "";
+    var d = D.GPU_DL[state.gpuDl];
+    if (state.gpuDl === "downloading") {
+      return '<div class="gpu-dl"><b>' + d.title + "</b>" +
+        '<div class="bar"><i id="gpuBar" style="width:' + state.gpuPct + '%"></i></div>' +
+        '<p class="t-caption">' + d.note + "</p>" +
+        '<div class="kv-row" style="margin-top:10px">' +
+        '<button class="btn btn-quiet btn-sm" data-act="gpu-dl-cancel">取消下载</button></div></div>';
+    }
+    var acts = "";
+    if (state.gpuDl === "perm") acts += '<button class="btn btn-outline btn-sm" data-act="gpu-admin">以管理员身份重试</button>';
+    if (state.gpuDl === "failed") acts += '<button class="btn btn-outline btn-sm" data-act="gpu-dl">重试自动下载</button>';
+    acts += '<button class="btn btn-outline btn-sm" data-act="gpu-manual">' +
+      (manualShown() ? "收起手动步骤" : "手动下载安装") + "</button>" +
+      '<button class="btn btn-quiet btn-sm" data-act="gpu-recheck">重新检测</button>';
+    return '<div class="gpu-dl warn"><b>' + d.title + "</b>" +
+      "<p>" + d.why + '</p><p class="t-caption">' + d.tip + "</p>" +
+      '<div class="kv-row" style="margin-top:10px">' + acts + "</div>" +
+      (manualShown() ? gpuManualSteps() : "") + "</div>";
+  }
+
   function deviceStrip() {
     var g = D.GPU[state.gpu];
     var t = state.trans;
     var lack = needModel();
+    var chips = lack ? '<span class="chip warn">模型未下载</span>' : "";
+    if (state.gpu === "missing") {
+      chips += '<span class="chip warn">缺 ' + g.missing.map(function (m) { return m.name; }).join("、") + "</span>";
+    }
+    if (state.gpu === "fail") chips += '<span class="chip warn">检测未完成</span>';
     var head = '<div class="device"><span class="tone" data-tone="' + g.tone + '"></span>' +
       "<span>本次使用：<b>" + g.label + "</b></span>" +
-      '<span class="t-caption">' + engineLabel(t.engine) + " · " + t.size + "</span>" +
-      (lack ? '<span class="chip warn">模型未下载</span>' : "") +
+      '<span class="t-caption">' + engineLabel(t.engine) + " · " + t.size + "</span>" + chips +
       '<span class="why"><button class="btn btn-quiet btn-sm" data-act="device-toggle" aria-expanded="' + state.deviceOpen + '">' +
       (state.deviceOpen ? "收起" : "为什么") + "</button></span></div>";
     if (!state.deviceOpen) return head;
     return head + '<div class="device-body"><p>' + g.reason + "</p>" +
       '<div class="kv">' + g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>" +
-      '<p class="t-caption">转写引擎：' + engineLabel(t.engine) + "（" + (engineLocal(t.engine) ? "本地" : "在线") + "）· 档位 " + t.size +
+      '<p class="t-caption">转写引擎：' + engineName(t.engine) + "（" + (engineLocal(t.engine) ? "本地" : "在线") + "）· 档位 " + t.size +
       " · 设备 " + t.device + " · 语言 " + t.lang + "</p>" +
       (lack ? '<p class="t-caption">默认档位 <b>' + t.size + "</b> 还没下载：已拍板不再用 tiny 静默顶替。先在下方引导里下载，或到「音频转写配置 → 模型档位」换档位 / 改用在线引擎。</p>" : "") +
-      (g.missing.length ? '<p class="t-caption">缺少运行库：' + g.missing.join("、") + "</p>" : "") +
-      '<p class="t-caption">已检查的目录：</p><ul class="paths">' +
-      g.checked.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
-      '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">' +
-      '<button class="btn btn-outline btn-sm" data-act="device-recheck">重新检测</button>' +
-      (g.missing.length ? '<button class="btn btn-outline btn-sm" data-act="gpu-pack">' + D.GPU.pack + "</button>" : "") +
+      gpuBody(g) + gpuDownloadBox() +
+      '<div class="kv-row" style="margin-top:12px">' +
+      (state.gpuDl ? "" : '<button class="btn btn-outline btn-sm" data-act="gpu-recheck">重新检测</button>') +
+      gpuFixActions() +
       '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans" data-item="gpu">打开「音频转写配置 → GPU 运行库」</a></div>' +
-      '<p class="t-caption" style="margin-top:10px">' + D.GPU.recheckNote + "</p></div>";
+      (state.gpu === "missing" && manualShown() && !state.gpuDl ? gpuManualSteps() : "") +
+      (state.gpu === "none" ? "" : '<p class="t-caption" style="margin-top:10px">' + D.GPU.pack.recheckNote + "</p>") + "</div>";
   }
 
   /* 首次引导下载：默认档位未下载时出现一次；下载按钮是这一页唯一的实心按钮 */
@@ -767,7 +866,7 @@
 
   /* ---------------- 4 · 设置 ---------------- */
   function itemSub(it) {
-    if (it.kind === "trans-gpu") return D.GPU[state.gpu].device;
+    if (it.kind === "trans-gpu") return D.GPU[state.gpu].short;
     if (it.kind === "provider") {
       var ms = state.provModels[it.id] || [];
       return (it.broken ? "地址无效 · " : it.enabled ? "已启用 · " : "未启用 · ") + ms.length + " 个模型";
@@ -943,26 +1042,37 @@
   }
   function formTransGpu(cat) {
     var g = D.GPU[state.gpu];
-    var h = formTop("GPU 运行库", "当前实际用的设备，以及回退原因", g.device);
-    h += '<div class="notice ' + (g.tone === "ok" ? "info" : "warn") + '"><span>' + g.reason + "</span></div>";
+    var h = formTop("GPU 运行库", "当前实际用的设备，以及为什么", g.device);
+    h += '<div class="notice ' + (state.gpu === "missing" || state.gpu === "fail" ? "warn" : "info") + '"><span>' + g.reason + "</span></div>";
     h += '<div class="kv" style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0">' +
       g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>";
-    h += '<div class="sub-head">运行库检查</div>' +
-      '<table class="rec-table"><thead><tr><th>文件</th><th>结果</th></tr></thead><tbody>' +
-      g.dll.map(function (d) {
-        return "<tr><td>" + d[0] + '</td><td><span class="chip ' + (d[1] ? "ok" : "danger") + '">' + (d[1] ? "已找到" : "未找到") + "</span></td></tr>";
-      }).join("") + "</tbody></table>";
-    if (g.missing.length) {
-      h += '<div class="sub-head">怎么装</div>' + notes([
-        "点「" + D.GPU.pack + "」，把解压出来的 DLL 放到下面任一位置：",
-        D.GPU.places[0], D.GPU.places[1], D.GPU.places[2],
-        "装完必须点「重新检测」，否则界面显示 GPU 而实际仍用 CPU。"
-      ]);
+    if (g.dll.length) {
+      h += '<div class="sub-head">运行库检查</div>' +
+        '<table class="rec-table"><thead><tr><th>文件</th><th>结果</th></tr></thead><tbody>' +
+        g.dll.map(function (d) {
+          return "<tr><td>" + d[0] + '</td><td><span class="chip ' + (d[1] ? "ok" : "danger") + '">' + (d[1] ? "已找到" : "未找到") + "</span></td></tr>";
+        }).join("") + "</tbody></table>";
+    } else if (state.gpu === "none") {
+      h += '<p class="t-caption">没有显卡时不需要检查运行库，这一项留空。</p>';
     }
+    if (state.gpu === "missing") {
+      h += '<div class="sub-head">缺了什么、有什么影响</div><ul class="gpu-missing">' +
+        g.missing.map(function (m) {
+          return "<li><b>" + m.name + "</b>（" + m.files + "）：" + m.impact + "</li>";
+        }).join("") + "</ul>";
+      h += '<div class="sub-head">怎么补</div>' +
+        '<p class="t-caption">' + D.GPU.pack.name + "：" + D.GPU.pack.contents + "，" + D.GPU.pack.size + "。" + D.GPU.pack.autoNote + "</p>" +
+        gpuDownloadBox();
+    }
+    if (state.gpu === "fail") {
+      h += '<div class="sub-head">为什么没跑完</div><p class="t-caption">' + g.failHint + "</p>" + notes(g.failManual);
+    }
+    if (state.gpu === "none") h += '<p class="t-caption">' + g.noneNote + "</p>";
     h += '<div class="kv-row" style="margin-top:14px">' +
-      '<button class="btn btn-outline btn-sm" data-act="device-recheck">重新检测</button>' +
-      (g.missing.length ? '<button class="btn btn-outline btn-sm" data-act="gpu-pack">' + D.GPU.pack + "</button>" : "") +
-      '<span class="t-caption">' + D.GPU.recheckNote + "</span></div>";
+      (state.gpuDl ? "" : '<button class="btn btn-outline btn-sm" data-act="gpu-recheck">重新检测</button>') +
+      gpuFixActions() +
+      (state.gpu === "none" ? "" : '<span class="t-caption">' + D.GPU.pack.recheckNote + "</span>") + "</div>";
+    if (state.gpu === "missing" && manualShown() && !state.gpuDl) h += gpuManualSteps();
     return h;
   }
   function formTrans(cat, it) {
@@ -1329,7 +1439,8 @@
   }
   function syncSwitcher() {
     var map = { page: state.page, mode: state.mode, task: state.taskState, failkey: state.failKey,
-      libview: state.libview, src: state.srcOverride, srcskip: state.srcSkip, gpu: state.gpu };
+      libview: state.libview, src: state.srcOverride, srcskip: state.srcSkip, gpu: state.gpu,
+      gpudl: state.gpuDl || "none", gpusrc: state.gpuSrc ? "have" : "none" };
     $$("[data-sw]").forEach(function (g) {
       var k = g.getAttribute("data-sw");
       $$("button", g).forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === map[k])); });
@@ -1437,8 +1548,35 @@
         toast("已收起引导 · 到「音频转写配置 → 模型档位」可随时下载");
         break;
       case "device-toggle": state.deviceOpen = !state.deviceOpen; render(); break;
-      case "device-recheck": state.gpu = "ok"; render(); toast("已重新检测 · GPU 加速可用"); break;
-      case "gpu-pack": toast("开始下载 GPU 加速包（演示稿不下载任何文件）"); break;
+      /* 重新检测：只刷新结论，不伪造成功；四种结论各给一句话 */
+      case "gpu-recheck":
+        render();
+        toast(state.gpu === "ok" ? "已重新检测 · GPU 加速可用"
+          : state.gpu === "missing" ? "已重新检测 · 仍缺 " + D.GPU[state.gpu].missing.map(function (m) { return m.name; }).join("、")
+          : state.gpu === "none" ? "已重新检测 · 未检测到 NVIDIA 显卡，继续用 CPU"
+          : "已重新检测 · 探测仍未跑完，先按 CPU 处理");
+        break;
+      case "gpu-dl":
+        if (!autoAvailable()) {
+          state.gpuDl = "unavailable"; render();
+          toast("后端暂无下载源 · 请按手动步骤安装");
+          break;
+        }
+        startGpuDownload();
+        break;
+      case "gpu-dl-cancel":
+        clearInterval(gpuTimer);
+        state.gpuDl = ""; state.gpuPct = 0; render();
+        toast("已取消下载 · 运行库仍然缺失，可稍后再试或手动安装");
+        break;
+      case "gpu-admin":
+        toast("需要你在系统弹窗里确认授权，确认后自动继续下载（演示稿不真的提权）");
+        break;
+      case "gpu-manual": state.gpuManual = !manualShown(); render(); break;
+      case "gpu-installed":
+        state.gpu = "ok"; state.gpuDl = ""; state.gpuManual = null; state.gpuPct = 0; render();
+        toast("已重新检测 · 运行库齐全，GPU 加速可用");
+        break;
       case "clear-upload": state.genUpload = ""; render(); break;
       case "fix-platform": state.platform = state.genMismatch; state.genMismatch = ""; render(); toast("平台已更正"); break;
       case "dufa": openDufa(); break;
@@ -1681,7 +1819,16 @@
       else if (grp === "libview") { state.libview = v; state.page = "lib"; render(); }
       else if (grp === "src") { state.srcOverride = v; if (state.page !== "read") state.page = "read"; render(); }
       else if (grp === "srcskip") { state.srcSkip = v; state.srcOverride = "skipped"; state.mode = "src"; state.page = "read"; render(); }
-      else if (grp === "gpu") { state.gpu = v; render(); }
+      else if (grp === "gpu") { state.gpu = v; if (v !== "missing") { state.gpuDl = ""; state.gpuManual = null; } render(); }
+      else if (grp === "gpusrc") { state.gpuSrc = v === "have"; if (!state.gpuSrc && state.gpuDl === "downloading") state.gpuDl = ""; render(); }
+      else if (grp === "gpudl") {
+        state.gpuDl = v === "none" ? "" : v;
+        if (v !== "none" && state.gpu !== "missing") state.gpu = "missing";
+        state.gpuPct = v === "downloading" ? 40 : 0;
+        clearInterval(gpuTimer);
+        if (state.page !== "gen" && state.page !== "set") state.page = "gen";
+        render();
+      }
     });
   });
   $("#swToggle").addEventListener("click", function () {

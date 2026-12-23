@@ -338,27 +338,96 @@
   ];
 
   /* GPU 运行库：两种真实状态，评审开关可切换 */
+  /* GPU 运行库：四种检测结论（对齐后端 reason_code）+ 加速包 + 下载反馈
+     ok       运行库完整            → GPU 加速
+     missing  有显卡但缺运行库       → 列出缺什么、有什么影响、给自动下载与手动安装
+     none     无显卡（驱动都没有）   → 走 CPU，不提示缺库、不给下载，保持原有流程
+     fail     检测失败/超时          → 友好反馈 + 重新检测 + 手动排查，仍按 CPU 跑 */
   var GPU = {
     ok: {
-      tone: "ok", label: "GPU 加速", device: "GPU（CUDA）",
-      reason: "检测到 NVIDIA 显卡与 CUDA 12 运行库，转写走 GPU。",
+      code: "", tone: "ok", label: "GPU 加速", device: "GPU（CUDA）", short: "GPU 加速可用",
+      reason: "检测到 NVIDIA 显卡，cuDNN 9 与 cuBLAS 12 都在，转写走 GPU。",
       detail: ["显卡：NVIDIA GeForce RTX 4060", "显存：8,192 MB", "驱动：566.14", "缓存：42 秒前"],
-      missing: [], dll: [["cudnn64_9.dll", true], ["cublas64_12.dll", true]],
-      checked: ["C:\\Windows\\System32\\cudnn64_9.dll", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin"]
+      missing: [],
+      dll: [["cudnn_ops64_9.dll", true], ["cudnn_cnn64_9.dll", true], ["cublas64_12.dll", true]],
+      checked: ["C:\\Windows\\System32", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin",
+        "书童安装目录\\_internal\\cudnn\\bin", "书童安装目录\\_internal\\cublas\\bin"]
     },
-    fallback: {
-      tone: "warn", label: "CPU（GPU 加速不可用）", device: "CPU（已回退）",
-      reason: "缺 cuDNN 9，运行库探测子进程检查了 6 个目录都没找到，已自动回退 CPU，不会崩。",
+    missing: {
+      code: "gpu_cudnn_missing", tone: "warn", label: "CPU（缺运行库，已回退）", device: "CPU（已回退）", short: "有显卡 · 缺运行库",
+      reason: "检测到 NVIDIA 显卡，但缺少 GPU 转写必需的运行库，已自动回退 CPU。任务照常完成，只是明显更慢。",
       detail: ["显卡：NVIDIA GeForce RTX 4060", "显存：8,192 MB", "驱动：566.14", "缓存：42 秒前"],
-      missing: ["cuDNN 9", "cuBLAS 12"],
-      dll: [["cudnn64_9.dll", false], ["cublas64_12.dll", true]],
-      checked: ["C:\\Windows\\System32\\cudnn64_9.dll", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin",
-        "C:\\Program Files\\书童\\_internal\\cudnn\\bin", "C:\\Program Files\\书童\\_internal\\cublas\\bin"]
+      missing: [
+        { name: "cuDNN 9", files: "cudnn_ops64_9.dll、cudnn_cnn64_9.dll",
+          impact: "GPU 转写起不来；现在和之后的本地转写都走 CPU，长音频会明显变慢。" },
+        { name: "cuBLAS 12", files: "cublas64_12.dll",
+          impact: "矩阵运算库缺失，同样只能用 CPU。" }
+      ],
+      dll: [["cudnn_ops64_9.dll", false], ["cudnn_cnn64_9.dll", false], ["cublas64_12.dll", false]],
+      checked: ["C:\\Windows\\System32", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin",
+        "C:\\Program Files\\书童\\_internal\\cudnn\\bin", "C:\\Program Files\\书童\\_internal\\cublas\\bin",
+        "系统 PATH 中的 2 个候选目录"]
     },
-    pack: "下载 GPU 加速包",
-    places: ["书童安装目录\\_internal\\cudnn\\bin", "书童安装目录\\_internal\\cublas\\bin", "或把这两个目录加入系统 PATH"],
-    recheckNote: "「重新检测」会清 DLL 缓存、系统能力缓存与转录器单例。装好运行库后不点它，界面会显示 GPU 而实际仍用 CPU。"
+    none: {
+      code: "gpu_driver_missing", tone: "muted", label: "CPU（未检测到显卡）", device: "CPU", short: "无显卡 · 走 CPU",
+      reason: "没有检测到 NVIDIA 显卡，本地转写走 CPU。这是正常情况，不需要装任何运行库。",
+      detail: ["显卡：未检测到 NVIDIA GPU", "缓存：42 秒前"],
+      missing: [], dll: [], checked: [],
+      noneNote: "如果你确实装了 NVIDIA 显卡却看到这一条，多半是驱动没装好或装完没重启；装好驱动后点「重新检测」。"
+    },
+    fail: {
+      code: "gpu_probe_failed", tone: "warn", label: "CPU（检测未完成）", device: "CPU（按保守处理）", short: "检测未完成",
+      reason: "显卡探测没有跑完（子进程超时或异常退出），已按 CPU 处理。功能不受影响，只是这次不会用 GPU。",
+      detail: ["探测结论：gpu_probe_crashed", "已检查目录：0 个", "缓存：未写入"],
+      missing: [], dll: [], checked: [],
+      failHint: "常见原因：安全软件拦了探测子进程、驱动正在更新、或显卡被系统禁用。",
+      failManual: [
+        "按 Win + X → 设备管理器 → 显示适配器，看显卡是否正常、驱动有没有感叹号。",
+        "刚装完驱动的话重启一次，再点「重新检测」。",
+        "仍然不行就先按 CPU 转写，或改用在线转写引擎——两条路都不受影响。"
+      ]
+    },
+    pack: {
+      name: "GPU 加速包",
+      size: "约 1.2 GB",
+      contents: "cuDNN 9 + cuBLAS 12（含 CUDA 12 运行时）",
+      autoNote: "自动下载并解压到安装目录，装完自动重新检测。",
+      url: null,
+      urlNote: "后端当前没有在线下载源（gpu_pack.download_url 为空）。",
+      targets: ["书童安装目录\\_internal\\cudnn\\bin", "书童安装目录\\_internal\\cublas\\bin"],
+      alt: "或把这两个目录加入系统 PATH（重启书童后生效）",
+      manual: [
+        "到 NVIDIA 官网下载 cuDNN 9 与 cuBLAS 12（需登录 NVIDIA 账号并同意授权条款）。",
+        "解压后把 cuDNN 的 bin 目录内容放进 _internal\\cudnn\\bin，cuBLAS 的放进 _internal\\cublas\\bin。",
+        "装完必须点「重新检测」——不点它，界面会显示 GPU 而实际仍用 CPU。"
+      ],
+      recheckNote: "「重新检测」会清 DLL 缓存、系统能力缓存与转录器单例。"
+    }
   };
+
+  /* 自动下载的四种反馈：进行中 / 失败 / 权限不足 / 无下载源 */
+  var GPU_DL = {
+    downloading: {
+      title: "正在下载 GPU 加速包",
+      note: "约 1.2 GB；下完自动解压并重新检测，中途可以取消。"
+    },
+    failed: {
+      title: "自动下载没成功",
+      why: "连接中断，文件校验未通过（已自动重试 2 次）。",
+      tip: "可以再试一次；网络不稳时建议改用手动下载安装。"
+    },
+    perm: {
+      title: "需要管理员权限",
+      why: "写入安装目录被拒绝：_internal\\cudnn\\bin 需要管理员权限。",
+      tip: "点「以管理员身份重试」并在系统弹窗里确认；不想提权就手动把文件放到指定目录。"
+    },
+    unavailable: {
+      title: "暂时不能自动下载",
+      why: "后端没有可用的下载源（gpu_pack.download_url 为空），这一版只能手动安装。",
+      tip: "按下面三步手动装，装完点「重新检测」。"
+    }
+  };
+
 
   /* ---------------- 设置：两组分类 ----------------
      供应商表只有 name / base_url / api_key / enabled；模型在独立表（一个供应商多个模型）。
@@ -568,7 +637,7 @@
     PLATFORMS: PLATFORMS, MODELS: MODELS, STYLE_TYPES: STYLE_TYPES, DEPTHS: DEPTHS,
     FORMATS: FORMATS, QUALITY: QUALITY, TIERS: TIERS, VIDEO: VIDEO,
     ENGINES: ENGINES, DEVICES: DEVICES, LANGS: LANGS, TRANS_GLOBAL: TRANS_GLOBAL,
-    WHISPER_TIERS: WHISPER_TIERS, FIRST_GUIDE: FIRST_GUIDE, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
+    WHISPER_TIERS: WHISPER_TIERS, FIRST_GUIDE: FIRST_GUIDE, GPU_DL: GPU_DL, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
     PROVIDERS: PROVIDERS, PROVIDER_CANDIDATES: PROVIDER_CANDIDATES,
     TRANS_ITEMS: TRANS_ITEMS, DOWNLOAD_ITEMS: DOWNLOAD_ITEMS, PROXY: PROXY,
     SETTINGS: SETTINGS, SET_GROUPS: SET_GROUPS, EXPORTS: EXPORTS,
