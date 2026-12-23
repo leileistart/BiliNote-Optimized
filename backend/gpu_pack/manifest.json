@@ -19,18 +19,45 @@
     }
   },
   "files": [
-    { "name": "cudnn_ops64_9.dll", "target": "cudnn" },
-    { "name": "cudnn_cnn64_9.dll", "target": "cudnn" },
-    { "name": "cublas64_12.dll", "target": "cublas" }
+    {
+      "name": "cudnn_ops64_9.dll",
+      "target": "cudnn"
+    },
+    {
+      "name": "cudnn_cnn64_9.dll",
+      "target": "cudnn"
+    },
+    {
+      "name": "cublas64_12.dll",
+      "target": "cublas"
+    }
   ],
   "optional_files": [
-    { "name": "cudnn64_9.dll", "target": "cudnn" },
-    { "name": "cudnn_heuristic64_9.dll", "target": "cudnn" },
-    { "name": "cudnn_graph64_9.dll", "target": "cudnn" },
-    { "name": "cublasLt64_12.dll", "target": "cublas" },
-    { "name": "cudart64_12.dll", "target": "cuda" }
+    {
+      "name": "cudnn64_9.dll",
+      "target": "cudnn"
+    },
+    {
+      "name": "cudnn_heuristic64_9.dll",
+      "target": "cudnn"
+    },
+    {
+      "name": "cudnn_graph64_9.dll",
+      "target": "cudnn"
+    },
+    {
+      "name": "cublasLt64_12.dll",
+      "target": "cublas"
+    },
+    {
+      "name": "cudart64_12.dll",
+      "target": "cuda"
+    }
   ],
   "size_hint_mb": 1200,
   "download": null,
-  "note": "本期（2.5.x）只做检测与入口：主安装包不包含这些运行库，需要 GPU 加速请手动把对应 bin 目录放到 _internal/cudnn/bin 与 _internal/cublas/bin，然后在「设置 → 设备与性能」点「重新检测」。缺库时自动使用 CPU，不会崩溃。"
+  "note": "本期（2.5.x）只做检测与入口：主安装包不包含这些运行库，需要 GPU 加速请手动把对应 bin 目录放到 _internal/cudnn/bin 与 _internal/cublas/bin，然后在「设置 → 设备与性能」点「重新检测」。缺库时自动使用 CPU，不会崩溃。",
+  "sha256": null,
+  "archive": "zip",
+  "download_note": "填 download（https 直链）+ sha256 后，设置页的「自动下载」即可用；留空则前端如实显示「暂无下载源」，只给手动步骤。"
 }

@@ -22,10 +22,15 @@ import {
   deleteWhisperModel,
   getWhisperLocalModels,
   setWhisperLocalModelDir,
+  getGpuPackDownloadStatus,
+  startGpuPackDownload,
+  cancelGpuPackDownload,
+  resetGpuPackDownload,
   TranscriberConfig,
   ModelStatus,
   WhisperDeviceStatus,
   WhisperLocalModelsResponse,
+  GpuPackDownloadStatus,
 } from '@/services/transcriber'
 import {
   applyRecommendation,
@@ -67,6 +72,8 @@ export default function Transcriber() {
   // 已提示过的下载失败 key（whisper 用 model_size，mlx 用 mlx-{size}）。
   // null 表示尚未首次加载——首次加载只建立基线、不对历史失败弹窗。
   const prevFailedRef = useRef<Set<string> | null>(null)
+  // GPU 加速包在线下载（后端 app/services/gpu_pack_download.py）
+  const [packDl, setPackDl] = useState<GpuPackDownloadStatus | null>(null)
 
   // 重新拉取配置（不重置用户当前的选择），用于增删自定义模型后刷新下拉与列表
   const reloadConfig = useCallback(async () => {
@@ -126,6 +133,69 @@ export default function Transcriber() {
       setCheckingGpu(false)
     }
   }, [])
+
+  // ---- GPU 加速包在线下载 ----
+  const refreshPackDl = useCallback(async () => {
+    try {
+      setPackDl(await getGpuPackDownloadStatus())
+    } catch {
+      // 静默：下载状态拿不到不影响转写配置
+    }
+  }, [])
+
+  // 进行中每 1.2 秒轮一次；结束后自动重新检测，让「已就绪」立刻反映出来
+  useEffect(() => {
+    refreshPackDl()
+  }, [refreshPackDl])
+
+  useEffect(() => {
+    if (!packDl?.active) return
+    const timer = setInterval(refreshPackDl, 1200)
+    return () => clearInterval(timer)
+  }, [packDl?.active, refreshPackDl])
+
+  const handlePackDownload = useCallback(async () => {
+    try {
+      const next = await startGpuPackDownload()
+      setPackDl(next)
+      if (next.state === 'failed') {
+        toast.error(next.error || '无法开始下载')
+        return
+      }
+      toast.success('已开始下载 GPU 加速包')
+    } catch {
+      toast.error('开始下载失败')
+    }
+  }, [])
+
+  const handlePackCancel = useCallback(async () => {
+    try {
+      setPackDl(await cancelGpuPackDownload())
+      toast('已取消下载，未安装任何文件')
+    } catch {
+      toast.error('取消失败')
+    }
+  }, [])
+
+  const handlePackReset = useCallback(async () => {
+    try {
+      setPackDl(await resetGpuPackDownload())
+    } catch {
+      /* 拦截器已提示 */
+    }
+  }, [])
+
+  // 下载成功 → 自动重新检测运行库
+  const packDoneRef = useRef(false)
+  useEffect(() => {
+    const done = packDl?.state === 'done'
+    if (done && !packDoneRef.current) {
+      packDoneRef.current = true
+      toast.success('GPU 加速包已安装，正在重新检测运行库')
+      handleRecheckGpu()
+    }
+    if (!done) packDoneRef.current = false
+  }, [packDl?.state, handleRecheckGpu])
 
   // 安全模式开关：关闭 = 重新启用 GPU（同时清掉 7 天冷却）
   const handleToggleSafeMode = useCallback(async (enabled: boolean) => {
@@ -672,19 +742,112 @@ export default function Transcriber() {
                     <RefreshCw className="mr-1 h-3 w-3" />
                     重新检测
                   </Button>
-                  {gpuPack.download_url ? (
+                  {packDl?.active ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      onClick={handlePackCancel}
+                    >
+                      <XCircle className="mr-1 h-3 w-3" />
+                      取消下载
+                    </Button>
+                  ) : packDl?.source?.available ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      onClick={handlePackDownload}
+                      disabled={gpuPack.installed}
+                    >
+                      <Download className="mr-1 h-3 w-3" />
+                      {gpuPack.installed ? '已安装' : '自动下载并安装'}
+                    </Button>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      暂无在线下载源（manifest 未配置 download），请按手动步骤安装
+                    </span>
+                  )}
+                  {packDl?.source?.url && (
                     <a
                       className="text-xs underline underline-offset-2"
-                      href={gpuPack.download_url}
+                      href={packDl.source.url}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      下载 GPU 加速包
+                      手动下载
                     </a>
-                  ) : (
-                    <span className="text-muted-foreground">暂未提供离线包（本期只做检测与入口）</span>
                   )}
                 </div>
+
+                {/* 下载状态：进度 / 失败原因 / 已装文件 */}
+                {packDl && packDl.state !== 'idle' && (
+                  <div className="mt-2 space-y-1">
+                    {packDl.active && (
+                      <p className="flex items-center gap-1.5">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>
+                          {packDl.state === 'downloading' && '下载中'}
+                          {packDl.state === 'verifying' && '校验 SHA256'}
+                          {packDl.state === 'installing' && '安装中'}
+                          {packDl.state === 'downloading' && packDl.total_bytes > 0
+                            ? ` ${packDl.percent}%（${(packDl.downloaded_bytes / 1048576).toFixed(1)} / ${(packDl.total_bytes / 1048576).toFixed(1)} MB）`
+                            : ''}
+                        </span>
+                      </p>
+                    )}
+                    {packDl.state === 'done' && (
+                      <p className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>已安装：{packDl.installed.join('、') || '（无文件）'}</span>
+                      </p>
+                    )}
+                    {packDl.state === 'cancelled' && (
+                      <p className="text-muted-foreground">已取消，未安装任何文件。</p>
+                    )}
+                    {packDl.state === 'failed' && (
+                      <div className="space-y-1">
+                        <p className="flex items-start gap-1.5 text-red-600 dark:text-red-400">
+                          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                          <span>
+                            {packDl.error || '下载失败'}
+                            {packDl.error_code ? `（${packDl.error_code}）` : ''}
+                          </span>
+                        </p>
+                        {packDl.error_code === 'permission' && (
+                          <p className="text-muted-foreground">
+                            请以管理员身份重新运行书童后重试，或按手动步骤自行复制 DLL。
+                          </p>
+                        )}
+                        {packDl.error_code === 'checksum' && (
+                          <p className="text-muted-foreground">
+                            本次下载已丢弃，目标目录未被改动。
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          {packDl.source?.available && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              onClick={handlePackDownload}
+                            >
+                              重试
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            onClick={handlePackReset}
+                          >
+                            知道了
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
