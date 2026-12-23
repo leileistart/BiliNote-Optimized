@@ -9,22 +9,43 @@
   var state = {
     page: "gen", mode: "note", mindmap: false, docId: "ep1", verIdx: 0,
     exportOpen: false, moreOpen: false, doneBar: false, readPct: 62, threadFirst: true, _readPx: 0,
-    srcOverride: "ok",
+    srcOverride: "ok", srcSkip: "short", srcSheet: false,
     /* 生成页 */
     platform: "小宇宙", genUrl: "https://www.xiaoyuzhoufm.com/episode/6a1f……",
-    genHint: "", genMismatch: "", genUpload: "", deviceOpen: false, logOpen: false,
+    genHint: "", genMismatch: "", genUpload: "", deviceOpen: false, logOpen: false, gpu: "ok",
     taskState: "idle", failKey: "model", progress: 46,
-    dufa: { model: 0, type: "general", depth: "standard", formats: { toc: true, summary: true, link: true, screenshot: false }, video: false, extras: "" },
+    /* 读法：默认值与真实表单 makeDefaultValues() 对齐（format 默认空、quality medium、video_interval 6、grid 2×2） */
+    dufa: {
+      model: "deepseek-chat", type: "general", depth: "standard",
+      formats: { toc: false, summary: false, link: false, screenshot: false },
+      quality: "medium", tier: "standard",
+      video: false, videoInterval: D.VIDEO.interval, grid: D.VIDEO.grid.slice(),
+      extras: "",
+      engine: "", size: "", device: "auto", lang: "auto"
+    },
     histQuery: "", histFilter: "all",
     /* 笔记库 */
     libview: "card", keyword: "", filter: "all", lplatform: "all", ltype: "all", ldepth: "all",
-    lrange: "all", sort: "new", batch: false, selected: {}, lpage: 1,
+    lrange: "all", ltag: "all", lcol: "all", sort: "new", batch: false, selected: {}, lpage: 1,
     /* 设置 */
     cat: "model", item: "deepseek", dirty: 0,
+    /* 设置 · 音频转写：全局值可改，档位状态可流转 */
+    trans: { engine: D.TRANS_GLOBAL.engine, size: D.TRANS_GLOBAL.size, device: D.TRANS_GLOBAL.device, lang: D.TRANS_GLOBAL.lang },
+    tiers: D.WHISPER_TIERS.map(function (t) { return { v: t.v, state: t.state, error: t.error || "" }; }),
+    tierHidden: false, localDir: D.LOCAL_DIR.value, scanOpen: false, rescan: 0,
+    customModels: D.CUSTOM_MODELS.map(function (m) { return { id: m.id, name: m.name, target: m.target, kind: m.kind }; }),
+    /* 设置 · 下载：Cookie 保存状态与教程展开 */
+    cookie: {}, cookieOpen: {}, proxy: { on: D.PROXY.on, addr: D.PROXY.addr },
+    /* 设置 · 供应商：模型表可增删启用，测试连接有结果 */
+    provModels: {}, testResult: {}, newModel: "", newProvider: false,
     /* 全局 */
     night: false, narrow: false, degraded: false, paletteOpen: false, palQuery: "",
     trQuery: "", chatOpen: false
   };
+  D.DOWNLOAD_ITEMS.forEach(function (it) { if (it.saved) state.cookie[it.id] = it.saved; });
+  D.PROVIDERS.forEach(function (p) {
+    if (p.models) state.provModels[p.id] = p.models.map(function (m) { return { name: m.name, on: m.on, ctx: m.ctx }; });
+  });
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -57,6 +78,57 @@
     if (state.taskState === "idle") return null;
     for (var i = 0; i < D.TASKS.length; i++) if (D.TASKS[i].state === state.taskState) return D.TASKS[i];
     return D.TASKS[0];
+  }
+  /* 读法里的模型下拉：只列「已启用供应商 × 已启用模型」，与设置页的模型表同源 */
+  function modelOptions() {
+    var out = [];
+    D.PROVIDERS.forEach(function (p) {
+      if (!p.enabled || p.broken) return;
+      (state.provModels[p.id] || []).forEach(function (m) {
+        if (m.on) out.push({ v: m.name, label: m.name + " · " + p.nm });
+      });
+    });
+    return out;
+  }
+  function engineOf(v) {
+    for (var i = 0; i < D.ENGINES.length; i++) if (D.ENGINES[i].v === v) return D.ENGINES[i];
+    return null;
+  }
+  function engineLabel(v) { var e = engineOf(v); return e ? e.label : v; }
+  function engineLocal(v) { var e = engineOf(v); return !!(e && e.local); }
+  /* 篇幅上限：基准 16 分钟，超过后 scale = min(3, sqrt(T/16))；密度下限随深度取 60/90/120 字每分钟 */
+  function scaleOf(sec) { return Math.min(3, Math.sqrt(sec / 60 / 16)); }
+  function depthEst(d) {
+    var s = scaleOf(EP.durSec);
+    return { lo: Math.round(d.lo * s), hi: Math.round(d.hi * s), need: Math.round(d.density * EP.durSec / 60), scale: s };
+  }
+  function curDepth() {
+    for (var i = 0; i < D.DEPTHS.length; i++) if (D.DEPTHS[i].v === state.dufa.depth) return D.DEPTHS[i];
+    return D.DEPTHS[1];
+  }
+  var TIER_STATE_LABEL = { ready: "已下载", downloading: "下载中", failed: "下载失败", missing: "未下载" };
+  var TIER_STATE_CHIP = { ready: "ok", downloading: "info", failed: "danger", missing: "" };
+  function tierState(v) {
+    for (var i = 0; i < state.tiers.length; i++) if (state.tiers[i].v === v) return state.tiers[i];
+    return null;
+  }
+  /* 档位下拉顺序 = 后端解析优先级：本地目录 > 自定义登记 > 内置映射；同名只留一条 */
+  function tierOptions() {
+    var out = [], seen = {};
+    var push = function (v, label) { if (!seen[v]) { seen[v] = 1; out.push({ v: v, label: label }); } };
+    D.LOCAL_DIR.found.forEach(function (f) { if (f.ok) push(f.name, f.name + " · 本地已就绪"); });
+    state.customModels.forEach(function (m) { push(m.name, m.name + " · 自定义登记"); });
+    D.WHISPER_TIERS.forEach(function (t) {
+      if (!t.visible && !state.tierHidden) return;
+      var st = tierState(t.v);
+      push(t.v, t.v + " · " + TIER_STATE_LABEL[st.state] + (t.size !== "—" ? " · " + t.size : ""));
+    });
+    return out;
+  }
+  /* 导出文件名清洗：去掉文件系统非法字符，避免保存失败 */
+  function safeFile(s) {
+    var v = String(s == null ? "" : s).replace(/[\\/:*?"<>|]/g, "-").replace(/\s+/g, " ").replace(/^\.+/, "").trim();
+    return (v || "未命名").slice(0, 80);
   }
   /* 全局搜索索引：笔记 + 任务 + 每一个设置项（不是手写的三条） */
   function buildIndex() {
@@ -114,6 +186,28 @@
   }
   function noteLabel() { return "笔记 · 书童整理 · " + fmt(EP.chars) + " 字 · " + EP.sections + " 节"; }
   function srcLabel() { return "原文 · 书面稿 · 已去口水、补标点、分段 · " + EP.srcParas + " 段"; }
+  function depthByLabel(label) {
+    for (var i = 0; i < D.DEPTHS.length; i++) if (D.DEPTHS[i].label === label) return D.DEPTHS[i];
+    return D.DEPTHS[1];
+  }
+  /* 生成完成后把机器判定结果还给用户：字数、密度、截图数、是否触及输出上限 */
+  function measureBar(doc) {
+    var d = depthByLabel(doc.depth);
+    var minutes = EP.durSec / 60;
+    var per = Math.round(EP.chars / minutes);
+    var need = Math.round(d.density * minutes);
+    var thin = per < d.density;
+    return '<div class="measure"><div class="kv">' +
+      "<span>正文 <b class=\"num\">" + fmt(EP.chars) + "</b> 字</span>" +
+      "<span>平均 <b class=\"num\">" + per + "</b> 字/分钟</span>" +
+      "<span>截图 <b class=\"num\">" + d.quota + "</b> 张</span>" +
+      "<span>未触及输出上限</span></div>" +
+      (thin
+        ? '<div class="measure-warn"><span>偏薄：按「' + d.label + "」应达到 " + fmt(need) + " 字（" + d.density +
+          " 字/分钟），实际 " + fmt(EP.chars) + " 字。篇幅上限与密度下限在长视频上互相矛盾，这是后端待修项。</span>" +
+          '<button class="btn btn-outline btn-sm" data-act="deeper">用更深的深度重写</button></div>'
+        : "") + "</div>";
+  }
   function zhuFill() {
     return '<span class="zhu-track"></span><span class="zhu' + (state.threadFirst ? " zhu-first" : "") +
       '" id="readFill" style="height:0px"></span>';
@@ -151,20 +245,29 @@
 
   /* ---------------- 1 · 生成页 ---------------- */
   function deviceStrip() {
-    var d = D.DEVICE;
-    var head = '<div class="device"><span class="tone"></span>' +
-      "<span>本次使用：<b>" + d.label + "</b></span>" +
-      '<span class="t-caption">' + d.reason + "</span>" +
+    var g = D.GPU[state.gpu];
+    var t = state.trans;
+    var tiny = t.size === "tiny";
+    var head = '<div class="device"><span class="tone" data-tone="' + g.tone + '"></span>' +
+      "<span>本次使用：<b>" + g.label + "</b></span>" +
+      '<span class="t-caption">' + engineLabel(t.engine) + " · " + t.size + "</span>" +
+      (tiny ? '<span class="chip warn" title="后端默认档位">精度最低档</span>' : "") +
       '<span class="why"><button class="btn btn-quiet btn-sm" data-act="device-toggle" aria-expanded="' + state.deviceOpen + '">' +
       (state.deviceOpen ? "收起" : "为什么") + "</button></span></div>";
     if (!state.deviceOpen) return head;
-    return head + '<div class="device-body"><p>' + d.reason + "</p>" +
-      '<div class="kv">' + d.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>" +
-      (d.missing.length ? '<p class="t-caption">缺少运行库：' + d.missing.join("、") + "</p>" : "") +
+    return head + '<div class="device-body"><p>' + g.reason + "</p>" +
+      '<div class="kv">' + g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>" +
+      '<p class="t-caption">转写引擎：' + engineLabel(t.engine) + "（" + (engineLocal(t.engine) ? "本地" : "在线") + "）· 档位 " + t.size +
+      " · 设备 " + t.device + " · 语言 " + t.lang + "</p>" +
+      (tiny ? '<p class="t-caption">默认档位是 tiny（约 75 MB）：后端为避免新装卡在首次下载改的，精度最低。想要更准，到「音频转写配置 → 引擎与档位」换 medium 或 large-v3。</p>' : "") +
+      (g.missing.length ? '<p class="t-caption">缺少运行库：' + g.missing.join("、") + "</p>" : "") +
       '<p class="t-caption">已检查的目录：</p><ul class="paths">' +
-      d.checked.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
-      '<div style="display:flex;gap:12px;margin-top:12px"><button class="btn btn-outline btn-sm" data-act="device-recheck">重新检测</button>' +
-      '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans">打开「音频转写配置」</a></div></div>';
+      g.checked.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
+      '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">' +
+      '<button class="btn btn-outline btn-sm" data-act="device-recheck">重新检测</button>' +
+      (g.missing.length ? '<button class="btn btn-outline btn-sm" data-act="gpu-pack">' + D.GPU.pack + "</button>" : "") +
+      '<a class="link-quiet t-caption" data-act="go-set" data-cat="trans" data-item="gpu">打开「音频转写配置 → GPU 运行库」</a></div>' +
+      '<p class="t-caption" style="margin-top:10px">' + D.GPU.recheckNote + "</p></div>";
   }
 
   function genInput() {
@@ -196,10 +299,11 @@
     var d = state.dufa;
     var type = D.STYLE_TYPES.filter(function (t) { return t.v === d.type; })[0];
     var fmts = D.FORMATS.filter(function (f) { return d.formats[f.v]; }).map(function (f) { return f.label; });
-    /* 读法一行：风格、模型、格式三个胶囊 + 「改」；深度在抽屉里 */
+    var mo = modelOptions().filter(function (m) { return m.v === d.model; })[0];
+    /* 读法一行：风格、模型、格式三个胶囊 + 「改」；深度与转写策略在抽屉里 */
     return '<div class="dufa-row">' +
       '<span class="pill" data-act="dufa">风格 <b>' + type.label + "</b></span>" +
-      '<span class="pill" data-act="dufa">模型 <b>' + D.MODELS[d.model].replace("（默认）", "") + "</b></span>" +
+      '<span class="pill" data-act="dufa">模型 <b>' + (mo ? mo.v : d.model) + "</b></span>" +
       '<span class="pill" data-act="dufa">格式 <b>' + (fmts.length ? fmts.join(" + ") : "仅正文") + "</b></span>" +
       '<button class="btn btn-quiet" data-act="dufa">改</button></div>';
   }
@@ -335,9 +439,15 @@
   }
 
   /* ---------------- 2 · 阅读页 ---------------- */
+  /* 窄屏判定：评审开关或真实视口 ≤900px */
+  function narrowNow() {
+    return state.narrow || !!(window.matchMedia && window.matchMedia("(max-width:900px)").matches);
+  }
   function readHead() {
     var doc = curDoc(), v = D.VERSIONS[state.verIdx];
-    var modes = [["note", "笔记"], ["src", "原文"], ["compare", "对照"]];
+    /* 窄屏：原文收成右侧 30px 竖标签，点开抽屉；对照要两栏，窄屏不提供 */
+    var modes = narrowNow() ? [["note", "笔记"]] : [["note", "笔记"], ["src", "原文"], ["compare", "对照"]];
+    var effMode = narrowNow() && (state.mode === "src" || state.mode === "compare") ? "note" : state.mode;
     var srcOk = srcAvailable();
     return '<div class="rd-head"><div class="rd-top"><div>' +
       '<a class="t-caption link-quiet" data-go="lib">← 笔记库</a>' +
@@ -353,7 +463,7 @@
       '<div class="rd-actions">' +
       '<div class="seg" role="group" aria-label="阅读模式">' + modes.map(function (m) {
         var off = m[0] === "compare" && !srcOk;
-        return '<button data-act="mode" data-v="' + m[0] + '" aria-pressed="' + (state.mode === m[0] && !state.mindmap) + '"' +
+        return '<button data-act="mode" data-v="' + m[0] + '" aria-pressed="' + (effMode === m[0] && !state.mindmap) + '"' +
           (off ? ' aria-disabled="true" title="原文未整理完成，对照不可用"' : "") + ">" + m[1] + "</button>";
       }).join("") + "</div>" +
       '<button class="btn btn-outline btn-sm" data-act="mindmap" aria-pressed="' + state.mindmap + '">导图</button>' +
@@ -372,7 +482,30 @@
       '<button data-act="open-chat">问答</button></div></div>' +
       "</div>" +
       (state.doneBar ? doneBar() : "") +
-      "</div>";
+      "</div>" +
+      srcTab();
+  }
+  function srcTab() {
+    return '<button class="src-tab" data-act="src-sheet" aria-label="打开原文 · ' + EP.srcParas +
+      ' 段" title="原文 · ' + EP.srcParas + ' 段"><span>原文</span></button>';
+  }
+  /* 窄屏原文抽屉：不带朱线，避免与正文那条朱线重复 */
+  function openSrcSheet() {
+    var inner;
+    if (state.srcOverride === "skipped") {
+      var r = D.SRC_SKIP[state.srcSkip];
+      inner = '<p class="read-label">原文 · 未生成</p>' +
+        '<div class="notice info"><span><b>' + r.label + "。</b>" + r.text + "</span></div>";
+    } else if (!srcAvailable()) {
+      var f = state.srcOverride === "failed";
+      inner = '<p class="read-label">' + (f ? "原文 · 没有整理成功" : "原文 · 部分兜底 · 3 块未达标") + "</p>" +
+        srcNotice() + (f ? "" : srcParas("", true));
+    } else {
+      inner = '<p class="read-label">' + srcLabel() + "</p>" + srcParas("", false);
+    }
+    openSheet(sheetHead("原文", "窄屏下原文收在抽屉里；与笔记是同一份书面稿") + inner +
+      '<div class="rail-foot"><span class="t-caption">转写默认不露脸</span>' +
+      '<a class="link-quiet t-caption" data-act="open-transcript">查看转写 · ' + EP.trSegs + " 段</a></div>");
   }
   function doneBar() {
     return '<div class="done-bar"><span>笔记已生成 · 用时 3 分 08 秒</span>' +
@@ -394,12 +527,23 @@
       '<span class="t-caption">需要核对时到「更多 → 查看转写」</span></div></div></div>';
   }
   function notePane() {
+    var doc = curDoc();
     return '<div class="read-single">' + zhuFill() + '<p class="read-label">' + noteLabel() + "</p>" +
       verNote() + '<div class="note-body" id="noteBody">' + noteBody() + "</div>" +
+      (doc.id === "ep1" ? measureBar(doc) : "") +
       '<div class="rail-foot"><span class="t-caption">转写默认不露脸</span>' +
       '<span class="t-caption">需要核对时到「更多 → 查看转写」</span></div></div>';
   }
   function srcPane(inCompare) {
+    if (state.srcOverride === "skipped") {
+      var r = D.SRC_SKIP[state.srcSkip];
+      return '<div class="read-single">' + zhuFill() +
+        '<p class="read-label">原文 · 未生成</p>' +
+        '<div class="notice info"><span><b>' + r.label + "。</b>" + r.text + "</span>" +
+        '<button class="btn btn-outline btn-sm" data-act="open-transcript">查看转写</button></div>' +
+        '<div class="rail-foot"><span class="t-caption">笔记不受影响，原文可以单独重跑</span>' +
+        '<span class="t-caption">跳过原因共四种：功能关闭 / 图文不需要 / 转写太短 / 转写超上限</span></div></div>';
+    }
     if (!srcAvailable()) {
       var f = state.srcOverride === "failed";
       var inner = '<p class="read-label">' + (f ? "原文 · 没有整理成功" : "原文 · 部分兜底 · 3 块未达标") + "</p>" +
@@ -430,7 +574,9 @@
     if (state.mode === "fail") return head + failPage();
     if (state.mindmap) return head + mindmapPane();
     if (doc.id !== "ep1") return head + placeholderBody(doc);
-    if (state.mode === "compare") {
+    /* 窄屏不提供原文 / 对照两态：原文走右侧竖标签抽屉 */
+    var mode = narrowNow() && (state.mode === "src" || state.mode === "compare") ? "note" : state.mode;
+    if (mode === "compare") {
       if (!srcAvailable()) {
         return head + '<div class="page-read">' + notePane() + srcNotice() + "</div>";
       }
@@ -438,7 +584,7 @@
         zhuFill() + '<p class="read-label">' + noteLabel() + "</p>" +
         '<div class="note-body" id="noteBody">' + noteBody() + "</div></div>" + srcPane(true) + "</div></div>";
     }
-    if (state.mode === "src") return head + '<div class="page-read">' + srcPane(false) + "</div>";
+    if (mode === "src") return head + '<div class="page-read">' + srcPane(false) + "</div>";
     return head + '<div class="page-read">' + notePane() + "</div>";
   }
 
@@ -457,6 +603,8 @@
         var lim = state.lrange === "today" ? 0 : state.lrange === "7d" ? 7 : 30;
         if ((it.daysAgo == null ? 999 : it.daysAgo) > lim) return false;
       }
+      if (state.ltag !== "all" && it.tags.indexOf(state.ltag) < 0) return false;
+      if (state.lcol !== "all" && it.collection !== state.lcol) return false;
       if (!kw) return true;
       return (it.t + " " + it.lead + " " + it.platform + " " + it.tags.join(" ")).toLowerCase().indexOf(kw) >= 0;
     });
@@ -469,6 +617,14 @@
     if (it.srcState === "ok" || it.srcState === "none") return "";
     return '<span class="chip ' + SRC_CHIP[it.srcState] + '">' + SRC_LABEL[it.srcState] + "</span>";
   }
+  /* 无原文的条目写明原因，不只写「无原文」 */
+  function srcText(it) {
+    if (it.srcState === "none" && it.srcWhy) return "无原文 · " + D.SRC_SKIP[it.srcWhy].label;
+    return SRC_LABEL[it.srcState];
+  }
+  function colChip(it) {
+    return it.collection ? '<span class="chip info">合集 · ' + it.collection + "</span>" : "";
+  }
   function libCard(it) {
     var sel = state.batch && state.selected[it.id];
     var last = it.last > 0 && !state.batch;
@@ -477,9 +633,9 @@
       (state.batch ? '<span class="check" data-act="select" data-id="' + it.id + '" aria-checked="' + !!sel + '" role="checkbox"></span>' : "") +
       thumb(it) +
       '<div class="recent-body"><div class="tt">' + it.t + "</div>" +
-      '<div class="st num">' + cardStat(it) + "</div>" + tagRow(it) + srcChip(it) +
+      '<div class="st num">' + cardStat(it) + "</div>" + tagRow(it) + colChip(it) + srcChip(it) +
       '<div class="last">' + (it.last ? "上次读到 " + it.last + "%" : it.d) +
-      " · " + SRC_LABEL[it.srcState] + "</div></div></div>";
+      " · " + srcText(it) + "</div></div></div>";
   }
   function libRow(it) {
     var sel = state.batch && state.selected[it.id];
@@ -490,7 +646,8 @@
       '<span class="k">' + it.idx + "</span>" +
       '<span class="t">' + it.t + '<span class="s" style="display:block">' + it.lead + "</span></span>" +
       '<span class="s num">' + cardStat(it) + "</span>" +
-      '<span class="s">' + it.platform + " · " + it.d + " · " + SRC_LABEL[it.srcState] + "</span>" +
+      '<span class="s">' + it.platform + " · " + it.d + " · " + srcText(it) +
+      (it.collection ? " · " + it.collection : "") + "</span>" +
       '<button class="icon-btn" data-act="fav" data-id="' + it.id + '" aria-label="收藏" title="收藏">' +
       (it.fav ? "★" : "☆") + "</button></div>";
   }
@@ -509,7 +666,8 @@
     if (state.lpage > pages) state.lpage = pages;
     var slice = all.slice((state.lpage - 1) * PAGE_SIZE, state.lpage * PAGE_SIZE);
     var hasFilters = state.keyword.trim() || state.filter !== "all" || state.lplatform !== "all" ||
-      state.ltype !== "all" || state.ldepth !== "all" || state.lrange !== "all";
+      state.ltype !== "all" || state.ldepth !== "all" || state.lrange !== "all" ||
+      state.ltag !== "all" || state.lcol !== "all";
     var selCount = Object.keys(state.selected).filter(function (k) { return state.selected[k]; }).length;
     var totalChars = D.LIB.reduce(function (s, it) { return s + it.chars; }, 0);
     var totalSec = D.LIB.reduce(function (s, it) { return s + it.durSec; }, 0);
@@ -536,6 +694,11 @@
       .filter(function (v, i, a) { return a.findIndex(function (x) { return x[0] === v[0]; }) === i; }));
     var types = [["all", "全部类型"]].concat(D.STYLE_TYPES.map(function (t) { return [t.label, t.label]; }));
     var depths = [["all", "全部深度"]].concat(D.DEPTHS.map(function (t) { return [t.label, t.label]; }));
+    var tags = [["all", "全部标签"]].concat(D.LIB.reduce(function (acc, it) {
+      it.tags.forEach(function (t) { if (acc.indexOf(t) < 0) acc.push(t); });
+      return acc;
+    }, []).map(function (t) { return [t, t]; }));
+    var cols = [["all", "全部合集"]].concat(D.COLLECTIONS.map(function (c) { return [c, c]; }));
 
     return '<div class="lib-head"><div><h1>笔记库</h1>' +
       '<p class="stat">' + D.LIB.length + " 篇 · 总时长 " + Math.floor(totalSec / 3600) + " 小时 " +
@@ -546,6 +709,7 @@
       '<div class="search"><span class="t-caption">⌕</span><input id="searchInput" placeholder="搜标题、来源、标签…" value="' + esc(state.keyword) + '" aria-label="搜索笔记库"></div>' +
       sel("lplatform", platforms, state.lplatform) + sel("ltype", types, state.ltype) + sel("ldepth", depths, state.ldepth) +
       sel("lrange", [["all", "全部时间"], ["today", "今天"], ["7d", "近 7 天"], ["30d", "近 30 天"]], state.lrange) +
+      sel("ltag", tags, state.ltag) + sel("lcol", cols, state.lcol) +
       sel("lsort", [["new", "最近整理"], ["old", "最早整理"], ["long", "时长最长"], ["short", "时长最短"]], state.sort) +
       '<div class="seg" aria-label="视图"><button data-act="libview" data-v="card" aria-pressed="' + (state.libview === "card") + '">卡片</button>' +
       '<button data-act="libview" data-v="list" aria-pressed="' + (state.libview === "list") + '">列表</button></div>' +
@@ -569,6 +733,272 @@
   }
 
   /* ---------------- 4 · 设置 ---------------- */
+  function itemSub(it) {
+    if (it.kind === "trans-gpu") return D.GPU[state.gpu].device;
+    if (it.kind === "provider") {
+      var ms = state.provModels[it.id] || [];
+      return (it.broken ? "地址无效 · " : it.enabled ? "已启用 · " : "未启用 · ") + ms.length + " 个模型";
+    }
+    if (it.kind === "dl") return state.cookie[it.id] ? "已配置 Cookie" : it.sub;
+    if (it.kind === "dl-proxy") return state.proxy.on ? "全局 · 已开启" : "全局 · 已关闭";
+    return it.sub;
+  }
+  function formTop(title, sub, right) {
+    return '<div class="form-top"><div><h2>' + title + '</h2><p class="t-caption">' + sub + "</p></div>" +
+      (right ? '<span class="t-micro">' + right + "</span>" : "") + "</div>";
+  }
+  function notes(list) {
+    if (!list || !list.length) return "";
+    return '<ul class="reason-list">' + list.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul>";
+  }
+
+  /* 模型供应商：字段与 Provider 表一致；模型在独立表，可增删启用 */
+  function formProvider(cat, it) {
+    var ms = state.provModels[it.id] || [];
+    var tr = state.testResult[it.id];
+    var h = formTop(esc(it.name), cat.sub, (it.builtin ? "内置" : "自定义") + " · " + it.type);
+    if (it.broken) {
+      h += '<div class="notice danger"><span>内置地址是坏数据（<code>' + esc(it.base) + "</code>），开箱即不可用，必须手改成可用的 OpenAI 兼容端点。</span></div>";
+    }
+    h += '<div class="form-grid">' +
+      '<div class="field"><label>供应商名称</label><input type="text" value="' + esc(it.name) + '" aria-label="供应商名称"></div>' +
+      '<div class="field"><label>接口地址 base_url</label><input type="text" value="' + esc(it.base) + '" aria-label="接口地址"></div>' +
+      '<div class="field"><label>API Key</label><input type="password" value="' + esc(it.key) + '" placeholder="' +
+      (it.id === "ollama" ? "本地模型不需要" : "sk-…") + '" aria-label="API Key"></div>' +
+      '<div class="field"><label>启用</label><div class="kv-row"><button class="switch" data-act="prov-enable" data-id="' + it.id +
+      '" aria-checked="' + it.enabled + '" aria-label="启用"><i></i></button><span class="t-caption">' +
+      (it.enabled ? "已启用，会出现在读法的模型下拉里" : "未启用") + "</span></div></div></div>";
+    h += '<div class="sub-head">模型（一个供应商可以有多个）</div>';
+    h += ms.length
+      ? '<table class="rec-table"><thead><tr><th>模型名</th><th>上下文</th><th>启用</th><th></th></tr></thead><tbody>' +
+        ms.map(function (m, i) {
+          return "<tr><td>" + esc(m.name) + '</td><td class="num">' + m.ctx + "</td>" +
+            '<td><button class="switch" data-act="model-toggle" data-id="' + it.id + '" data-i="' + i +
+            '" aria-checked="' + m.on + '" aria-label="启用模型"><i></i></button></td>' +
+            '<td><a class="link-quiet t-caption" data-act="model-del" data-id="' + it.id + '" data-i="' + i + '">删除</a></td></tr>';
+        }).join("") + "</tbody></table>"
+      : '<p class="t-meta">还没有模型。测试连接前必须至少保存一个模型。</p>';
+    h += '<div class="add-row"><input id="newModel" type="text" value="' + esc(state.newModel) +
+      '" placeholder="模型名，如 gpt-4o-mini 或 openai/gpt-4o" aria-label="新模型名">' +
+      '<button class="btn btn-outline btn-sm" data-act="model-add" data-id="' + it.id + '">添加模型</button></div>';
+    h += '<div class="sub-head">连接测试</div>' +
+      '<div class="kv-row"><button class="btn btn-outline btn-sm" data-act="prov-test" data-id="' + it.id + '"' +
+      (!ms.length ? " disabled" : "") + ">测试连接</button>" +
+      '<span class="t-caption">' + (ms.length ? "发一条最小请求，验证密钥与地址" : "先添加一个模型才能测试") + "</span></div>" +
+      (tr ? '<div class="notice ' + (tr.ok ? "info" : "danger") + '" style="margin-top:10px"><span>' + esc(tr.text) + "</span></div>" : "");
+    h += '<div class="sub-head">兼容性</div>' + notes([
+      "推理模型（o1 / o3 / gpt-5）不接受 temperature 与 max_tokens，程序会自动降级重试；失败卡不会显示成「模型错误」。",
+      "上下文窗口默认按 32,768 估；选小窗口模型跑长视频会被切块。",
+      "模型不支持图片输入时，勾选的「原片截图」会被跳过，并在产物里写明原因。",
+      "带星号的密钥不会被写回，保存时不会覆盖原 key。",
+      "国内访问 OpenAI / Gemini / Groq 需要全局代理（下载配置 → 网络代理）。"
+    ]);
+    if (it.notes && it.notes.length) h += '<div class="sub-head">这一条要注意</div>' + notes(it.notes);
+    if (!it.builtin) h += '<div style="margin-top:18px"><a class="link-quiet t-caption" data-act="delete-item">删除该供应商</a></div>';
+    return h;
+  }
+  function formCandidates(cat) {
+    return formTop("待接入平台", "后端内置清单目前只有 7 家，下面是建议补入的", "未内置") +
+      '<div class="notice warn"><span>这些平台后端都还没有内置；地址为示例，接入前需逐个核对。接入方式见后端清单。</span></div>' +
+      '<table class="rec-table"><thead><tr><th>平台</th><th>类型</th><th>接口地址（待核对）</th><th>要点</th></tr></thead><tbody>' +
+      D.PROVIDER_CANDIDATES.map(function (c) {
+        return "<tr><td>" + c.nm + "</td><td>" + c.type + '</td><td class="num">' + esc(c.base) + "</td><td>" + c.note + "</td></tr>";
+      }).join("") + "</tbody></table>" +
+      '<p class="t-caption" style="margin-top:14px">聚合平台的模型名通常带前缀；部分不支持 temperature 或 max_tokens。' +
+      "内置清单只在供应商表为空时种子一次，老库升级拿不到新增平台，需要一次补种迁移。</p>";
+  }
+
+  /* 音频转写配置：引擎与档位 / 档位下载 / 本地目录 / 自定义模型 / GPU 运行库 */
+  function formTransEngine(cat) {
+    var t = state.trans, local = engineLocal(t.engine), eo = engineOf(t.engine);
+    var h = formTop("引擎与档位", "全局默认值；读法里留空就跟随这里", "全局");
+    h += '<div class="form-grid">' +
+      '<div class="field"><label>转写引擎</label><select id="trEngine" aria-label="全局转写引擎">' +
+      D.ENGINES.map(function (e) {
+        return '<option value="' + e.v + '"' + (t.engine === e.v ? " selected" : "") + ">" + e.label + "</option>";
+      }).join("") + "</select></div>" +
+      '<div class="field"><label>模型档位</label><select id="trSize" aria-label="全局模型档位"' + (local ? "" : " disabled") + ">" +
+      tierOptions().map(function (o) {
+        return '<option value="' + o.v + '"' + (t.size === o.v ? " selected" : "") + ">" + o.label + "</option>";
+      }).join("") + "</select></div>" +
+      '<div class="field"><label>转写设备</label><select id="trDevice" aria-label="全局转写设备"' + (local ? "" : " disabled") + ">" +
+      D.DEVICES.map(function (x) {
+        return '<option value="' + x.v + '"' + (t.device === x.v ? " selected" : "") + ">" + x.label + "</option>";
+      }).join("") + "</select></div>" +
+      '<div class="field"><label>语言</label><select id="trLang" aria-label="全局语言"' + (local ? "" : " disabled") + ">" +
+      D.LANGS.map(function (x) {
+        return '<option value="' + x.v + '"' + (t.lang === x.v ? " selected" : "") + ">" + x.label + "</option>";
+      }).join("") + "</select></div></div>";
+    if (eo) h += '<p class="t-caption" style="margin-top:10px">' + eo.dep + "。适合：" + eo.scene + "。</p>";
+    if (!local) h += '<p class="t-caption">在线引擎由服务商自动识别语言；档位与设备只对本地 Whisper 生效，已置灰。</p>';
+    h += '<div class="notice warn" style="margin-top:12px"><span>默认档位是 <b>tiny</b>（约 75 MB）：后端为避免新装卡在首次下载，从 medium 改成了 tiny，精度最低。' +
+      "想要更准就换成 medium 或 large-v3；换之前先到「模型档位」里下载。</span></div>";
+    h += '<div class="sub-head">五种引擎</div>' +
+      '<table class="rec-table"><thead><tr><th>引擎</th><th>类型</th><th>依赖</th><th>适用场景</th></tr></thead><tbody>' +
+      D.ENGINES.map(function (e) {
+        return "<tr><td>" + e.label + "</td><td>" + (e.local ? "本地" : "在线") + "</td><td>" + e.dep + "</td><td>" + e.scene + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    return h;
+  }
+  function formTransTiers(cat) {
+    var h = formTop("模型档位", "每档一个下载按钮；下载中会轮询状态，失败会给出原因", state.tierHidden ? "8 档" : "6 档可见");
+    h += '<table class="rec-table"><thead><tr><th>档位</th><th>体积</th><th>状态</th><th>官方地址</th><th></th></tr></thead><tbody>' +
+      D.WHISPER_TIERS.filter(function (t) { return t.visible || state.tierHidden; }).map(function (t) {
+        var st = tierState(t.v);
+        var btn = st.state === "ready" ? '<span class="t-caption">已就绪</span>'
+          : st.state === "downloading" ? '<button class="btn btn-outline btn-sm" disabled>下载中</button>'
+          : st.state === "failed" ? '<button class="btn btn-outline btn-sm" data-act="tier-dl" data-v="' + t.v + '">重试</button>'
+          : '<button class="btn btn-outline btn-sm" data-act="tier-dl" data-v="' + t.v + '">下载</button>';
+        return '<tr><td class="nw">' + t.v + '</td><td class="nw">' + t.size + "</td>" +
+          '<td class="nw"><span class="chip ' + TIER_STATE_CHIP[st.state] + '">' + TIER_STATE_LABEL[st.state] + "</span></td>" +
+          '<td><a class="link-quiet t-caption" href="' + t.url + '" target="_blank" rel="noopener">' +
+          t.url.replace("https://huggingface.co/", "huggingface.co/") + "</a></td><td>" + btn + "</td></tr>" +
+          (st.state === "failed" && st.error ? '<tr><td colspan="5" class="t-caption">失败原因：' + esc(st.error) + "</td></tr>" : "") +
+          (t.note ? '<tr><td colspan="5" class="t-caption">' + t.note + "</td></tr>" : "");
+      }).join("") + "</tbody></table>";
+    h += '<div class="kv-row" style="margin-top:14px"><button class="switch" data-act="tier-hidden" aria-checked="' + state.tierHidden +
+      '" aria-label="显示隐藏档位"><i></i></button><span class="t-caption">显示 large-v1 / large-v2（默认不露出）</span></div>';
+    h += '<p class="t-caption" style="margin-top:14px">已下载判定：本地路径看 model.bin；Hugging Face 布局看 snapshots/&lt;hash&gt;/model.bin。' +
+      "检测到可用的本地模型后不会再联网下载。</p>";
+    return h;
+  }
+  function formTransLocal(cat) {
+    var L = D.LOCAL_DIR;
+    var h = formTop("本地模型目录", "已经下过模型的话，填目录就行，不用重新下载", state.rescan ? "已重扫" : "3 个可用");
+    h += '<div class="field"><label>本地模型目录</label>' +
+      '<input id="localDir" type="text" value="' + esc(state.localDir) + '" aria-label="本地模型目录"></div>' +
+      '<div class="kv-row" style="margin-top:12px">' +
+      '<button class="btn btn-outline btn-sm" data-act="local-save">保存并重新扫描</button>' +
+      '<button class="btn btn-quiet btn-sm" data-act="local-reset">恢复默认</button>' +
+      '<span class="t-caption">保存时会校验目录存在，并立刻重扫</span></div>';
+    h += '<div class="sub-head">检测到的模型</div>' +
+      '<table class="rec-table"><thead><tr><th>名称（归一化后）</th><th>来源</th><th>体积</th><th>状态</th><th>路径</th></tr></thead><tbody>' +
+      L.found.map(function (f) {
+        return "<tr><td>" + f.name + "</td><td>" + f.from + "</td><td>" + f.size + "</td>" +
+          '<td><span class="chip ' + (f.ok ? "ok" : "warn") + '">' + (f.ok ? "可用" : "不完整") + "</span></td>" +
+          '<td class="num t-caption">' + esc(f.path) + "</td></tr>" +
+          (f.why ? '<tr><td colspan="5" class="t-caption">' + f.why + "（不完整的目录也会列出来，否则无从判断）</td></tr>" : "");
+      }).join("") + "</tbody></table>";
+    h += '<div class="sub-head">实际检查路径</div>' +
+      '<div class="kv-row"><button class="btn btn-quiet btn-sm" data-act="scan-toggle" aria-expanded="' + state.scanOpen + '">' +
+      (state.scanOpen ? "收起" : "展开") + "（" + L.paths.length + " 条）</button>" +
+      '<span class="t-caption">「放好了却显示未下载」时，这里是唯一的排查线索</span></div>' +
+      (state.scanOpen ? '<ul class="paths">' + L.paths.map(function (p) {
+        return "<li>" + (p.ok ? "✓ " : "✗ ") + esc(p.p) + "</li>";
+      }).join("") + "</ul>" : "");
+    h += '<p class="t-caption" style="margin-top:14px">目录名会归一化：whisper-base → base、faster-whisper-large-v3-turbo-ct2 → large-v3-turbo、' +
+      "models--Org--Name → Name；认不出来的原样保留，当作自定义模型。解析优先级：已存在目录 &gt; 本地就绪模型 &gt; 自定义登记 &gt; 内置映射。</p>";
+    return h;
+  }
+  function formTransCustom(cat) {
+    var h = formTop("自定义模型", "登记后自动出现在档位下拉里", state.customModels.length + " 条登记");
+    h += state.customModels.length
+      ? '<table class="rec-table"><thead><tr><th>名称</th><th>目标</th><th>类型</th><th></th></tr></thead><tbody>' +
+        state.customModels.map(function (m) {
+          return "<tr><td>" + esc(m.name) + '</td><td class="num t-caption">' + esc(m.target) + "</td><td>" + m.kind + "</td>" +
+            '<td><a class="link-quiet t-caption" data-act="custom-del" data-id="' + m.id + '">删除</a></td></tr>';
+        }).join("") + "</tbody></table>"
+      : '<p class="t-meta">还没有登记自定义模型。</p>';
+    h += '<div class="sub-head">新增一条</div>' +
+      '<div class="form-grid">' +
+      '<div class="field"><label>名称（会出现在档位下拉里）</label><input id="customName" type="text" placeholder="如 large-v3-int8" aria-label="自定义模型名称"></div>' +
+      '<div class="field"><label>目标（Hugging Face repo_id 或本地路径）</label><input id="customTarget" type="text" placeholder="如 Systran/faster-whisper-small 或 D:\\模型\\xxx" aria-label="自定义模型目标"></div>' +
+      "</div>" +
+      '<div class="kv-row" style="margin-top:12px"><button class="btn btn-outline btn-sm" data-act="custom-add">登记</button>' +
+      '<span class="t-caption">登记不会下载任何东西，只告诉书童去哪找</span></div>';
+    return h;
+  }
+  function formTransGpu(cat) {
+    var g = D.GPU[state.gpu];
+    var h = formTop("GPU 运行库", "当前实际用的设备，以及回退原因", g.device);
+    h += '<div class="notice ' + (g.tone === "ok" ? "info" : "warn") + '"><span>' + g.reason + "</span></div>";
+    h += '<div class="kv" style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0">' +
+      g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>";
+    h += '<div class="sub-head">运行库检查</div>' +
+      '<table class="rec-table"><thead><tr><th>文件</th><th>结果</th></tr></thead><tbody>' +
+      g.dll.map(function (d) {
+        return "<tr><td>" + d[0] + '</td><td><span class="chip ' + (d[1] ? "ok" : "danger") + '">' + (d[1] ? "已找到" : "未找到") + "</span></td></tr>";
+      }).join("") + "</tbody></table>";
+    if (g.missing.length) {
+      h += '<div class="sub-head">怎么装</div>' + notes([
+        "点「" + D.GPU.pack + "」，把解压出来的 DLL 放到下面任一位置：",
+        D.GPU.places[0], D.GPU.places[1], D.GPU.places[2],
+        "装完必须点「重新检测」，否则界面显示 GPU 而实际仍用 CPU。"
+      ]);
+    }
+    h += '<div class="kv-row" style="margin-top:14px">' +
+      '<button class="btn btn-outline btn-sm" data-act="device-recheck">重新检测</button>' +
+      (g.missing.length ? '<button class="btn btn-outline btn-sm" data-act="gpu-pack">' + D.GPU.pack + "</button>" : "") +
+      '<span class="t-caption">' + D.GPU.recheckNote + "</span></div>";
+    return h;
+  }
+  function formTrans(cat, it) {
+    if (it.kind === "trans-engine") return formTransEngine(cat);
+    if (it.kind === "trans-tiers") return formTransTiers(cat);
+    if (it.kind === "trans-local") return formTransLocal(cat);
+    if (it.kind === "trans-custom") return formTransCustom(cat);
+    return formTransGpu(cat);
+  }
+
+  /* 下载配置：逐平台凭据 + 独立全局代理；不提供后端不存在的画质 / 目录 / 重试 / 并发 */
+  function formDownload(cat, it) {
+    if (it.kind === "dl-proxy") {
+      var p = state.proxy;
+      var h = formTop("网络代理", "全局只有一个，不是按平台配置", p.on ? "已开启" : "已关闭");
+      h += '<div class="kv-row"><button class="switch" data-act="proxy-toggle" aria-checked="' + p.on + '" aria-label="代理开关"><i></i></button>' +
+        '<span class="t-caption">' + (p.on ? "已开启" : "已关闭") + "</span></div>" +
+        '<div class="field" style="margin-top:14px"><label>代理地址</label>' +
+        '<input id="proxyAddr" type="text" value="' + esc(p.addr) + '" placeholder="http://127.0.0.1:7890" aria-label="代理地址"' +
+        (p.on ? "" : " disabled") + "></div>" +
+        '<div class="kv-row" style="margin-top:12px"><button class="btn btn-outline btn-sm" data-act="proxy-save">保存</button>' +
+        '<span class="t-caption">当前实际生效：<b>' + (p.on ? esc(p.addr) : "未启用") + "</b>（来源：" + (p.on ? D.PROXY.source : "—") + "）</span></div>";
+      h += '<div class="sub-head">影响范围</div>' + notes(D.PROXY.scope) +
+        '<p class="t-caption" style="margin-top:10px">' + D.PROXY.priority + "</p>";
+      return h;
+    }
+    if (it.kind === "dl-none") {
+      return formTop(it.nm, "不需要任何登录凭证", "无需凭据") +
+        '<div class="notice info"><span>' + it.need + "</span></div>";
+    }
+    var saved = state.cookie[it.id];
+    var badge = it.cookie === "required" ? '<span class="chip danger">Cookie 必需</span>'
+      : it.cookie === "dead" ? '<span class="chip warn">Cookie 暂不生效</span>'
+      : '<span class="chip">Cookie 可选</span>';
+    var h = '<div class="form-top"><div><h2>' + it.nm + '</h2><p class="t-caption">这一平台要不要登录凭证</p></div>' +
+      '<span class="form-badges">' + badge + (it.proxy ? ' <span class="chip warn">必须代理</span>' : "") + "</span></div>";
+    h += '<div class="notice ' + (it.cookie === "required" ? "danger" : it.cookie === "dead" ? "warn" : "info") + '"><span>' + it.need + "</span></div>";
+    h += '<div class="field" style="margin-top:14px"><label>Cookie（name=value; name=value）</label>' +
+      '<input id="cookieInput" type="password" value="' + (saved ? "············" : "") + '" placeholder="' +
+      (it.cookie === "dead" ? "保存了也不会生效" : "粘贴后保存") + '" aria-label="Cookie"' +
+      (it.cookie === "dead" ? " disabled" : "") + "></div>" +
+      '<div class="kv-row" style="margin-top:12px">' +
+      (it.cookie === "dead" ? "" : '<button class="btn btn-outline btn-sm" data-act="cookie-save" data-id="' + it.id + '">保存</button>') +
+      (saved ? '<button class="btn btn-quiet btn-sm" data-act="cookie-del" data-id="' + it.id + '">删除已保存的 Cookie</button>' : "") +
+      '<span class="t-caption">' + (saved ? saved : "未配置") + "</span></div>";
+    h += '<div class="sub-head">怎么拿到（' + it.fields + "）</div>" +
+      '<div class="kv-row"><button class="btn btn-quiet btn-sm" data-act="cookie-help" data-id="' + it.id + '" aria-expanded="' +
+      !!state.cookieOpen[it.id] + '">' + (state.cookieOpen[it.id] ? "收起步骤" : "展开步骤") + "</button>" +
+      '<span class="t-caption">通用前置：用 Chrome / Edge 登录该网站（建议小号）→ F12 → Application → Cookies → 选中该域名</span></div>' +
+      (state.cookieOpen[it.id] || !saved
+        ? '<ol class="steps">' + it.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("") + "</ol>"
+        : "");
+    if (it.privacy) h += '<div class="sub-head">隐私</div><p class="t-caption">' + it.privacy + "</p>";
+    return h;
+  }
+
+  function formGeneric(cat, item) {
+    var form = formTop(item.nm, cat.sub, "共 " + cat.list.length + " 项") +
+      '<div class="form-grid">' + item.fields.map(fieldRow).join("") + "</div>" +
+      '<div class="key-note">书童不在前端保存任何密钥，也不通过环境变量注入。团队版请在管理端配置后统一下发。</div>';
+    if (state.cat === "knowledge") {
+      form += '<div class="sub-head">最近导出</div><table class="rec-table"><thead><tr><th>时间</th><th>笔记</th><th>内容</th><th>结果</th></tr></thead><tbody>' +
+        D.EXPORTS.map(function (r) {
+          return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td></tr>";
+        }).join("") + "</tbody></table>";
+    }
+    return form;
+  }
+
   function pageSet() {
     var cat = D.SETTINGS[state.cat];
     var item = null;
@@ -581,34 +1011,26 @@
     }).join("");
     var list = cat.list.map(function (it) {
       return '<button data-act="set-item" data-item="' + it.id + '" aria-current="' + (item && it.id === item.id) + '">' +
-        '<span class="nm">' + it.nm + '</span><span class="sub">' + it.sub + "</span></button>";
+        '<span class="nm">' + it.nm + '</span><span class="sub">' + itemSub(it) + "</span></button>";
     }).join("");
     var form;
     if (cat.about) {
-      form = '<div class="form-top"><div><h2>关于</h2><p class="t-caption">' + cat.sub + "</p></div></div>" +
+      form = formTop("关于", cat.sub, "") +
         [["版本", "1.0.0"], ["许可", "SIL OFL 1.1（字体）· 项目许可见 LICENSE"], ["仓库", "leileistart/BiliNote-Optimized"],
          ["署名", "书童 Pageboy"], ["问题与建议", "GitHub Issues"]].map(function (r) {
           return '<div class="about-row"><b>' + r[0] + "</b><span>" + r[1] + "</span></div>";
         }).join("");
+    } else if (cat.kind === "providers") {
+      form = item.kind === "provider-candidates" ? formCandidates(cat) : formProvider(cat, item);
+    } else if (cat.kind === "transcriber") {
+      form = formTrans(cat, item);
+    } else if (cat.kind === "download") {
+      form = formDownload(cat, item);
     } else {
-      form = '<div class="form-top"><div><h2>' + item.nm + '</h2><p class="t-caption">' + cat.sub + "</p></div>" +
-        '<span class="t-micro">共 ' + cat.list.length + " 项</span></div>" +
-        '<div class="form-grid">' + item.fields.map(fieldRow).join("") + "</div>" +
-        '<div class="key-note">书童不在前端保存任何密钥，也不通过环境变量注入。团队版请在管理端配置后统一下发。</div>' +
-        '<div style="display:flex;align-items:center;gap:14px;margin-top:var(--field)">' +
-        '<button class="switch" data-act="toggle-enable" aria-checked="true" aria-label="启用"><i></i></button>' +
-        '<span class="t-caption">启用该项</span>' +
-        '<a class="link-quiet t-caption" style="margin-left:auto" data-act="delete-item">删除该供应商</a></div>';
-      if (state.cat === "knowledge") {
-        form += '<div class="sub-head">最近导出</div><table class="rec-table"><thead><tr><th>时间</th><th>笔记</th><th>内容</th><th>结果</th></tr></thead><tbody>' +
-          D.EXPORTS.map(function (r) {
-            return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td></tr>";
-          }).join("") + "</tbody></table>";
-      }
+      form = formGeneric(cat, item);
     }
     return '<div class="lib-head"><div><h1>设置</h1><p class="stat">配置只存在这台机器上。</p></div></div>' +
-      '<div class="set-wrap"><div class="set-cats"><div class="cat-title">设置</div>' +
-      '<div class="cat-note">配置只存在这台机器上。</div>' + cats + "</div>" +
+      '<div class="set-wrap"><div class="set-cats">' + cats + "</div>" +
       '<div class="set-list">' + (list || '<div class="cat-note" style="padding:18px">本组没有可选项</div>') + "</div>" +
       '<div class="set-form">' + form +
       '<div class="set-save"><span class="t-caption">' + (state.dirty ? "有 " + state.dirty + " 处未保存的改动" : "全部已保存") + "</span>" +
@@ -639,41 +1061,148 @@
   function openDialog(html) { $("#dialogBox").innerHTML = html; $("#dialog").setAttribute("data-open", "true"); }
   function closeDialog() { $("#dialog").setAttribute("data-open", "false"); }
 
+  /* 抽屉重绘时保持滚动位置，避免每改一项就跳回顶部 */
+  function reSheet(html) {
+    var panel = $("#sheetPanel"), keep = panel ? panel.scrollTop : 0;
+    openSheet(html);
+    if (panel) panel.scrollTop = keep;
+  }
+
   function openDufa() {
-    var d = state.dufa;
+    var d = state.dufa, dep = curDepth();
+    var longVideo = EP.durSec >= 1500;
+    var audio = state.platform === "小宇宙";
+
+    var models = modelOptions();
+    var modelSel = '<div class="field"><select id="dufaModel" aria-label="模型">' + models.map(function (m) {
+      return '<option value="' + m.v + '"' + (m.v === d.model ? " selected" : "") + ">" + m.label + "</option>";
+    }).join("") + "</select></div>" +
+      (models.length ? "" : '<p class="t-caption">没有已启用的模型：到「设置 → 模型供应商」启用一个模型。</p>');
+
     var types = D.STYLE_TYPES.map(function (t) {
       return '<button class="choice" data-act="dufa-type" data-v="' + t.v + '" aria-pressed="' + (d.type === t.v) + '">' +
         '<span class="nm">' + t.label + (t.primary ? "" : '<span class="bd">更多</span>') + "</span>" +
         '<span class="ds">' + t.desc + "</span></button>";
     }).join("");
+
+    /* 深度：标签给基准区间，副标题给「本篇预计字数」与密度要求；两者打架时直接说 */
     var depths = D.DEPTHS.map(function (t) {
-      return '<button class="choice" data-act="dufa-depth" data-v="' + t.v + '" aria-pressed="' + (d.depth === t.v) + '">' +
-        '<span class="nm">' + t.label + '</span><span class="ds">' + t.range + "</span></button>";
+      var e = depthEst(t), thin = e.need > e.hi;
+      return '<button class="choice choice-row" data-act="dufa-depth" data-v="' + t.v + '" aria-pressed="' + (d.depth === t.v) + '">' +
+        '<span class="nm">' + t.label + '<span class="rg">' + t.range + "</span></span>" +
+        '<span class="ds">本篇约 ' + fmt(e.lo) + "~" + fmt(e.hi) + " 字</span>" +
+        (thin ? '<span class="ds ds-warn">密度下限要 ' + fmt(e.need) + " 字，篇幅上沿给不到</span>" : "") +
+        "</button>";
     }).join("");
+
+    /* 笔记内容：按平台与深度配额置灰，禁用原因直接写在页面上 */
+    var reasons = {};
+    if (state.platform === "本地文件") reasons.link = "本地文件没有原片链接";
+    if (state.platform === "小红书") reasons.link = "小红书图文不生成时间戳跳转";
+    if (audio) reasons.screenshot = "纯音频没有画面可截图";
+    if (dep.quota === 0) reasons.screenshot = "精简档不插图（截图配额 0 张）";
     var fmts = D.FORMATS.map(function (f) {
-      var off = (state.platform === "本地文件" && f.v === "link") || (state.platform === "小宇宙" && f.v === "screenshot");
+      var off = !!reasons[f.v];
       return '<button class="opt" data-act="dufa-format" data-v="' + f.v + '" aria-checked="' + !!d.formats[f.v] + '"' +
         (off ? ' aria-disabled="true"' : "") + ">" + f.label + "</button>";
     }).join("");
-    var reasons = [];
-    if (state.platform === "本地文件") reasons.push("「原片跳转」本地文件没有原片链接");
-    if (state.platform === "小宇宙") reasons.push("「原片截图」纯音频没有画面可截图");
-    openSheet(sheetHead("读法", "只影响笔记，不动原文；默认值已经够用") +
-      '<div class="sub-head">模型</div>' +
-      '<div class="field"><select id="dufaModel" aria-label="模型">' + D.MODELS.map(function (m, i) {
-        return "<option" + (i === d.model ? " selected" : "") + ">" + m + "</option>";
-      }).join("") + "</select></div>" +
+    var reasonList = Object.keys(reasons).map(function (k) {
+      var label = D.FORMATS.filter(function (f) { return f.v === k; })[0].label;
+      return "<li>「" + label + "」" + reasons[k] + "</li>";
+    }).join("");
+
+    var tiers = D.TIERS.map(function (t) {
+      return '<button class="choice" data-act="dufa-tier" data-v="' + t.v + '" aria-pressed="' + (d.tier === t.v) + '">' +
+        '<span class="nm">' + t.label + '</span><span class="ds">' + t.desc + "</span></button>";
+    }).join("");
+
+    var quals = D.QUALITY.map(function (t) {
+      return '<button class="choice" data-act="dufa-quality" data-v="' + t.v + '" aria-pressed="' + (d.quality === t.v) + '">' +
+        '<span class="nm">' + t.label + '</span><span class="ds">' + t.desc + "</span></button>";
+    }).join("");
+
+    var grids = [[1, 1], [2, 2], [2, 3], [3, 3]];
+    var gridSel = '<div class="field"><label>拼图网格</label><select id="dufaGrid" aria-label="拼图网格">' +
+      grids.map(function (g) {
+        var v = g[0] + "x" + g[1];
+        return '<option value="' + v + '"' + (d.grid[0] + "x" + d.grid[1] === v ? " selected" : "") + ">" +
+          g[0] + " × " + g[1] + "（" + (g[0] * g[1]) + " 帧）</option>";
+      }).join("") + "</select></div>";
+
+    var video = '<div class="kv-row"><button class="switch" data-act="dufa-video" aria-checked="' + d.video + '"' +
+      (audio ? ' aria-disabled="true"' : "") + ' aria-label="视频理解"><i></i></button>' +
+      '<span class="kv-text"><b>视频理解</b><span class="t-caption">把抽帧拼图交给模型辅助总结，与「原片截图」互不依赖</span></span></div>' +
+      (audio ? '<p class="t-caption">小宇宙是纯音频内容，没有画面可供分析。</p>' : "") +
+      (d.video && !audio
+        ? '<div class="form-grid" style="margin-top:10px">' +
+          '<div class="field"><label>抽帧间隔（1~30 秒）</label>' +
+          '<input id="dufaInterval" type="number" min="1" max="30" value="' + d.videoInterval + '" aria-label="抽帧间隔"></div>' +
+          gridSel + "</div>"
+        : "");
+
+    /* 转写策略：四项都是下拉，取值与后端校验一一对应 */
+    var effEngine = d.engine || state.trans.engine;
+    var local = engineLocal(effEngine);
+    var eo = engineOf(effEngine);
+    var engineSel = '<div class="field"><label>转写引擎</label><select id="dufaEngine" aria-label="转写引擎">' +
+      '<option value=""' + (!d.engine ? " selected" : "") + ">跟随全局（" + engineLabel(state.trans.engine) + "）</option>" +
+      D.ENGINES.map(function (e) {
+        return '<option value="' + e.v + '"' + (d.engine === e.v ? " selected" : "") + ">" + e.label + "</option>";
+      }).join("") + "</select></div>";
+    var sizeSel = '<div class="field"><label>模型档位</label><select id="dufaSize" aria-label="模型档位"' +
+      (local ? "" : " disabled") + ">" +
+      '<option value=""' + (!d.size ? " selected" : "") + ">跟随全局（" + state.trans.size + "）</option>" +
+      tierOptions().map(function (o) {
+        return '<option value="' + o.v + '"' + (d.size === o.v ? " selected" : "") + ">" + o.label + "</option>";
+      }).join("") + "</select></div>";
+    var deviceSel = '<div class="field"><label>转写设备</label><select id="dufaDevice" aria-label="转写设备"' +
+      (local ? "" : " disabled") + ">" +
+      D.DEVICES.map(function (x) {
+        return '<option value="' + x.v + '"' + (d.device === x.v ? " selected" : "") + ">" + x.label + "</option>";
+      }).join("") + "</select></div>";
+    var langSel = '<div class="field"><label>语言</label><select id="dufaLang" aria-label="语言"' +
+      (local ? "" : " disabled") + ">" +
+      D.LANGS.map(function (x) {
+        return '<option value="' + x.v + '"' + (d.lang === x.v ? " selected" : "") + ">" + x.label + "</option>";
+      }).join("") + "</select></div>";
+
+    var chosenSize = d.size || state.trans.size;
+    var st = tierState(chosenSize);
+    var meta = D.WHISPER_TIERS.filter(function (t) { return t.v === chosenSize; })[0];
+    var sizeWarn = "";
+    if (local && st && st.state !== "ready") {
+      sizeWarn = '<div class="notice warn" style="margin-top:10px"><span>「' + chosenSize + "」" + TIER_STATE_LABEL[st.state] +
+        (meta && meta.size !== "—" ? "（" + meta.size + "）" : "") +
+        (st.state === "failed" && st.error ? "：" + st.error : "") +
+        "。首次转写会先下载它，网络差时容易中断。</span>" +
+        '<button class="btn btn-outline btn-sm" data-act="dufa-online">改用在线引擎</button></div>';
+    }
+
+    reSheet(sheetHead("读法", "只影响这一篇；留空的项跟随「设置」里的全局值") +
+      '<div class="sub-head">模型</div>' + modelSel +
       '<div class="sub-head">笔记类型</div><div class="choice-grid">' + types + "</div>" +
-      '<div class="sub-head">笔记深度</div><div class="choice-grid three">' + depths + "</div>" +
+      '<div class="sub-head">笔记深度</div><div class="choice-grid one">' + depths + "</div>" +
+      '<p class="t-caption" style="margin-top:8px">篇幅按时长放大：超过 16 分钟后按 √(时长 ÷ 16) 放大，最多 3 倍。本篇 ' +
+      EP.dur + "，放大约 " + scaleOf(EP.durSec).toFixed(2) + " 倍。</p>" +
       '<div class="sub-head">笔记内容</div><div class="opt-row">' + fmts + "</div>" +
-      (reasons.length ? '<ul class="reason-list">' + reasons.map(function (r) { return "<li>" + r + "</li>"; }).join("") + "</ul>" : "") +
-      '<div class="sub-head">转写策略（跟随全局，可单任务覆盖）</div>' +
-      '<div class="form-grid">' + D.TRANSCRIBE.map(function (t) {
-        return '<div class="field"><label>' + t[0] + '</label><input type="text" value="' + t[1] + '" aria-label="' + t[0] + '"></div>';
-      }).join("") + "</div>" +
+      (reasonList ? '<ul class="reason-list">' + reasonList + "</ul>" : "") +
+      '<p class="t-caption" style="margin-top:8px">「原片截图」的张数随深度自动控制：精简 0 张 / 标准 6 张 / 详细 12 张。</p>' +
+      (longVideo
+        ? '<div class="sub-head">长视频质量档</div><div class="choice-grid three">' + tiers + "</div>" +
+          '<p class="t-caption" style="margin-top:8px">本篇超过 25 分钟，走分层摘要管线（章节卡 → 线索 → 成稿）。这一项决定章节卡的细致程度，与「笔记深度」是两件事：深度管篇幅，质量档管分章。</p>'
+        : '<p class="t-caption" style="margin-top:14px">本篇不到 25 分钟，不走长视频管线，「长视频质量档」不生效。</p>') +
+      '<div class="sub-head">下载质量</div><div class="choice-grid three">' + quals + "</div>" +
+      '<div class="sub-head">视频理解</div>' + video +
+      '<div class="sub-head">转写策略</div>' +
+      '<p class="t-caption" style="margin:0 0 10px">只影响本次任务；留空则跟随「设置 → 音频转写配置」的全局值。改引擎不会改笔记风格。</p>' +
+      '<div class="form-grid">' + engineSel + sizeSel + deviceSel + langSel + "</div>" +
+      (eo ? '<p class="t-caption" style="margin-top:8px">' + eo.dep + "。适合：" + eo.scene + "。</p>" : "") +
+      (!local ? '<p class="t-caption">在线引擎由服务商自动识别语言；模型档位与设备只对本地 Whisper 生效，已置灰。</p>' : "") +
+      sizeWarn +
       '<div class="sub-head">备注</div>' +
       '<div class="field"><input type="text" value="' + esc(d.extras) + '" placeholder="会追加到 Prompt 末尾" aria-label="备注"></div>' +
-      '<p class="t-caption" style="margin-top:18px">参数不铺开在首屏；改完这里，生成页的胶囊会同步。</p>');
+      '<div class="sheet-foot"><span class="t-caption">默认值与真实表单一致：格式默认仅正文、下载质量均衡、视频理解关闭。</span>' +
+      '<button class="btn btn-outline btn-sm" data-act="dufa-reset">恢复默认</button></div>');
   }
   function openTranscript() {
     var q = state.trQuery.trim().toLowerCase();
@@ -768,7 +1297,7 @@
   }
   function syncSwitcher() {
     var map = { page: state.page, mode: state.mode, task: state.taskState, failkey: state.failKey,
-      libview: state.libview, src: state.srcOverride };
+      libview: state.libview, src: state.srcOverride, srcskip: state.srcSkip, gpu: state.gpu };
     $$("[data-sw]").forEach(function (g) {
       var k = g.getAttribute("data-sw");
       $$("button", g).forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === map[k])); });
@@ -848,12 +1377,29 @@
         else { state.taskState = "running"; render(); toast("已提交 · 解析链接"); }
         break;
       case "device-toggle": state.deviceOpen = !state.deviceOpen; render(); break;
-      case "device-recheck": toast("已重新检测 · GPU 加速可用"); break;
+      case "device-recheck": state.gpu = "ok"; render(); toast("已重新检测 · GPU 加速可用"); break;
+      case "gpu-pack": toast("开始下载 GPU 加速包（演示稿不下载任何文件）"); break;
       case "clear-upload": state.genUpload = ""; render(); break;
       case "fix-platform": state.platform = state.genMismatch; state.genMismatch = ""; render(); toast("平台已更正"); break;
       case "dufa": openDufa(); break;
       case "dufa-type": state.dufa.type = el.getAttribute("data-v"); openDufa(); break;
       case "dufa-depth": state.dufa.depth = el.getAttribute("data-v"); openDufa(); break;
+      case "dufa-tier": state.dufa.tier = el.getAttribute("data-v"); openDufa(); break;
+      case "dufa-quality": state.dufa.quality = el.getAttribute("data-v"); openDufa(); break;
+      case "dufa-video":
+        if (el.getAttribute("aria-disabled") === "true") { toast("纯音频没有画面可供分析"); break; }
+        state.dufa.video = !state.dufa.video; openDufa(); break;
+      case "dufa-online":
+        state.dufa.engine = "bcut"; state.dufa.size = ""; state.dufa.device = "auto";
+        openDufa(); toast("已改用必剪（在线）· 不需要下载模型"); break;
+      case "dufa-reset":
+        state.dufa = {
+          model: "deepseek-chat", type: "general", depth: "standard",
+          formats: { toc: false, summary: false, link: false, screenshot: false },
+          quality: "medium", tier: "standard", video: false, videoInterval: D.VIDEO.interval,
+          grid: D.VIDEO.grid.slice(), extras: "", engine: "", size: "", device: "auto", lang: "auto"
+        };
+        openDufa(); toast("已恢复默认读法"); break;
       case "dufa-format":
         if (el.getAttribute("aria-disabled") === "true") { toast("该选项在当前平台不可用"); break; }
         var fv = el.getAttribute("data-v");
@@ -868,7 +1414,7 @@
         else toast("已在后台继续下载转写模型");
         break;
       case "fail-secondary":
-        if (state.failKey === "model") { state.cat = "trans"; state.item = "fw"; goPage("set"); }
+        if (state.failKey === "model") { state.cat = "trans"; state.item = "tiers"; goPage("set"); }
         else { state.taskState = "running"; state.progress = 0; render(); toast("已从头重来"); }
         break;
       case "open-tasks": openTasks(); break;
@@ -886,10 +1432,12 @@
         break;
       case "copy": toast("已复制笔记 · " + fmt(EP.chars) + " 字"); break;
       case "export": state.exportOpen = !state.exportOpen; state.moreOpen = false; syncPops(); break;
-      case "export-note": state.exportOpen = false; render(); toast("导出笔记 · " + EP.title + "-笔记.md"); break;
-      case "export-src": state.exportOpen = false; render(); toast("导出原文 · " + EP.title + "-原文.md"); break;
+      case "export-note": state.exportOpen = false; render(); toast("导出笔记 · " + safeFile(curDoc().t) + "-笔记.md"); break;
+      case "export-src": state.exportOpen = false; render(); toast("导出原文 · " + safeFile(curDoc().t) + "-原文.md"); break;
       case "export-vault": state.exportOpen = false; render(); toast("已加入知识库 · 笔记 + 原文"); break;
       case "export-dir": state.exportOpen = false; state.moreOpen = false; render(); openResultDir(); break;
+      case "src-sheet": openSrcSheet(); break;
+      case "deeper": state.dufa.depth = "deep"; toast("已按「详细」重写 · 会新增一个版本，不覆盖当前版本"); break;
       case "copy-path": closeDialog(); toast("路径已复制"); break;
       case "open-transcript": openTranscript(); break;
       case "open-chat": openChat(); break;
@@ -905,7 +1453,8 @@
       case "filter": state.filter = el.getAttribute("data-v"); state.lpage = 1; render(); break;
       case "lib-clear":
         state.keyword = ""; state.filter = "all"; state.lplatform = "all"; state.ltype = "all";
-        state.ldepth = "all"; state.lrange = "all"; state.lpage = 1; render(); break;
+        state.ldepth = "all"; state.lrange = "all"; state.ltag = "all"; state.lcol = "all";
+        state.lpage = 1; render(); break;
       case "page-prev": state.lpage = Math.max(1, state.lpage - 1); render(); break;
       case "page-next": state.lpage = state.lpage + 1; render(); break;
       case "fav":
@@ -924,7 +1473,27 @@
         break;
       case "batch-export":
         toast("批量导出 " + Object.keys(state.selected).filter(function (k) { return state.selected[k]; }).length + " 篇 · 笔记 + 原文"); break;
-      case "batch-tag": toast("批量加标签（演示稿不写入数据）"); break;
+      case "batch-tag":
+        var tids = Object.keys(state.selected).filter(function (k) { return state.selected[k]; });
+        if (!tids.length) { toast("还没有勾选笔记"); break; }
+        openDialog('<h2 class="t-title-m">给 ' + tids.length + " 篇加标签</h2>" +
+          '<p class="t-meta" style="margin:8px 0 16px">标签会写进笔记库，列表、搜索与筛选都能用。</p>' +
+          '<div class="field"><label>标签（多个用空格或逗号分开）</label>' +
+          '<input id="batchTagInput" type="text" placeholder="如 精读 待整理" aria-label="标签"></div>' +
+          '<div style="display:flex;justify-content:flex-end;gap:12px;margin-top:18px">' +
+          '<button class="btn btn-outline" data-act="close-dialog">取消</button>' +
+          '<button class="btn btn-solid" data-act="batch-tag-yes">加上</button></div>'); break;
+      case "batch-tag-yes":
+        var rawTags = ($("#batchTagInput") || { value: "" }).value.split(/[\s,，、]+/).filter(Boolean);
+        if (!rawTags.length) { toast("先写一个标签"); break; }
+        var hit = 0;
+        D.LIB.forEach(function (it) {
+          if (!state.selected[it.id]) return;
+          hit++;
+          rawTags.forEach(function (t) { if (it.tags.indexOf(t) < 0) it.tags.push(t); });
+        });
+        closeDialog(); state.batch = false; state.selected = {}; render();
+        toast("已给 " + hit + " 篇加上标签：" + rawTags.join("、")); break;
       case "batch-delete":
         var n = Object.keys(state.selected).filter(function (k) { return state.selected[k]; }).length;
         if (!n) { toast("还没有勾选笔记"); break; }
@@ -951,13 +1520,89 @@
         state.cat = el.getAttribute("data-cat");
         var c = D.SETTINGS[state.cat]; state.item = c.list.length ? c.list[0].id : null; render(); break;
       case "set-item": state.item = el.getAttribute("data-item"); render(); break;
+      case "prov-enable":
+        var pid = el.getAttribute("data-id");
+        D.PROVIDERS.forEach(function (p) { if (p.id === pid) p.enabled = !p.enabled; });
+        state.dirty++; render(); break;
+      case "model-toggle":
+        var mp = state.provModels[el.getAttribute("data-id")] || [];
+        var mi = +el.getAttribute("data-i");
+        if (mp[mi]) mp[mi].on = !mp[mi].on;
+        state.dirty++; render(); break;
+      case "model-del":
+        var dp = state.provModels[el.getAttribute("data-id")] || [];
+        dp.splice(+el.getAttribute("data-i"), 1);
+        state.dirty++; render(); toast("已删除模型"); break;
+      case "model-add":
+        var ap = el.getAttribute("data-id");
+        var nmv = ($("#newModel") || { value: "" }).value.trim();
+        if (!nmv) { toast("先写模型名"); break; }
+        (state.provModels[ap] = state.provModels[ap] || []).push({ name: nmv, on: true, ctx: "32K" });
+        state.newModel = ""; state.dirty++; render(); toast("已添加模型 · " + nmv); break;
+      case "prov-test":
+        var tid = el.getAttribute("data-id");
+        var prov = D.PROVIDERS.filter(function (p) { return p.id === tid; })[0];
+        var okT = !prov.broken && (!!prov.key || prov.id === "ollama");
+        state.testResult[tid] = okT
+          ? { ok: true, text: "连接成功 · " + ((state.provModels[tid] || [])[0] || {}).name + " 可用（演示稿不真的发请求）" }
+          : { ok: false, text: prov.broken ? "地址无效：base_url 只有 https://，请求发不出去。" : "缺少 API Key。" };
+        render(); break;
+      case "tier-dl":
+        var tv = el.getAttribute("data-v"), ts = tierState(tv);
+        if (ts) { ts.state = "downloading"; ts.error = ""; }
+        render(); toast("开始下载 " + tv + "（演示稿不下载任何文件）");
+        setTimeout(function () {
+          var s2 = tierState(tv);
+          if (s2) { s2.state = "ready"; if (state.page === "set") render(); }
+        }, 2600);
+        break;
+      case "tier-hidden": state.tierHidden = !state.tierHidden; render(); break;
+      case "local-save":
+        var dir = ($("#localDir") || { value: state.localDir }).value.trim();
+        if (!dir) { toast("先填目录"); break; }
+        state.localDir = dir; state.rescan++; state.dirty = 0; render();
+        toast("已保存并重新扫描 · 检测到 " + D.LOCAL_DIR.found.filter(function (f) { return f.ok; }).length + " 个可用模型"); break;
+      case "local-reset": state.localDir = D.LOCAL_DIR.defaultValue; state.rescan++; render(); toast("已恢复默认目录"); break;
+      case "scan-toggle": state.scanOpen = !state.scanOpen; render(); break;
+      case "custom-add":
+        var cn = ($("#customName") || { value: "" }).value.trim();
+        var ct = ($("#customTarget") || { value: "" }).value.trim();
+        if (!cn || !ct) { toast("名称和目标都要填"); break; }
+        state.customModels.push({
+          id: "c" + state.customModels.length + Date.now(), name: cn, target: ct,
+          kind: /^[\w.-]+\/[\w.-]+$/.test(ct) ? "HF repo_id" : "本地路径"
+        });
+        render(); toast("已登记 · " + cn); break;
+      case "custom-del":
+        var cid = el.getAttribute("data-id");
+        state.customModels = state.customModels.filter(function (m) { return m.id !== cid; });
+        render(); toast("已删除登记"); break;
+      case "proxy-toggle": state.proxy.on = !state.proxy.on; render(); break;
+      case "proxy-save":
+        var pa = ($("#proxyAddr") || { value: state.proxy.addr }).value.trim();
+        state.proxy.addr = pa; state.dirty = 0; render();
+        toast("已保存代理 · 当前实际生效：" + (state.proxy.on ? pa : "未启用")); break;
+      case "cookie-save":
+        var ck = el.getAttribute("data-id");
+        var cv = ($("#cookieInput") || { value: "" }).value;
+        state.cookie[ck] = "已配置（" + cv.length + " 字符）";
+        state.dirty = 0; render(); toast("已保存 Cookie · 重新生成笔记即可生效"); break;
+      case "cookie-del":
+        delete state.cookie[el.getAttribute("data-id")];
+        render(); toast("已删除保存的 Cookie"); break;
+      case "cookie-help":
+        var ch = el.getAttribute("data-id");
+        state.cookieOpen[ch] = !state.cookieOpen[ch]; render(); break;
       case "toggle-enable":
         var on = el.getAttribute("aria-checked") === "true";
         el.setAttribute("aria-checked", String(!on)); break;
       case "delete-item": toast("删除该项（演示稿不写入任何配置）"); break;
       case "save": state.dirty = 0; render(); toast("已保存更改（演示稿，不写入任何配置）"); break;
       case "reset": state.dirty = 0; render(); toast("已撤销未保存的改动"); break;
-      case "go-set": state.cat = el.getAttribute("data-cat") || "model"; state.item = D.SETTINGS[state.cat].list[0].id; goPage("set"); break;
+      case "go-set":
+        state.cat = el.getAttribute("data-cat") || "model";
+        state.item = el.getAttribute("data-item") || D.SETTINGS[state.cat].list[0].id;
+        goPage("set"); break;
       case "retry-sync": state.degraded = false; render(); toast("已重新连接 · 数据已同步"); break;
       case "close-sheet": closeSheet(); break;
       case "close-dialog": closeDialog(); break;
@@ -975,6 +1620,8 @@
       else if (grp === "failkey") { state.failKey = v; state.taskState = "failed"; state.page = state.page === "read" ? "read" : "gen"; render(); }
       else if (grp === "libview") { state.libview = v; state.page = "lib"; render(); }
       else if (grp === "src") { state.srcOverride = v; if (state.page !== "read") state.page = "read"; render(); }
+      else if (grp === "srcskip") { state.srcSkip = v; state.srcOverride = "skipped"; state.mode = "src"; state.page = "read"; render(); }
+      else if (grp === "gpu") { state.gpu = v; render(); }
     });
   });
   $("#swToggle").addEventListener("click", function () {
@@ -1012,6 +1659,11 @@
     }
     if (t.id === "trInput") { state.trQuery = t.value; openTranscript(); var i3 = $("#trInput"); if (i3) { i3.focus(); i3.setSelectionRange(t.value.length, t.value.length); } return; }
     if (t.id === "palInput") { state.palQuery = t.value; renderPalette(); return; }
+    if (t.id === "newModel") { state.newModel = t.value; return; }
+    if (t.id === "dufaInterval") {
+      var iv = Math.max(1, Math.min(D.VIDEO.intervalMax, parseInt(t.value, 10) || D.VIDEO.interval));
+      state.dufa.videoInterval = iv; return;
+    }
     if (t.id === "url") {
       state.genUrl = t.value;
       var hit = D.PLATFORMS.filter(function (p) { return p !== "本地文件" && t.value.toLowerCase().indexOf(p === "哔哩哔哩" ? "bilibili" : p === "小宇宙" ? "xiaoyuzhou" : p.toLowerCase()) >= 0; })[0];
@@ -1029,11 +1681,31 @@
     var t = e.target;
     if (t.id === "platform") { state.platform = t.value; state.genMismatch = ""; render(); }
     else if (t.id === "verSel") { state.verIdx = +t.value; render(); }
-    else if (t.id === "dufaModel") { state.dufa.model = t.selectedIndex; render(); }
+    else if (t.id === "dufaModel") { state.dufa.model = t.value; render(); openDufa(); }
+    else if (t.id === "dufaEngine") {
+      state.dufa.engine = t.value;
+      /* 切到在线引擎：档位与设备只对本地 Whisper 生效，自动清空 */
+      if (!engineLocal(t.value || state.trans.engine)) { state.dufa.size = ""; state.dufa.device = "auto"; }
+      render(); openDufa();
+    }
+    else if (t.id === "dufaSize") { state.dufa.size = t.value; render(); openDufa(); }
+    else if (t.id === "dufaDevice") { state.dufa.device = t.value; openDufa(); }
+    else if (t.id === "dufaLang") { state.dufa.lang = t.value; openDufa(); }
+    else if (t.id === "dufaGrid") { state.dufa.grid = t.value.split("x").map(Number); openDufa(); }
+    else if (t.id === "trEngine") {
+      state.trans.engine = t.value;
+      if (!engineLocal(t.value)) state.trans.device = "auto";
+      state.dirty++; render();
+    }
+    else if (t.id === "trSize") { state.trans.size = t.value; state.dirty++; render(); }
+    else if (t.id === "trDevice") { state.trans.device = t.value; state.dirty++; render(); }
+    else if (t.id === "trLang") { state.trans.lang = t.value; state.dirty++; render(); }
     else if (t.id === "lplatform") { state.lplatform = t.value; state.lpage = 1; render(); }
     else if (t.id === "ltype") { state.ltype = t.value; state.lpage = 1; render(); }
     else if (t.id === "ldepth") { state.ldepth = t.value; state.lpage = 1; render(); }
     else if (t.id === "lrange") { state.lrange = t.value; state.lpage = 1; render(); }
+    else if (t.id === "ltag") { state.ltag = t.value; state.lpage = 1; render(); }
+    else if (t.id === "lcol") { state.lcol = t.value; state.lpage = 1; render(); }
     else if (t.id === "lsort") { state.sort = t.value; state.lpage = 1; render(); }
   });
   document.addEventListener("keydown", function (e) {

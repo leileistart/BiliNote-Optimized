@@ -123,7 +123,7 @@
     {
       id: "t-run", state: "running", stage: 2, progress: 46, elapsed: "1 分 26 秒",
       title: "一句字幕的十二道工序", platform: "小宇宙", now: "正在转写第 98 段", detail: "18:42 / 32:14",
-      log: ["12:04 解析链接完成", "12:05 下载音频 128kbps", "12:18 转写开始 · fast-whisper large-v3", "12:20 已转写 98 / 214 段", "12:21 原文按块切分，等待转写完成"],
+      log: ["12:04 解析链接完成", "12:05 下载音频 128kbps", "12:18 转写开始 · fast-whisper tiny（跟随全局）", "12:20 已转写 98 / 214 段", "12:21 原文按块切分，等待转写完成"],
       stream: "一条字幕要过十二道手\n苏昀做字幕十二年，最多的一年过手六十部片子。她把流程拆成十二道工序：听译、断句、术语核对……"
     },
     {
@@ -228,82 +228,264 @@
     { v: "journal", label: "生活记录", desc: "时间线 + 片段 + 感受 + 金句", primary: false }
   ];
   var DEPTHS = [
-    { v: "brief", label: "精简", range: "300~600 字" },
-    { v: "standard", label: "标准", range: "800~1,800 字" },
-    { v: "deep", label: "详细", range: "2,000~4,000 字" }
+    { v: "brief", label: "精简", range: "300~600 字", lo: 300, hi: 600, quota: 0, density: 60 },
+    { v: "standard", label: "标准", range: "800~1,800 字", lo: 800, hi: 1800, quota: 6, density: 90 },
+    { v: "deep", label: "详细", range: "2,000~4,000 字", lo: 2000, hi: 4000, quota: 12, density: 120 }
   ];
   var FORMATS = [
-    { v: "toc", label: "目录", on: true },
-    { v: "summary", label: "要点总结", on: true },
-    { v: "link", label: "原片跳转", on: true },
+    { v: "toc", label: "目录", on: false },
+    { v: "summary", label: "要点总结", on: false },
+    { v: "link", label: "原片跳转", on: false },
     { v: "screenshot", label: "原片截图", on: false }
   ];
-  var TRANSCRIBE = [
-    ["转写引擎", "跟随全局（Fast-Whisper · 本地）"],
-    ["模型档位", "large-v3"],
-    ["设备", "自动（有 GPU 用 GPU）"],
-    ["语言", "自动检测"]
+
+  /* 下载质量：单任务参数，不在设置页持久化 */
+  var QUALITY = [
+    { v: "fast", label: "快速", desc: "优先速度，画质可能降到 360P" },
+    { v: "medium", label: "均衡", desc: "默认 · 720P 上下" },
+    { v: "slow", label: "精细", desc: "优先画质，下载更慢" }
+  ];
+  /* 长视频质量档：只在 ≥25 分钟或转写 ≥12,000 字时生效；显式传值会强制走分层管线 */
+  var TIERS = [
+    { v: "economy", label: "省钱", desc: "章节卡更粗，调用更少" },
+    { v: "standard", label: "标准", desc: "默认 · 章节卡适中" },
+    { v: "fine", label: "精细", desc: "章节卡更细，更慢更贵" }
+  ];
+  /* 视频理解：抽帧间隔 1~30 秒，拼图网格 [行, 列] */
+  var VIDEO = { interval: 6, grid: [2, 2], intervalMax: 30 };
+
+  /* ---------------- 转写：引擎 / 档位 / 设备 / 语言 ----------------
+     取值与后端校验一一对应：引擎 5 选、device 3 选、语言 5 选、档位由注册表判定。
+     文本框会把这些校验风险转给用户，所以界面只给下拉。 */
+  var ENGINES = [
+    { v: "fast-whisper", label: "Faster Whisper（本地）", local: true,
+      dep: "模型文件 + 设备；GPU 需 cuDNN 9 + cuBLAS 12，缺库自动回退 CPU 不崩",
+      scene: "隐私敏感、批量、离线；长音频成本可控" },
+    { v: "mlx-whisper", label: "MLX Whisper（仅 macOS）", local: true,
+      dep: "仅 macOS，且需 pip install mlx_whisper", scene: "Apple 芯片机器的本地加速" },
+    { v: "bcut", label: "必剪（在线）", local: false,
+      dep: "无凭据；走 B 站内部接口", scene: "中文口播、想省本地算力" },
+    { v: "kuaishou", label: "快手（在线）", local: false,
+      dep: "无凭据；超时 300 秒", scene: "中文短音频" },
+    { v: "groq", label: "Groq（在线）", local: false,
+      dep: "需内置 id 为 groq 的供应商；单文件 18MB 上限，超了自动压成 64k mp3（需 ffmpeg）；走全局代理",
+      scene: "要速度且不介意上传音频" }
+  ];
+  var DEVICES = [
+    { v: "auto", label: "自动（探测到 GPU 才用）" },
+    { v: "cuda", label: "GPU（CUDA）" },
+    { v: "cpu", label: "CPU" }
+  ];
+  var LANGS = [
+    { v: "auto", label: "自动识别" }, { v: "zh", label: "中文" }, { v: "en", label: "English" },
+    { v: "ja", label: "日本語" }, { v: "ko", label: "한국어" }
   ];
 
-  /* 设备状态条：本次使用什么 + 为什么 */
-  var DEVICE = {
-    tone: "gpu",
-    label: "GPU 加速",
-    reason: "检测到 NVIDIA 显卡与 CUDA 12 运行库，转写走 GPU。",
-    detail: ["显卡：NVIDIA GeForce RTX 4060", "显存：8,192 MB", "驱动：566.14", "缓存：42 秒前"],
-    missing: [],
-    checked: ["C:\\Windows\\System32\\cudnn64_9.dll", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin"],
-    link: "打开「音频转写配置」"
+  /* 全局转写配置（设置 → 音频转写配置）。默认档位是 tiny：后端为避免首装卡下载改的。 */
+  var TRANS_GLOBAL = { engine: "fast-whisper", size: "tiny", device: "auto", lang: "auto" };
+
+  /* 内置档位：6 档默认可见 + 2 档需手动开启；turbo 必须用社区 CT2 版 */
+  var WHISPER_TIERS = [
+    { v: "tiny", size: "约 75 MB", state: "ready", visible: true, url: "https://huggingface.co/Systran/faster-whisper-tiny" },
+    { v: "base", size: "约 150 MB", state: "ready", visible: true, url: "https://huggingface.co/Systran/faster-whisper-base" },
+    { v: "small", size: "约 500 MB", state: "missing", visible: true, url: "https://huggingface.co/Systran/faster-whisper-small" },
+    { v: "medium", size: "约 1.5 GB", state: "downloading", visible: true, url: "https://huggingface.co/Systran/faster-whisper-medium" },
+    { v: "large-v3", size: "约 3 GB", state: "failed", visible: true, url: "https://huggingface.co/Systran/faster-whisper-large-v3",
+      error: "下载中断：连接 Hugging Face 时被重置（已重试 3 次）" },
+    { v: "large-v3-turbo", size: "约 1.6 GB", state: "missing", visible: true, url: "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2",
+      note: "必须用社区 CT2 版：Systran 没有 turbo 的 CTranslate2 转换版，用官方名会静默失败、状态一直「未下载」" },
+    { v: "large-v1", size: "—", state: "missing", visible: false, url: "https://huggingface.co/Systran/faster-whisper-large-v1" },
+    { v: "large-v2", size: "—", state: "missing", visible: false, url: "https://huggingface.co/Systran/faster-whisper-large-v2" }
+  ];
+
+  /* 本地模型目录：后端会扫这些位置，命名会归一化，命中就直接用，不再联网下载 */
+  var LOCAL_DIR = {
+    value: "D:\\模型\\whisper",
+    defaultValue: "（安装目录 / 源码目录 / 工作目录 / 系统数据目录下的候选位置）",
+    paths: [
+      { p: "D:\\模型\\whisper", ok: true },
+      { p: "D:\\模型\\whisper\\models--Systran--faster-whisper-medium", ok: true },
+      { p: "C:\\Program Files\\书童\\_internal\\models", ok: false },
+      { p: "C:\\Users\\Ray\\AppData\\Local\\书童\\models", ok: false },
+      { p: "C:\\Users\\Ray\\.cache\\huggingface\\hub", ok: true },
+      { p: "D:\\个人\\2026-个人项目\\01-编程解码\\11-Pageboy\\models", ok: false }
+    ],
+    found: [
+      { name: "base", raw: "whisper-base", path: "D:\\模型\\whisper\\whisper-base", from: "本地目录", size: "145 MB", ok: true },
+      { name: "large-v3-turbo", raw: "faster-whisper-large-v3-turbo-ct2", path: "D:\\模型\\whisper\\faster-whisper-large-v3-turbo-ct2", from: "本地目录", size: "1.6 GB", ok: true },
+      { name: "medium", raw: "models--Systran--faster-whisper-medium", path: "C:\\Users\\Ray\\.cache\\huggingface\\hub\\…\\snapshots\\a1b2c3", from: "HF 缓存", size: "1.5 GB", ok: true },
+      { name: "small", raw: "small", path: "D:\\模型\\whisper\\small", from: "本地目录", size: "0 字节", ok: false, why: "缺 model.bin，目录不完整" }
+    ]
   };
 
-  /* ---------------- 设置：三组分类 ---------------- */
+  /* 自定义模型登记：名称 + 目标（HF repo_id 或本地路径），登记后出现在档位下拉里 */
+  var CUSTOM_MODELS = [
+    { id: "c1", name: "large-v3-int8", target: "D:\\模型\\whisper\\large-v3-int8", kind: "本地路径" }
+  ];
+
+  /* GPU 运行库：两种真实状态，评审开关可切换 */
+  var GPU = {
+    ok: {
+      tone: "ok", label: "GPU 加速", device: "GPU（CUDA）",
+      reason: "检测到 NVIDIA 显卡与 CUDA 12 运行库，转写走 GPU。",
+      detail: ["显卡：NVIDIA GeForce RTX 4060", "显存：8,192 MB", "驱动：566.14", "缓存：42 秒前"],
+      missing: [], dll: [["cudnn64_9.dll", true], ["cublas64_12.dll", true]],
+      checked: ["C:\\Windows\\System32\\cudnn64_9.dll", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin"]
+    },
+    fallback: {
+      tone: "warn", label: "CPU（GPU 加速不可用）", device: "CPU（已回退）",
+      reason: "缺 cuDNN 9，运行库探测子进程检查了 6 个目录都没找到，已自动回退 CPU，不会崩。",
+      detail: ["显卡：NVIDIA GeForce RTX 4060", "显存：8,192 MB", "驱动：566.14", "缓存：42 秒前"],
+      missing: ["cuDNN 9", "cuBLAS 12"],
+      dll: [["cudnn64_9.dll", false], ["cublas64_12.dll", true]],
+      checked: ["C:\\Windows\\System32\\cudnn64_9.dll", "C:\\Program Files\\NVIDIA\\CUDNN\\v9\\bin",
+        "C:\\Program Files\\书童\\_internal\\cudnn\\bin", "C:\\Program Files\\书童\\_internal\\cublas\\bin"]
+    },
+    pack: "下载 GPU 加速包",
+    places: ["书童安装目录\\_internal\\cudnn\\bin", "书童安装目录\\_internal\\cublas\\bin", "或把这两个目录加入系统 PATH"],
+    recheckNote: "「重新检测」会清 DLL 缓存、系统能力缓存与转录器单例。装好运行库后不点它，界面会显示 GPU 而实际仍用 CPU。"
+  };
+
+  /* ---------------- 设置：两组分类 ----------------
+     供应商表只有 name / base_url / api_key / enabled；模型在独立表（一个供应商多个模型）。
+     输出上限、超时、并发都不在 Provider 上，所以界面不提供这三个字段。 */
+  var PROVIDERS = [
+    { id: "deepseek", nm: "DeepSeek", sub: "已启用 · 2 个模型", kind: "provider", builtin: true, type: "官方", enabled: true,
+      name: "DeepSeek", base: "https://api.deepseek.com", key: "sk-················3f2a",
+      models: [{ name: "deepseek-chat", on: true, ctx: "64K" }, { name: "deepseek-reasoner", on: false, ctx: "64K" }],
+      notes: ["默认用它写笔记。"] },
+    { id: "openai", nm: "OpenAI", sub: "未启用 · 3 个模型", kind: "provider", builtin: true, type: "官方", enabled: false,
+      name: "OpenAI", base: "https://api.openai.com/v1", key: "",
+      models: [{ name: "gpt-4o-mini", on: true, ctx: "128K" }, { name: "gpt-4o", on: false, ctx: "128K" }, { name: "o3-mini", on: false, ctx: "200K" }],
+      notes: ["o1 / o3 / gpt-5 系列不接受 temperature 与 max_tokens，程序会自动降级重试；失败卡不会显示成「模型错误」。",
+        "国内访问需要全局代理（设置 → 下载配置 → 网络代理）。"] },
+    { id: "qwen", nm: "通义千问", sub: "已启用 · 2 个模型", kind: "provider", builtin: true, type: "官方", enabled: true,
+      name: "Qwen", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", key: "sk-················9c71",
+      models: [{ name: "qwen-max", on: true, ctx: "32K" }, { name: "qwen-long", on: false, ctx: "1M" }],
+      notes: ["走通义千问的 OpenAI 兼容模式。"] },
+    { id: "claude", nm: "Claude", sub: "地址无效 · 需手改", kind: "provider", builtin: true, type: "官方", enabled: false, broken: true,
+      name: "Claude", base: "https://", key: "", models: [],
+      notes: ["内置地址是坏数据（只有 https://），开箱即不可用，必须手改成可用的 OpenAI 兼容端点。",
+        "已列入后端待修复：修内置清单 + 补一次种子迁移（种子只在供应商表为空时执行，老库拿不到新增平台）。"] },
+    { id: "gemini", nm: "Gemini", sub: "未启用 · 1 个模型", kind: "provider", builtin: true, type: "官方", enabled: false,
+      name: "Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai/", key: "",
+      models: [{ name: "gemini-2.0-flash", on: true, ctx: "1M" }],
+      notes: ["Google 的 OpenAI 兼容端点；国内访问需要全局代理。"] },
+    { id: "groq", nm: "Groq", sub: "已启用 · 1 个模型", kind: "provider", builtin: true, type: "官方", enabled: true,
+      name: "Groq", base: "https://api.groq.com/openai/v1", key: "gsk_············4b2d",
+      models: [{ name: "llama-3.3-70b-versatile", on: true, ctx: "128K" }],
+      notes: ["它同时是「Groq 转写引擎」的凭据来源：转写引擎按供应商 id = groq 取配置。",
+        "自己新建的「Groq」供应商 id 是随机 uuid，不能用于 Groq 转写引擎——要用转写引擎，只能用这一条内置的。"] },
+    { id: "ollama", nm: "本地 Ollama", sub: "已启用 · 1 个模型", kind: "provider", builtin: true, type: "本地", enabled: true,
+      name: "ollama", base: "http://127.0.0.1:11434/v1", key: "",
+      models: [{ name: "qwen2.5:14b", on: true, ctx: "32K" }],
+      notes: ["本地模型不需要 API Key。"] },
+    { id: "custom", nm: "自建中转", sub: "已启用 · 2 个模型", kind: "provider", builtin: false, type: "聚合", enabled: true,
+      name: "自建中转", base: "http://192.168.1.8:3000/v1", key: "sk-················77aa",
+      models: [{ name: "openai/gpt-4o-mini", on: true, ctx: "128K" }, { name: "anthropic/claude-3-5-sonnet", on: false, ctx: "200K" }],
+      notes: ["聚合平台的模型名通常带前缀（如 openai/gpt-4o），命名规则以中转站为准。",
+        "部分聚合平台不支持 temperature 或 max_tokens；程序会自动降级，失败时先看日志。"] },
+    { id: "candidates", nm: "待接入平台", sub: "后端未内置 · 9 家", kind: "provider-candidates", list: [] }
+  ];
+
+  /* 建议补进内置清单的平台；地址为示例，接入前需逐个核对 */
+  var PROVIDER_CANDIDATES = [
+    { nm: "豆包（火山方舟）", type: "官方", base: "https://ark.cn-beijing.volces.com/api/v3", note: "火山方舟的 OpenAI 兼容端点" },
+    { nm: "智谱 GLM", type: "官方", base: "https://open.bigmodel.cn/api/paas/v4", note: "GLM 系列" },
+    { nm: "Moonshot Kimi", type: "官方", base: "https://api.moonshot.cn/v1", note: "长文本" },
+    { nm: "MiniMax", type: "官方", base: "https://api.minimax.chat/v1", note: "兼容路径需实测" },
+    { nm: "百度千帆", type: "官方", base: "https://qianfan.baidubce.com/v2", note: "千帆 v2 兼容端点" },
+    { nm: "硅基流动", type: "聚合", base: "https://api.siliconflow.cn/v1", note: "模型名带 org/ 前缀" },
+    { nm: "OpenRouter", type: "聚合", base: "https://openrouter.ai/api/v1", note: "模型名带 openai/ 等前缀；按 key 计费与限流" },
+    { nm: "One API / New API", type: "聚合", base: "http://你的中转地址/v1", note: "自建中转，命名规则由中转站决定" },
+    { nm: "Azure OpenAI", type: "聚合", base: "https://<资源名>.openai.azure.com/openai/deployments/<部署名>/", note: "路径与官方不同，兼容性需实测" }
+  ];
+
+  /* 音频转写配置：五个区块 */
+  var TRANS_ITEMS = [
+    { id: "engine", nm: "引擎与档位", sub: "全局默认值", kind: "trans-engine" },
+    { id: "tiers", nm: "模型档位", sub: "6 档可见 · 2 档隐藏", kind: "trans-tiers" },
+    { id: "local", nm: "本地模型目录", sub: "已检测到 3 个可用", kind: "trans-local" },
+    { id: "custom", nm: "自定义模型", sub: "1 条登记", kind: "trans-custom" },
+    { id: "gpu", nm: "GPU 运行库", sub: "GPU 加速可用", kind: "trans-gpu" }
+  ];
+
+  /* 下载配置：逐平台核对凭据。cookie 取值：required 必需 / optional 可选 / dead 保存了不生效 / none 不需要 */
+  var DOWNLOAD_ITEMS = [
+    { id: "bili", nm: "哔哩哔哩", sub: "Cookie 可选", kind: "dl", cookie: "optional", proxy: false, saved: "已配置（86 字符）",
+      need: "想用平台自带字幕时必须填 SESSDATA（不填会提示未配置）；不填只会告警「下载可能失败」，仍会尝试下载。",
+      fields: "必填 SESSDATA；建议一起填 bili_jct、DedeUserID",
+      steps: ["登录 bilibili.com，随便打开一个视频页。", "按 F12 → Application（应用）→ Cookies → https://www.bilibili.com。",
+        "找到 SESSDATA（必须）、bili_jct、DedeUserID，双击 Value 复制。",
+        "拼成 SESSDATA=xxx; bili_jct=yyy; DedeUserID=zzz 粘贴到下面，保存。"],
+      privacy: "SESSDATA 等同登录凭证，只写本机后端配置，不要截图外发；公共电脑用完点「删除已保存的 Cookie」。" },
+    { id: "yt", nm: "YouTube", sub: "必须代理 · Cookie 暂不生效", kind: "dl", cookie: "dead", proxy: true, saved: "",
+      need: "国内必须走全局代理（设置 → 下载配置 → 网络代理）。Cookie 现在填了不生效：下载器与字幕抓取都没有读取 Cookie 的代码，会员 / 年龄限制 / 需登录的视频目前拿不到。",
+      fields: "暂不需要（保存了也不会生效）",
+      steps: ["先配代理：到本组最后一项「网络代理」打开开关，填 http://127.0.0.1:7890（端口按你的代理软件改），保存。",
+        "页面会显示「当前实际生效」的值；代理同时影响模型调用、在线转写与视频下载。",
+        "Cookie 输入框保留但已置灰：等后端补上读取 Cookie 的能力后再开放。"],
+      privacy: "这一项是后端缺口，不是配置问题；已列入后端待修复清单。" },
+    { id: "douyin", nm: "抖音", sub: "Cookie 建议填", kind: "dl", cookie: "optional", proxy: false, saved: "已配置（142 字符）",
+      need: "msToken 由接口动态获取、签名自动生成，所以不填也可能成功，但成功率下降；风控严、Cookie 有效期短。",
+      fields: "建议填 sessionid、ttwid、msToken",
+      steps: ["登录 douyin.com。", "按 F12 → Application → Cookies → https://www.douyin.com。",
+        "至少复制 sessionid、ttwid、msToken，拼好粘贴保存。", "失败时回来重新复制一次。"],
+      privacy: "自动化访问易触发风控，控制频率；Cookie 只写入本机后端配置。" },
+    { id: "kuaishou", nm: "快手", sub: "Cookie 可空", kind: "dl", cookie: "optional", proxy: false, saved: "",
+      need: "不填也能跑：程序会自动向站点取一份临时 Cookie；填了则优先用你的登录态。",
+      fields: "可填 did、kuaishou.server.web_st、userId",
+      steps: ["登录 kuaishou.com。", "按 F12 → Application → Cookies → https://www.kuaishou.com。",
+        "复制上面三项拼好保存；不填也可以直接用。"],
+      privacy: "Cookie 只写入本机后端配置。" },
+    { id: "xhs", nm: "小红书", sub: "Cookie 必需", kind: "dl", cookie: "required", proxy: false, saved: "",
+      need: "无 Cookie 在发请求前直接报错（xhs_cookie_required），必然失败；风控与登录失效会分别报 xhs_risk_control / xhs_cookie_expired。",
+      fields: "必填 web_session、a1（不填必然失败）",
+      steps: ["登录 xiaohongshu.com（务必用小号）。", "按 F12 → Application → Cookies → https://www.xiaohongshu.com。",
+        "复制 web_session 与 a1，或直接全选整段 Cookie 粘贴保存。", "提示「登录失效」就回来更新一次。",
+        "更省事：装浏览器插件 → 在插件「下载配置」页点「从浏览器同步」，免手抄。"],
+      privacy: "自动化访问易触发风控，控制频率；Cookie 只写入本机后端配置。" },
+    { id: "xyz", nm: "小宇宙", sub: "无需凭据", kind: "dl-none",
+      need: "公开页面解析，直接取音频地址；纯音频不下载视频、不截图。需要系统里有 ffmpeg 转 mp3。",
+      privacy: "" },
+    { id: "local", nm: "本地视频", sub: "无需凭据", kind: "dl-none",
+      need: "直接读本地文件并抽首帧做封面；生成页「平台」选「本地文件」上传即可。",
+      privacy: "" },
+    { id: "proxy", nm: "网络代理", sub: "全局 · 已开启", kind: "dl-proxy" }
+  ];
+
+  /* 全局代理：只有一个，作用于模型调用 + 在线转写 + 下载；不是按平台配置 */
+  var PROXY = {
+    on: true, addr: "http://127.0.0.1:7890",
+    effective: "http://127.0.0.1:7890", source: "设置页",
+    scope: ["模型调用（OpenAI / Gemini / Groq 等）", "在线转写（Groq）", "视频下载与字幕抓取（yt-dlp）"],
+    priority: "优先级：设置页配置 > 环境变量 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY"
+  };
+
   var SETTINGS = {
-    model: {
-      group: "读法", name: "模型供应商", sub: "用哪个模型写、默认怎么写",
-      list: [
-        { id: "deepseek", nm: "DeepSeek", sub: "默认 · deepseek-chat", fields: [["供应商名称", "text", "DeepSeek"], ["接口地址", "text", "api.deepseek.com/v1"], ["默认模型", "text", "deepseek-chat"], ["API Key", "password", "sk-················3f2a"], ["最大输出", "text", "8192"], ["超时", "text", "60 秒"]] },
-        { id: "openai", nm: "OpenAI", sub: "未启用", fields: [["供应商名称", "text", "OpenAI"], ["接口地址", "text", "api.openai.com/v1"], ["默认模型", "text", "gpt-4o-mini"], ["API Key", "password", ""], ["最大输出", "text", "8192"], ["超时", "text", "60 秒"]] },
-        { id: "qwen", nm: "通义千问", sub: "已配置 · qwen-max", fields: [["供应商名称", "text", "通义千问"], ["接口地址", "text", "dashscope.aliyuncs.com/compatible-mode/v1"], ["默认模型", "text", "qwen-max"], ["API Key", "password", "sk-················9c71"], ["最大输出", "text", "6144"], ["超时", "text", "60 秒"]] },
-        { id: "ollama", nm: "本地 Ollama", sub: "127.0.0.1:11434", fields: [["供应商名称", "text", "本地 Ollama"], ["接口地址", "text", "127.0.0.1:11434/v1"], ["默认模型", "text", "qwen2.5:14b"], ["API Key", "password", "不需要"], ["最大输出", "text", "4096"], ["超时", "text", "120 秒"]] }
-      ]
-    },
-    trans: {
-      group: "读法", name: "音频转写配置", sub: "声音怎么变文字、用本机还是云端",
-      list: [
-        { id: "fw", nm: "Fast-Whisper", sub: "本地 · large-v3", fields: [["设备", "text", "NVIDIA GPU（cuda）"], ["模型档位", "text", "large-v3"], ["计算精度", "text", "float16"], ["语言", "text", "中文（自动检测）"], ["单段最短时长", "text", "0.8 秒"], ["并发", "text", "2"]] },
-        { id: "groq", nm: "Groq", sub: "云端 · whisper-large-v3", fields: [["接口地址", "text", "api.groq.com/openai/v1"], ["模型", "text", "whisper-large-v3"], ["API Key", "password", "gsk_············4b2d"], ["语言", "text", "中文"], ["并发切片", "text", "4"], ["超时", "text", "60 秒"]] },
-        { id: "bcut", nm: "必剪", sub: "云端 · 中文优化", fields: [["接口地址", "text", "member.bilibili.com/studio/bcut"], ["模型", "text", "中文通用"], ["Cookie", "password", "已保存 · 12月18日"], ["语种", "text", "中文"], ["并发", "text", "2"], ["超时", "text", "60 秒"]] }
-      ]
-    },
-    download: {
-      group: "读法", name: "下载配置", sub: "视频怎么取下来、画质与登录态",
-      list: [
-        { id: "bili", nm: "哔哩哔哩", sub: "免登录 · 1080P", fields: [["Cookie", "password", "未填写"], ["画质偏好", "text", "1080P"], ["下载目录", "text", "~/书童/downloads"], ["优先取字幕", "text", "开启"], ["失败重试", "text", "2 次"], ["并发", "text", "2"]] },
-        { id: "xhs", nm: "小红书", sub: "需 Cookie", fields: [["Cookie", "password", "未填写"], ["图文识别", "text", "交给后端判断"], ["下载目录", "text", "~/书童/downloads"], ["失败重试", "text", "2 次"], ["并发", "text", "1"], ["超时", "text", "60 秒"]] },
-        { id: "yt", nm: "YouTube", sub: "需代理", fields: [["代理地址", "text", "127.0.0.1:7890"], ["画质偏好", "text", "1080P"], ["字幕语言", "text", "zh-Hans"], ["失败重试", "text", "2 次"], ["并发", "text", "2"], ["超时", "text", "60 秒"]] },
-        { id: "local", nm: "本地文件", sub: "mp4 / mov / m4a", fields: [["默认目录", "text", "~/书童/local"], ["音轨优先", "text", "开启"], ["抽帧间隔", "text", "10% 处"], ["失败重试", "text", "2 次"], ["并发", "text", "2"], ["超时", "text", "60 秒"]] }
-      ]
-    },
+    model: { group: "读法", name: "模型供应商", sub: "用哪个模型写笔记", kind: "providers", list: PROVIDERS },
+    trans: { group: "读法", name: "音频转写配置", sub: "声音怎么变文字、用本机还是云端", kind: "transcriber", list: TRANS_ITEMS },
+    download: { group: "读法", name: "下载配置", sub: "各平台要不要登录凭证", kind: "download", list: DOWNLOAD_ITEMS },
     knowledge: {
-      group: "读法", name: "知识库", sub: "笔记导出到哪、导出记录",
+      group: "读法", name: "知识库", sub: "笔记导出到哪、导出记录", kind: "generic",
       list: [
-        { id: "vault", nm: "Obsidian 库", sub: "已连接 · 12 月导出 24 次", fields: [["库目录", "text", "~/Documents/Ray-LLM-Wiki"], ["导出格式", "text", "Markdown +  YAML 头"], ["同时导出原文", "text", "开启"], ["文件名规则", "text", "标题-笔记.md / 标题-原文.md"], ["覆盖同名", "text", "追加日期后缀"], ["失败重试", "text", "2 次"]] }
+        { id: "vault", nm: "Obsidian 库", sub: "已连接 · 12 月导出 24 次", fields: [["库目录", "text", "~/Documents/Ray-LLM-Wiki"], ["导出格式", "text", "Markdown + YAML 头"], ["同时导出原文", "text", "开启"], ["文件名规则", "text", "标题-笔记.md / 标题-原文.md"], ["覆盖同名", "text", "追加日期后缀"], ["失败重试", "text", "2 次"]] }
       ]
     },
     app: {
-      group: "系统", name: "外观与存储", sub: "长什么样、东西存哪",
+      group: "系统", name: "外观与存储", sub: "长什么样、东西存哪", kind: "generic",
       list: [
         { id: "look", nm: "外观", sub: "日读 / 夜读", fields: [["主题", "text", "跟随系统"], ["阅读字号", "text", "16.5 / 32"], ["版心宽度", "text", "660px"], ["减动效", "text", "跟随系统"], ["语言", "text", "简体中文"], ["界面密度", "text", "标准"]] },
-        { id: "store", nm: "存储与清理", sub: "本地磁盘", fields: [["笔记目录", "text", "~/书童/notes"], ["原文目录", "text", "~/书童/verbatim"], ["缓存上限", "text", "2 GB"], ["自动清理", "text", "30 天"], ["并发", "text", "2"], ["超时", "text", "60 秒"]] }
+        { id: "store", nm: "存储与清理", sub: "本地磁盘", fields: [["笔记目录", "text", "~/书童/notes"], ["原文目录", "text", "~/书童/verbatim"], ["缓存上限", "text", "2 GB"], ["自动清理", "text", "30 天"]] }
       ]
     },
     monitor: {
-      group: "系统", name: "部署监控", sub: "任务耗时、转写成功率、模型调用量",
+      group: "系统", name: "部署监控", sub: "任务耗时、转写成功率、模型调用量", kind: "generic",
       list: [
-        { id: "stat", nm: "运行状态", sub: "本机", fields: [["任务耗时分布", "text", "已启用"], ["转写成功率", "text", "已启用"], ["模型调用量", "text", "已启用"], ["统计间隔", "text", "60 秒"], ["并发", "text", "2"], ["超时", "text", "60 秒"]] }
+        { id: "stat", nm: "运行状态", sub: "本机", fields: [["任务耗时分布", "text", "已启用"], ["转写成功率", "text", "已启用"], ["模型调用量", "text", "已启用"], ["统计间隔", "text", "60 秒"]] }
       ]
     },
-    about: { group: "系统", name: "关于", sub: "这是什么、谁做的", about: true, list: [] }
+    about: { group: "系统", name: "关于", sub: "这是什么、谁做的", about: true, kind: "about", list: [] }
   };
 
   var SET_GROUPS = [
@@ -348,12 +530,34 @@
     { k: "设置", t: "知识库", s: "进阶 · Obsidian 导出", go: "set", cat: "knowledge" }
   ];
 
+  /* 原文跳过的四种原因：都不是失败，不能显示成「失败」 */
+  var SRC_SKIP = {
+    off: { label: "功能被关闭", text: "原文整理在设置里被关掉了，所以这一篇只有笔记。需要的话打开开关后单独重跑原文，不用重新转写。" },
+    notext: { label: "图文笔记不需要原文", text: "图文类内容没有连续的口语可整理，原文不生成。笔记不受影响。" },
+    short: { label: "转写内容太短", text: "转写只有几百字，整理成书面稿没有意义，原文跳过。笔记不受影响。" },
+    toolong: { label: "转写内容超上限", text: "转写超过单次整理的上限，原文跳过。可以先导出转写，或分段重跑原文。" }
+  };
+
+  /* 合集：后端 /collections 已就绪，界面只做筛选 */
+  var COLLECTIONS = ["待读", "研究素材"];
+  var COLLECTION_OF = { ep1: "研究素材", ep4: "研究素材", ep6: "待读", ep7: "待读" };
+  LIB.forEach(function (it) { it.collection = COLLECTION_OF[it.id] || ""; });
+
+  /* 无原文的条目写明原因，不只写「无原文」 */
+  var SRC_WHY = { ep3: "short", ep8: "off" };
+  LIB.forEach(function (it) { if (SRC_WHY[it.id]) it.srcWhy = SRC_WHY[it.id]; });
+
   root.PB_DATA = {
     EP: EP, SECTIONS: SECTIONS, SRC: SRC, TR: TR, VERSIONS: VERSIONS,
     STAGES: STAGES, TASKS: TASKS, FAILURES: FAILURES, LIB: LIB,
     PLATFORMS: PLATFORMS, MODELS: MODELS, STYLE_TYPES: STYLE_TYPES, DEPTHS: DEPTHS,
-    FORMATS: FORMATS, TRANSCRIBE: TRANSCRIBE, DEVICE: DEVICE,
+    FORMATS: FORMATS, QUALITY: QUALITY, TIERS: TIERS, VIDEO: VIDEO,
+    ENGINES: ENGINES, DEVICES: DEVICES, LANGS: LANGS, TRANS_GLOBAL: TRANS_GLOBAL,
+    WHISPER_TIERS: WHISPER_TIERS, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
+    PROVIDERS: PROVIDERS, PROVIDER_CANDIDATES: PROVIDER_CANDIDATES,
+    TRANS_ITEMS: TRANS_ITEMS, DOWNLOAD_ITEMS: DOWNLOAD_ITEMS, PROXY: PROXY,
     SETTINGS: SETTINGS, SET_GROUPS: SET_GROUPS, EXPORTS: EXPORTS,
+    SRC_SKIP: SRC_SKIP, COLLECTIONS: COLLECTIONS,
     CHAT: CHAT, SEARCH_INDEX: SEARCH_INDEX
   };
 })(window);
