@@ -629,3 +629,320 @@ html {
   background: rgb(255 255 255 / 10%);
   color: #fff;
 }
+
+/* ============================================================
+   书童 Pageboy · 设计令牌
+   数值来源：docs/pageboy-ui-handoff.md 第二节（色彩 / 字体层级 / 圆角 / 边框 /
+   间距 / 动效 / 一线朱），实现参照已验收的静态稿 pageboy-ui-preview-v2。
+
+   做法：保留现有 shadcn 语义变量名（--background / --foreground / --primary …），
+   只把它们的值换成书童令牌。这样所有已经在用 bg-background、text-foreground、
+   border-border 的组件不用改一行代码就换成纸墨配色；需要精确控制的地方再直接
+   用 --pb-* 令牌或下面的 .pb-* 工具类。
+
+   字体：思源宋体子集（SIL OFL 1.1，授权文件见 src/assets/fonts/LICENSE.txt），
+   随包本地加载，不引 CDN。
+   ============================================================ */
+
+@font-face {
+  font-family: "Pageboy Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/pageboy-serif-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Pageboy Serif";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/pageboy-serif-600.woff2") format("woff2");
+}
+
+:root {
+  /* 色彩 · 日读 */
+  --pb-bg: #F6F4EF;
+  --pb-surface: #FCFBF7;
+  --pb-surface-2: #F1EEE6;
+  --pb-surface-3: #EAE6DB;
+  --pb-line: #DCD6C9;
+  --pb-line-2: #CFC8B8;
+  --pb-fg: #23221E;
+  --pb-fg-2: #55524A;
+  --pb-muted: #6E695E;
+  --pb-ink: #26251F;
+  --pb-ink-fg: #FAF8F2;
+  --pb-accent: #A8442A;
+  --pb-accent-soft: #F3E4DC;
+  --pb-info: #3D5A73;
+  --pb-ok: #4F6B4F;
+  --pb-warn: #8A6A2F;
+  --pb-danger: #9C3A32;
+  --pb-info-soft: #E6ECF1;
+  --pb-ok-soft: #E8EFE6;
+  --pb-warn-soft: #F4EBDC;
+  --pb-danger-soft: #F6E7E4;
+
+  /* 圆角：只用于可点的东西，面板保持直角 */
+  --pb-r-xs: 2px;
+  --pb-r-sm: 4px;
+  --pb-r-md: 6px;
+  --pb-r-lg: 8px;
+
+  /* 阴影：只给真正浮起的层，卡片不投影 */
+  --pb-shadow-float: 0 8px 24px -12px rgba(35, 34, 30, 0.28);
+  --pb-shadow-dialog: 0 24px 64px -24px rgba(35, 34, 30, 0.32);
+
+  /* 间距与版心 */
+  --pb-field: 18px;
+  --pb-block: 40px;
+  --pb-pad-side: 20px;
+  --pb-pad-content: 40px;
+  --pb-pad-chapter: 64px;
+  --pb-card-pad: 15px;
+  --pb-row-h: 44px;
+  --pb-measure: 660px;
+
+  /* 动效 */
+  --pb-t-hover: 120ms;
+  --pb-t-press: 160ms;
+  --pb-t-panel: 180ms;
+  --pb-t-overlay: 240ms;
+  --pb-t-progress: 400ms;
+  --pb-t-thread: 600ms;
+  --pb-t-breathe: 2000ms;
+  --pb-ease-panel: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 字族 */
+  --pb-sans: Inter, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --pb-serif: "Pageboy Serif", "Source Han Serif SC", "Songti SC", "Noto Serif CJK SC", serif;
+  --pb-mono: "JetBrains Mono", ui-monospace, "Noto Sans Mono CJK SC", monospace;
+
+  /* shadcn 语义变量 → 书童令牌 */
+  --radius: 6px;
+  --background: var(--pb-bg);
+  --foreground: var(--pb-fg);
+  --card: var(--pb-surface);
+  --card-foreground: var(--pb-fg);
+  --popover: var(--pb-surface);
+  --popover-foreground: var(--pb-fg);
+  --primary: var(--pb-ink);
+  --primary-foreground: var(--pb-ink-fg);
+  --primary-light: var(--pb-surface-3);
+  --secondary: var(--pb-surface-2);
+  --secondary-foreground: var(--pb-fg);
+  --muted: var(--pb-surface-2);
+  --muted-foreground: var(--pb-muted);
+  --accent: var(--pb-surface-2);
+  --accent-foreground: var(--pb-fg);
+  --destructive: var(--pb-danger);
+  --destructive-foreground: #FAF8F2;
+  --border: var(--pb-line);
+  --input: var(--pb-line);
+  --ring: var(--pb-ink);
+  --sidebar: var(--pb-surface);
+  --sidebar-foreground: var(--pb-fg);
+  --sidebar-primary: var(--pb-ink);
+  --sidebar-primary-foreground: var(--pb-ink-fg);
+  --sidebar-accent: var(--pb-surface-2);
+  --sidebar-accent-foreground: var(--pb-fg);
+  --sidebar-border: var(--pb-line);
+  --sidebar-ring: var(--pb-ink);
+}
+
+.dark {
+  /* 色彩 · 夜读 */
+  --pb-bg: #141310;
+  --pb-surface: #1C1B17;
+  --pb-surface-2: #232219;
+  --pb-surface-3: #2A2820;
+  --pb-line: #2C2A24;
+  --pb-line-2: #39362D;
+  --pb-fg: #E9E5DA;
+  --pb-fg-2: #B4AFA2;
+  --pb-muted: #8A8477;
+  --pb-ink: #E9E5DA;
+  --pb-ink-fg: #191813;
+  --pb-accent: #C9704F;
+  --pb-accent-soft: #33231C;
+  --pb-info: #7E9BB4;
+  --pb-ok: #8AA183;
+  --pb-warn: #C0A168;
+  --pb-danger: #CE7C72;
+  --pb-info-soft: #1D242B;
+  --pb-ok-soft: #1E2620;
+  --pb-warn-soft: #2A2418;
+  --pb-danger-soft: #2C1E1B;
+  --pb-shadow-float: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --pb-shadow-dialog: 0 24px 64px -24px rgba(0, 0, 0, 0.7);
+
+  /* 语义变量在 .dark 上再声明一次：即使 .dark 落在非 html 元素上也不会串色 */
+  --background: var(--pb-bg);
+  --foreground: var(--pb-fg);
+  --card: var(--pb-surface);
+  --card-foreground: var(--pb-fg);
+  --popover: var(--pb-surface);
+  --popover-foreground: var(--pb-fg);
+  --primary: var(--pb-ink);
+  --primary-foreground: var(--pb-ink-fg);
+  --primary-light: var(--pb-surface-3);
+  --secondary: var(--pb-surface-2);
+  --secondary-foreground: var(--pb-fg);
+  --muted: var(--pb-surface-2);
+  --muted-foreground: var(--pb-muted);
+  --accent: var(--pb-surface-2);
+  --accent-foreground: var(--pb-fg);
+  --destructive: var(--pb-danger);
+  --destructive-foreground: #191813;
+  --border: var(--pb-line);
+  --input: var(--pb-line);
+  --ring: var(--pb-ink);
+  --sidebar: var(--pb-surface);
+  --sidebar-foreground: var(--pb-fg);
+  --sidebar-primary: var(--pb-ink);
+  --sidebar-primary-foreground: var(--pb-ink-fg);
+  --sidebar-accent: var(--pb-surface-2);
+  --sidebar-accent-foreground: var(--pb-fg);
+  --sidebar-border: var(--pb-line);
+  --sidebar-ring: var(--pb-ink);
+}
+
+/* ---------- 基础排版 ---------- */
+body {
+  font-family: var(--pb-sans);
+  /* 所有数字（时长、字数、百分比）用等宽数字 */
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 字体层级 ---------- */
+.pb-micro { font: 400 11px/16px var(--pb-sans); color: var(--pb-muted); }
+.pb-caption { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-meta { font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-ui { font: 400 14px/22px var(--pb-sans); }
+.pb-title-s { font: 500 16px/26px var(--pb-sans); }
+.pb-title-m { font: 600 19px/30px var(--pb-serif); }
+.pb-title-l { font: 600 27px/38px var(--pb-serif); }
+.pb-read { font: 400 16.5px/32px var(--pb-serif); }
+.pb-eyebrow {
+  font: 400 11px/16px var(--pb-sans);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--pb-muted);
+}
+.pb-num { font-family: var(--pb-mono); font-variant-numeric: tabular-nums; }
+.pb-serif { font-family: var(--pb-serif); }
+
+/* ---------- 一线朱 ----------
+   全站唯一的记忆点，只回答「读到哪儿」。每屏最多一条：
+   生成页「正在整理」卡片左缘、阅读页正文栏左缘、笔记库「上次读到」卡片左缘。
+   1px 宽、直角、无圆头、无发光、无渐变；高度由 --thread 控制，不占文档流。 */
+.pb-thread { position: relative; }
+.pb-thread::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: var(--thread, 100%);
+  background: var(--pb-accent);
+  transition: height var(--pb-t-progress) linear;
+}
+/* 首次进阅读页：朱线从 0 长到当前进度，只走一次 */
+.pb-thread-grow::before {
+  animation: pb-thread-grow var(--pb-t-thread) linear 1 both;
+}
+@keyframes pb-thread-grow {
+  from { height: 0; }
+  to { height: var(--thread, 100%); }
+}
+
+/* ---------- 纸面控件 ---------- */
+.pb-card {
+  background: var(--pb-surface);
+  border: 1px solid var(--pb-line);
+  border-radius: var(--pb-r-md);
+}
+.pb-paper {
+  background: var(--pb-surface);
+  border: 1px solid var(--pb-line);
+  border-radius: var(--pb-r-md);
+  transition: border-color var(--pb-t-hover) ease-out;
+}
+.pb-paper:focus-within { border-color: var(--pb-line-2); }
+
+.pb-btn {
+  font: 400 14px/22px var(--pb-sans);
+  padding: 9px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--pb-r-md);
+  background: none;
+  color: var(--pb-fg-2);
+  transition: background var(--pb-t-hover) ease-out, color var(--pb-t-hover) ease-out,
+    border-color var(--pb-t-hover) ease-out;
+}
+.pb-btn-solid { background: var(--pb-ink); color: var(--pb-ink-fg); border-color: var(--pb-ink); }
+.pb-btn-solid:hover { background: var(--pb-fg-2); border-color: var(--pb-fg-2); color: var(--pb-ink-fg); }
+.pb-btn-solid:disabled { opacity: 0.4; cursor: default; }
+.pb-btn-outline { border-color: var(--pb-line-2); color: var(--pb-fg-2); }
+.pb-btn-outline:hover { border-color: var(--pb-fg); color: var(--pb-fg); }
+.pb-btn-quiet { border: 0; color: var(--pb-fg-2); padding: 9px 6px; }
+.pb-btn-quiet:hover { color: var(--pb-fg); }
+.pb-btn-sm { padding: 5px 12px; font: 400 13px/20px var(--pb-sans); }
+
+.pb-seg {
+  display: inline-flex;
+  border: 1px solid var(--pb-line);
+  border-radius: var(--pb-r-sm);
+  overflow: hidden;
+  background: var(--pb-surface);
+}
+.pb-seg button {
+  font: 400 13px/20px var(--pb-sans);
+  padding: 7px 14px;
+  border: 0;
+  border-right: 1px solid var(--pb-line);
+  background: none;
+  color: var(--pb-fg-2);
+  transition: background var(--pb-t-press) var(--pb-ease-panel), color var(--pb-t-press) var(--pb-ease-panel);
+}
+.pb-seg button:last-child { border-right: 0; }
+.pb-seg button:hover { color: var(--pb-fg); }
+.pb-seg button[aria-pressed="true"],
+.pb-seg button[data-active="true"] {
+  background: var(--pb-surface-2);
+  color: var(--pb-fg);
+}
+
+.pb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--pb-line);
+  border-radius: var(--pb-r-full);
+  font: 400 12px/18px var(--pb-sans);
+  color: var(--pb-fg-2);
+  background: var(--pb-surface);
+}
+
+/* 进行中的点：全站唯一循环动效 */
+.pb-breathe { animation: pb-breathe var(--pb-t-breathe) ease-in-out infinite; }
+@keyframes pb-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* 减少动态：时长压到 1ms，保留状态变化，去掉位移与呼吸 */
+@media (prefers-reduced-motion: reduce) {
+  .pb-thread::before,
+  .pb-thread-grow::before,
+  .pb-breathe,
+  .pb-btn,
+  .pb-paper,
+  .pb-seg button {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
