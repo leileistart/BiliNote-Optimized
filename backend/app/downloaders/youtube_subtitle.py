@@ -7,6 +7,7 @@ from typing import Optional, List
 
 from youtube_transcript_api import YouTubeTranscriptApi
 
+from app.downloaders.youtube_cookie import apply_cookies_to_session
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
 from app.services.proxy_config_manager import ProxyConfigManager
 from app.utils.logger import get_logger
@@ -20,17 +21,25 @@ class YouTubeSubtitleFetcher:
     def __init__(self):
         # 配了全局代理就给 youtube-transcript-api 套一个带 proxies 的 requests.Session，
         # 否则国内拉字幕同样会超时。代理未配置时退回默认无代理客户端。
+        # 「下载配置」里保存了 Cookie 时挂到同一个 Session 上（会员 / 年龄限制 /
+        # 需登录的视频才拿得到字幕），没配则按未登录继续。
         proxy = ProxyConfigManager().get_proxy_url()
-        if proxy:
-            try:
-                import requests
-                session = requests.Session()
+        session = None
+        try:
+            import requests
+
+            session = requests.Session()
+            if proxy:
                 session.proxies = {"http": proxy, "https": proxy}
-                self._api = YouTubeTranscriptApi(http_client=session)
+            apply_cookies_to_session(session)
+        except Exception as e:
+            logger.warning(f"为 youtube-transcript-api 准备会话失败，回退默认客户端: {e}")
+            session = None
+
+        if session is not None:
+            self._api = YouTubeTranscriptApi(http_client=session)
+            if proxy:
                 logger.info(f"YouTube 字幕走代理: {proxy}")
-            except Exception as e:
-                logger.warning(f"为 youtube-transcript-api 注入代理失败，回退无代理: {e}")
-                self._api = YouTubeTranscriptApi()
         else:
             self._api = YouTubeTranscriptApi()
 

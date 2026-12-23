@@ -309,8 +309,8 @@ export default function Transcriber() {
     try {
       await deleteWhisperModel(name)
       toast.success(`已删除自定义模型 ${name}`)
-      // 删的正好是当前选中的，回退到 tiny，避免选中一个不存在的名称
-      if (selectedModelSize === name) setSelectedModelSize('tiny')
+      // 删的正好是当前选中的，回退到 medium，避免选中一个不存在的名称
+      if (selectedModelSize === name) setSelectedModelSize('medium')
       await reloadConfig()
       await fetchModelsStatus()
     } catch {

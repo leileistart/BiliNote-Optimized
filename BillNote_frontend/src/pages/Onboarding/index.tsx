@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { addProvider, addModel, testConnection, getProviderList, updateProviderById } from '@/services/model'
-import { updateTranscriberConfig } from '@/services/transcriber'
+import { updateTranscriberConfig, downloadModel } from '@/services/transcriber'
 import {
   checkBackendEnvironment,
   isDesktop,
@@ -32,6 +32,8 @@ function errText(e: any): string {
 
 const ONBOARD_KEY = 'bilinote-onboarded'
 const FFMPEG_DOWNLOAD_PAGE = 'https://www.gyan.dev/ffmpeg/builds/'
+/** 本地引擎的默认档位：medium 精度够用，不再静默降级到精度最低的 tiny */
+const DEFAULT_LOCAL_MODEL_SIZE = 'medium'
 
 export function isOnboarded(): boolean {
   return localStorage.getItem(ONBOARD_KEY) === '1'
@@ -183,8 +185,19 @@ const Onboarding = () => {
       const needsSize = transcriberType === 'fast-whisper' || transcriberType === 'mlx-whisper'
       await updateTranscriberConfig({
         transcriber_type: transcriberType,
-        ...(needsSize ? { whisper_model_size: 'tiny' } : {}),
+        ...(needsSize ? { whisper_model_size: DEFAULT_LOCAL_MODEL_SIZE } : {}),
       } as any)
+      if (needsSize) {
+        // 首次引导下载：默认档位 medium 约 1.5 GB。下载在后台跑，失败不阻断引导 ——
+        // 后端 is_model_ready 会拦住未下载的档位，用户回到「音频转写配置」能看到进度与重试。
+        setFfmpegNotice(`已开始下载 ${DEFAULT_LOCAL_MODEL_SIZE} 转写模型（约 1.5 GB），可继续下一步；进度在「设置 → 音频转写配置」查看。`)
+        downloadModel({
+          model_size: DEFAULT_LOCAL_MODEL_SIZE,
+          transcriber_type: transcriberType,
+        }).catch((e: unknown) => {
+          console.warn('引导页触发模型下载失败：', errText(e))
+        })
+      }
       next()
     }
     catch (e: any) {
@@ -288,13 +301,13 @@ const Onboarding = () => {
         {step === 2 && (
           <section className="flex flex-col gap-3">
             <h2 className="font-semibold">第 2 步 · 音频转写引擎</h2>
-            <p className="text-sm text-muted-foreground">把视频音频转成文字。<strong>推荐在线引擎</strong>，避免本地下载 ~600MB 的模型。</p>
+            <p className="text-sm text-muted-foreground">把视频音频转成文字。<strong>推荐在线引擎</strong>，免下载本地模型。</p>
             <div className="grid gap-2">
               {[
                 { value: 'groq', title: 'Groq（在线，推荐）', desc: '注册 https://groq.com/ 拿免费 key；速度快、英文语料佳。无需本地模型。' },
                 { value: 'bcut', title: '必剪（在线，免登）', desc: '免登，中文表现好；偶尔限流。' },
                 { value: 'kuaishou', title: '快手（在线，免登）', desc: '与必剪类似，备选。' },
-                { value: 'fast-whisper', title: 'Faster Whisper（本地）', desc: '完全离线但首次需下载 ~75MB（tiny）至 ~3GB（large-v3）的模型。CPU 慢。' },
+                { value: 'fast-whisper', title: 'Faster Whisper（本地）', desc: '完全离线；默认档位 medium 首次需下载约 1.5 GB（可在「设置 → 音频转写配置」换更小的 base / small）。CPU 慢。' },
               ].map(opt => (
                 <label key={opt.value} className={`flex gap-3 p-3 rounded border cursor-pointer ${transcriberType === opt.value ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40' : 'border-border hover:border-blue-400'}`}>
                   <input type="radio" name="transcriber" value={opt.value} checked={transcriberType === opt.value} onChange={e => setTranscriberType(e.target.value)} />

@@ -97,7 +97,7 @@ const TranscribeOptions = ({
     : FALLBACK_MODEL_SIZES
 
   const globalEngine = config?.transcriber_type || 'fast-whisper'
-  const globalModelSize = config?.whisper_model_size || 'tiny'
+  const globalModelSize = config?.whisper_model_size || 'medium'
   const effectiveEngine = value.transcriber_type || globalEngine
   const local = isLocalEngine(effectiveEngine)
 
