@@ -946,3 +946,194 @@ body {
   }
 }
 
+/* ============================================================
+   书童 · 生成页
+   版式来自已验收的静态稿 pageboy-ui-preview-v2 与 handoff 3.1：
+   一句提问 → 输入纸 → 读法一行 → 正在整理（朱线进度）→ 最近整理完的。
+   全部作用域在 .pb-gen 下，避免与现有类名撞名；字体层级用全局 .pb-* 类。
+   ============================================================ */
+.pb-gen { max-width: 860px; margin: 0 auto; padding: 46px 0 40px; }
+.pb-gen .gen-lede { font: 600 27px/38px var(--pb-serif); letter-spacing: 0.02em; margin: 10px 0 0; color: var(--pb-fg); }
+.pb-gen .gen-sub { font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); margin: 10px 0 0; }
+
+/* 输入纸：高 64px、1px 线、6px 圆角；平台 + 链接 + 唯一的墨色按钮 */
+.pb-gen .paper-input {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 64px; margin-top: 28px; padding: 0 14px 0 18px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
+  transition: border-color var(--pb-t-hover) ease-out;
+}
+.pb-gen .paper-input:focus-within { border-color: var(--pb-line-2); }
+.pb-gen .paper-input select {
+  width: 118px; flex: 0 0 auto; background: transparent; border: 0; outline: none;
+  font: 400 14px/22px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .paper-input .vline { width: 1px; height: 24px; background: var(--pb-line); flex: 0 0 auto; }
+.pb-gen .paper-input input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+  font: 400 14px/22px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-gen .paper-input input::placeholder { color: var(--pb-muted); }
+.pb-gen .paper-input .pb-btn { flex: 0 0 auto; padding: 9px 22px; }
+
+.pb-gen .upload {
+  display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 16px;
+  border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-md); background: var(--pb-surface-2);
+  font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .upload .pb-btn { margin-left: auto; }
+.pb-gen .support { margin: 10px 2px 0; font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+
+.pb-gen .notice {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 14px;
+  border: 1px solid var(--pb-line); border-left-width: 2px; border-radius: var(--pb-r-sm);
+  background: var(--pb-surface); font: 400 13px/20px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-gen .notice b { font-weight: 500; }
+.pb-gen .notice.warn { border-color: var(--pb-warn); background: var(--pb-warn-soft); }
+.pb-gen .notice.info { border-color: var(--pb-info); background: var(--pb-info-soft); }
+.pb-gen .notice.danger { border-color: var(--pb-danger); background: var(--pb-danger-soft); }
+
+/* 读法一行：参数不铺开，点「改」进抽屉 */
+.pb-gen .dufa-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: var(--pb-field); }
+.pb-gen .pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border: 1px solid var(--pb-line); border-radius: 999px; background: var(--pb-surface);
+  font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2); cursor: pointer;
+  transition: border-color var(--pb-t-hover) ease-out;
+}
+.pb-gen .pill b { font-weight: 500; color: var(--pb-fg); }
+.pb-gen .pill:hover { border-color: var(--pb-line-2); }
+
+.pb-gen .section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 20px;
+  margin: var(--pb-block) 0 18px;
+}
+.pb-gen .section-head h2 { font: 600 19px/30px var(--pb-serif); margin: 0; color: var(--pb-fg); }
+
+.pb-gen .idle-card {
+  padding: 22px 24px; border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-md);
+}
+.pb-gen .idle-card p { margin: 0; }
+.pb-gen .idle-card .pb-caption { margin-top: 8px; }
+
+/* 正在整理卡片：左缘 1px 朱线表示进度，不使用横向进度条 */
+.pb-gen .task-card {
+  position: relative; padding: 20px 24px 20px 28px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
+}
+.pb-gen .task-card + .task-card { margin-top: 12px; }
+.pb-gen .zhu-track { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--pb-surface-3); }
+.pb-gen .zhu {
+  position: absolute; left: 0; top: 0; width: 1px; background: var(--pb-accent);
+  transition: height var(--pb-t-progress) linear;
+}
+.pb-gen .task-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pb-gen .task-now { font: 400 14px/22px var(--pb-sans); color: var(--pb-fg); }
+.pb-gen .task-steps {
+  display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px;
+  border-top: 1px solid var(--pb-line);
+}
+.pb-gen .task-step { display: flex; align-items: center; gap: 8px; font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .task-step .dot { width: 5px; height: 5px; border-radius: 999px; background: var(--pb-line-2); }
+.pb-gen .task-step[data-state="done"] { color: var(--pb-fg-2); }
+.pb-gen .task-step[data-state="done"] .dot { background: var(--pb-ok); }
+.pb-gen .task-step[data-state="now"] { color: var(--pb-fg); }
+.pb-gen .task-step[data-state="now"] .dot { background: var(--pb-accent); }
+.pb-gen .task-foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+
+.pb-gen .log {
+  margin-top: 16px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2);
+}
+.pb-gen .log .hd {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: 8px 12px; background: none; border: 0; cursor: pointer;
+  font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .log .bd {
+  padding: 8px 12px; max-height: 160px; overflow-y: auto;
+  font: 400 12px/20px var(--pb-mono); color: var(--pb-fg-2);
+}
+.pb-gen .log .bd div { padding: 3px 0; border-bottom: 1px solid var(--pb-line); }
+.pb-gen .log .bd div:last-child { border-bottom: 0; }
+
+/* 失败卡：2px 砖红左线 + 1px 外框，不用整块红色，且不出现朱线 */
+.pb-gen .fail-card {
+  position: relative; padding: 22px 26px; background: var(--pb-surface);
+  border: 1px solid var(--pb-line); border-left: 2px solid var(--pb-danger);
+  border-radius: 0 var(--pb-r-sm) var(--pb-r-sm) 0;
+}
+.pb-gen .fail-card + .fail-card { margin-top: 12px; }
+.pb-gen .fail-card h2 { font: 600 22px/32px var(--pb-serif); margin: 0; color: var(--pb-fg); }
+.pb-gen .fail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; margin-top: 20px; }
+.pb-gen .fail-sec .lb { font: 400 11px/16px var(--pb-sans); letter-spacing: 0.16em; color: var(--pb-muted); margin-bottom: 6px; }
+.pb-gen .fail-sec p { margin: 0; font: 400 14px/22px var(--pb-sans); color: var(--pb-fg); }
+.pb-gen .fail-hint {
+  margin-top: 18px; padding: 12px 14px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2); font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .fail-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
+
+/* 最近整理完的：4 张横版卡片（16:10 封面帧 + 标题 2 行 + 时长 → 字数） */
+.pb-gen .recent-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.pb-gen .recent-card {
+  display: block; width: 100%; text-align: left; overflow: hidden;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
+  transition: border-color var(--pb-t-hover) ease-out;
+}
+.pb-gen .recent-card:hover { border-color: var(--pb-line-2); }
+.pb-gen .thumb {
+  position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+  border-bottom: 1px solid var(--pb-line); background: var(--pb-surface-2);
+}
+.pb-gen .thumb .idx { position: absolute; left: 12px; top: 8px; font: 600 28px/1 var(--pb-serif); color: var(--pb-line-2); }
+.pb-gen .recent-body { padding: var(--pb-card-pad); }
+.pb-gen .recent-body .tt {
+  font: 500 14px/22px var(--pb-sans); color: var(--pb-fg);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pb-gen .recent-body .st { margin-top: 6px; font: 400 12px/18px var(--pb-mono); color: var(--pb-muted); }
+.pb-gen .recent-foot { margin-top: 16px; }
+
+.pb-gen .chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px;
+  border: 1px solid var(--pb-line); border-radius: 999px; background: var(--pb-surface);
+  font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2); white-space: nowrap;
+}
+.pb-gen .chip.ok { color: var(--pb-ok); border-color: var(--pb-ok); background: var(--pb-ok-soft); }
+.pb-gen .chip.warn { color: var(--pb-warn); border-color: var(--pb-warn); background: var(--pb-warn-soft); }
+.pb-gen .chip.danger { color: var(--pb-danger); border-color: var(--pb-danger); background: var(--pb-danger-soft); }
+.pb-gen .code {
+  font: 400 11px/16px var(--pb-mono); color: var(--pb-muted); padding: 1px 5px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-xs); background: var(--pb-surface-2);
+}
+
+/* 读法抽屉 */
+.pb-gen .sheet { position: fixed; inset: 0; z-index: 80; }
+.pb-gen .sheet .scrim { position: absolute; inset: 0; background: rgba(35, 34, 30, 0.28); }
+.pb-gen .sheet .panel {
+  position: absolute; right: 0; top: 0; bottom: 0; width: min(600px, 94vw);
+  padding: 26px 32px 44px; overflow-y: auto;
+  background: var(--pb-surface); border-left: 1px solid var(--pb-line); box-shadow: var(--pb-shadow-float);
+  animation: pb-panel-in var(--pb-t-panel) var(--pb-ease-panel);
+}
+@keyframes pb-panel-in {
+  from { transform: translateX(8px); opacity: 0.6; }
+  to { transform: none; opacity: 1; }
+}
+.pb-gen .panel-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  padding: 0 0 16px; margin-bottom: 20px; border-bottom: 1px solid var(--pb-line);
+}
+
+/* 窄屏 900：输入纸折行，卡片 2 列 */
+@media (max-width: 900px) {
+  .pb-gen { padding: 28px 0 32px; }
+  .pb-gen .paper-input { flex-wrap: wrap; padding: 12px 14px; }
+  .pb-gen .paper-input input { flex: 1 1 100%; order: 3; }
+  .pb-gen .recent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pb-gen .fail-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+
