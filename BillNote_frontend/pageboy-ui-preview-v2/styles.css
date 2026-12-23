@@ -202,6 +202,19 @@ main{flex:1 0 auto;padding-bottom:var(--block)}
 .device-body .kv{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}
 .device-body .paths{margin:8px 0 0;padding-left:18px;font:400 12px/18px var(--mono);color:var(--muted)}
 
+/* GPU 运行库：缺失项与影响 / 自动下载反馈 / 手动安装步骤 */
+.gpu-missing{margin:8px 0 0;padding-left:18px;font:400 12px/18px var(--sans);color:var(--fg-2)}
+.gpu-missing li{margin-bottom:6px}
+.gpu-missing b{font-weight:500;color:var(--fg)}
+.gpu-dl{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-left:2px solid var(--info);
+  border-radius:var(--r-sm);background:var(--surface);font:400 13px/20px var(--sans)}
+.gpu-dl.warn{border-color:var(--warn);border-left-color:var(--warn);background:var(--warn-soft)}
+.gpu-dl b{font-weight:500}
+.gpu-dl p{margin:6px 0 0}
+.gpu-dl .bar{margin-top:10px}
+.gpu-manual{margin-top:14px;padding-top:2px;border-top:1px solid var(--line)}
+.gpu-manual .sub-head{margin-top:14px}
+
 /* 首次引导下载：默认档位未下载时出现一次 */
 .guide{margin-top:12px;padding:16px 18px;border:1px solid var(--line);border-left:2px solid var(--accent);
   border-radius:var(--r-sm);background:var(--surface)}
@@ -559,6 +572,7 @@ main{flex:1 0 auto;padding-bottom:var(--block)}
   margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 .choice .ds-warn{color:var(--warn);margin-top:4px}
 .device .tone[data-tone="warn"]{background:var(--warn)}
+.device .tone[data-tone="muted"]{background:var(--muted)}
 .form-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .add-row{display:flex;align-items:center;gap:10px;margin-top:12px}
 .add-row input{flex:1;min-width:0;height:34px;padding:0 12px;border:1px solid var(--line);

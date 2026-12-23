@@ -67,8 +67,14 @@
     <div class="sw-row"><span>跳过原因</span><div class="sw-group" data-sw="srcskip">
       <button data-v="off">关闭</button><button data-v="notext">图文</button><button data-v="short">太短</button><button data-v="toolong">超限</button>
     </div></div>
-    <div class="sw-row"><span>GPU</span><div class="sw-group" data-sw="gpu">
-      <button data-v="ok">可用</button><button data-v="fallback">回退 CPU</button>
+    <div class="sw-row"><span>GPU 检测</span><div class="sw-group" data-sw="gpu">
+      <button data-v="ok">完整</button><button data-v="missing">缺运行库</button><button data-v="none">无显卡</button><button data-v="fail">检测失败</button>
+    </div></div>
+    <div class="sw-row"><span>加速包下载源</span><div class="sw-group" data-sw="gpusrc">
+      <button data-v="none">无（后端现状）</button><button data-v="have">有</button>
+    </div></div>
+    <div class="sw-row"><span>加速包下载</span><div class="sw-group" data-sw="gpudl">
+      <button data-v="none">无</button><button data-v="downloading">下载中</button><button data-v="failed">失败</button><button data-v="perm">权限不足</button><button data-v="unavailable">无下载源</button>
     </div></div>
     <div class="sw-row"><span>窄屏 900</span><button class="switch" id="swNarrow" aria-checked="false" aria-label="窄屏 900"><i></i></button></div>
     <div class="sw-row"><span>夜读</span><button class="switch" id="swNight" aria-checked="false" aria-label="夜读"><i></i></button></div>
