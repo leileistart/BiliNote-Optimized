@@ -37,9 +37,10 @@ def _ensure_stubs():
         logger_mod.get_logger = lambda name=None: logging.getLogger(name or "test")
         sys.modules["app.utils.logger"] = logger_mod
 
-    # 探测脚本只用到 MARKER 常量
+    # 探测脚本只用到 MARKER 常量；MARKER_LEGACY 是品牌迁移期保留的旧标记，必须一起给
     sys.modules["app.utils.cuda_probe_worker"] = types.ModuleType("app.utils.cuda_probe_worker")
     sys.modules["app.utils.cuda_probe_worker"].MARKER = MARKER
+    sys.modules["app.utils.cuda_probe_worker"].MARKER_LEGACY = "##BILINOTE_CAPABILITY_PROBE##"
 
     # safe_mode 只被 recommendation / 状态叠加用到
     safe = types.ModuleType("app.utils.safe_mode")

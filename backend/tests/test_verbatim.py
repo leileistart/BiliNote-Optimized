@@ -871,7 +871,7 @@ def test_obsidian_export_writes_two_linked_files(tmp_path, db):
     assert summary_fm["pageboy_companion"] == f"[[{verbatim.stem}]]"
     assert verbatim_fm["pageboy_schema"] == "pageboy.verbatim/v1"
     assert verbatim_fm["pageboy_kind"] == "verbatim"
-    assert verbatim_fm["bili_companion"] == f"[[{summary.stem}]]"
+    assert verbatim_fm["pageboy_companion"] == f"[[{summary.stem}]]"
     assert verbatim_fm["verbatim_ratio"] == 0.86
     assert "环境与镜像构建" in verbatim.read_text(encoding="utf-8")
     assert summary.stem.endswith(slugify(document["title"]))
