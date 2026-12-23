@@ -62,7 +62,13 @@
       <button data-v="card">卡片</button><button data-v="list">列表</button>
     </div></div>
     <div class="sw-row"><span>原文状态</span><div class="sw-group" data-sw="src">
-      <button data-v="ok">正常</button><button data-v="partial">部分兜底</button><button data-v="failed">失败</button>
+      <button data-v="ok">正常</button><button data-v="partial">部分兜底</button><button data-v="failed">失败</button><button data-v="skipped">跳过</button>
+    </div></div>
+    <div class="sw-row"><span>跳过原因</span><div class="sw-group" data-sw="srcskip">
+      <button data-v="off">关闭</button><button data-v="notext">图文</button><button data-v="short">太短</button><button data-v="toolong">超限</button>
+    </div></div>
+    <div class="sw-row"><span>GPU</span><div class="sw-group" data-sw="gpu">
+      <button data-v="ok">可用</button><button data-v="fallback">回退 CPU</button>
     </div></div>
     <div class="sw-row"><span>窄屏 900</span><button class="switch" id="swNarrow" aria-checked="false" aria-label="窄屏 900"><i></i></button></div>
     <div class="sw-row"><span>夜读</span><button class="switch" id="swNight" aria-checked="false" aria-label="夜读"><i></i></button></div>
