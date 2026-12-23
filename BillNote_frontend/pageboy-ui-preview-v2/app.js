@@ -5,6 +5,12 @@
   "use strict";
   var D = window.PB_DATA, EP = D.EP;
 
+  /* ---------------- 首启标记：与真实代码 OnboardingGuard 同一套语义 ---------------- */
+  var ONBOARD_KEY = "pageboy-onboarded";
+  function onboardSeen() { try { return localStorage.getItem(ONBOARD_KEY) === "1"; } catch (e) { return false; } }
+  function markOnboardSeen() { try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) {} }
+  function clearOnboardSeen() { try { localStorage.removeItem(ONBOARD_KEY); } catch (e) {} }
+
   /* ---------------- 状态 ---------------- */
   var state = {
     page: "gen", mode: "note", mindmap: false, docId: "ep1", verIdx: 0,
@@ -531,14 +537,14 @@
   function genInput() {
     var busy = state.taskState === "running" || state.taskState === "stalled";
     var lack = needModel();
-    /* 全页只有一个实心按钮：模型未下载时，实心按钮让给引导里的「开始下载」 */
+    /* 全页只有这一个实心按钮（引导已移到独立的设置引导页，不再抢实心） */
     var h = '<div class="paper-input">' +
       '<select id="platform" aria-label="平台">' + D.PLATFORMS.map(function (p) {
         return "<option" + (p === state.platform ? " selected" : "") + ">" + p + "</option>";
       }).join("") + "</select>" +
       '<span class="vline"></span>' +
       '<input id="url" aria-label="链接" placeholder="粘贴视频、图文、播客链接，或整段分享文案" value="' + esc(state.genUrl) + '">' +
-      '<button class="btn ' + (lack ? "btn-outline" : "btn-solid") + '" data-act="start"' + (busy ? " disabled" : "") + ">" +
+      '<button class="btn btn-solid" data-act="start"' + (busy ? " disabled" : "") + ">" +
       (busy ? "正在读…" : lack ? "先配置转写" : "开始读") + "</button></div>";
     if (state.genUpload) {
       h += '<div class="upload"><span>已选择本地文件：<b>' + esc(state.genUpload) + "</b></span>" +
@@ -1583,6 +1589,8 @@
     $("#swNarrow").setAttribute("aria-checked", String(state.narrow));
     $("#swNight").setAttribute("aria-checked", String(state.night));
     $("#swDegraded").setAttribute("aria-checked", String(state.degraded));
+    var sf = $("#swFirst"); if (sf) sf.setAttribute("aria-checked", String(onboardSeen()));
+    var ss = $("#swSeen"); if (ss) ss.textContent = onboardSeen() ? "已标记" : "未标记";
   }
   function syncHash() {
     var h = "#" + state.page;
@@ -1599,6 +1607,8 @@
   }
   function goPage(p, id) {
     if (id) state.docId = id;
+    /* 主动离开引导页（完成 / 跳过 / 点导航）就算看过，下次不再自动挡在前面 */
+    if (state.page === "onboard" && p !== "onboard") markOnboardSeen();
     state.page = p; state.exportOpen = false; state.moreOpen = false; state.mindmap = false;
     state.threadFirst = (p === "read");
     if (p === "read") state.doneBar = false;
@@ -1971,6 +1981,13 @@
   $("#swNarrow").addEventListener("click", function () { state.narrow = !state.narrow; render(); });
   $("#swNight").addEventListener("click", function () { state.night = !state.night; render(); });
   $("#swDegraded").addEventListener("click", function () { state.degraded = !state.degraded; render(); });
+  var swFirst = $("#swFirst");
+  if (swFirst) swFirst.addEventListener("click", function () {
+    if (onboardSeen()) { clearOnboardSeen(); state.ob.step = 1; state.page = "onboard"; render(); toast("已恢复首启引导 · 下次打开会先显示"); }
+    else { markOnboardSeen(); if (state.page === "onboard") state.page = "gen"; render(); toast("已标记看过 · 下次打开直接进生成页"); }
+  });
+  var swSeenClear = $("#swSeenClear");
+  if (swSeenClear) swSeenClear.addEventListener("click", function () { clearOnboardSeen(); render(); toast("已清除标记 · 下次打开会先显示引导页"); });
   var obBtn = $("#swOnboard");
   if (obBtn) obBtn.addEventListener("click", function () { state.ob.step = 1; goPage("onboard"); });
   $("#themeBtn").addEventListener("click", function () { state.night = !state.night; render(); });
@@ -2073,6 +2090,7 @@
   (function () {
     var h = (location.hash || "").replace("#", "").split("/");
     if (["gen", "lib", "set", "read", "onboard"].indexOf(h[0]) >= 0) state.page = h[0];
+    else state.page = onboardSeen() ? "gen" : "onboard"; /* 无直达链接：首次打开先配好 */
     if (["note", "compare", "src", "fail"].indexOf(h[1]) >= 0) { state.mode = h[1]; state.page = "read"; }
     if (h[1] === "list" || h[1] === "card") { state.libview = h[1]; state.page = "lib"; }
     if (h.indexOf("narrow") >= 0) state.narrow = true;
