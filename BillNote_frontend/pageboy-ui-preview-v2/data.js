@@ -318,7 +318,7 @@
     defaultValue: "（安装目录 / 源码目录 / 工作目录 / 系统数据目录下的候选位置）",
     paths: [
       { p: "D:\\模型\\whisper", ok: true },
-      { p: "D:\\模型\\whisper\\models--Systran--faster-whisper-medium", ok: true },
+      { p: "D:\\模型\\whisper\\models--Systran--faster-whisper-medium", ok: false },
       { p: "C:\\Program Files\\书童\\_internal\\models", ok: false },
       { p: "C:\\Users\\Ray\\AppData\\Local\\书童\\models", ok: false },
       { p: "C:\\Users\\Ray\\.cache\\huggingface\\hub", ok: true },
@@ -327,7 +327,6 @@
     found: [
       { name: "base", raw: "whisper-base", path: "D:\\模型\\whisper\\whisper-base", from: "本地目录", size: "145 MB", ok: true },
       { name: "large-v3-turbo", raw: "faster-whisper-large-v3-turbo-ct2", path: "D:\\模型\\whisper\\faster-whisper-large-v3-turbo-ct2", from: "本地目录", size: "1.6 GB", ok: true },
-      { name: "medium", raw: "models--Systran--faster-whisper-medium", path: "C:\\Users\\Ray\\.cache\\huggingface\\hub\\…\\snapshots\\a1b2c3", from: "HF 缓存", size: "1.5 GB", ok: true },
       { name: "small", raw: "small", path: "D:\\模型\\whisper\\small", from: "本地目录", size: "0 字节", ok: false, why: "缺 model.bin，目录不完整" }
     ]
   };
@@ -488,7 +487,7 @@
   var TRANS_ITEMS = [
     { id: "engine", nm: "引擎与档位", sub: "全局默认值", kind: "trans-engine" },
     { id: "tiers", nm: "模型档位", sub: "6 档可见 · 2 档隐藏", kind: "trans-tiers" },
-    { id: "local", nm: "本地模型目录", sub: "已检测到 3 个可用", kind: "trans-local" },
+    { id: "local", nm: "本地模型目录", sub: "已检测到 2 个可用", kind: "trans-local" },
     { id: "custom", nm: "自定义模型", sub: "1 条登记", kind: "trans-custom" },
     { id: "gpu", nm: "GPU 运行库", sub: "GPU 加速可用", kind: "trans-gpu" }
   ];
@@ -631,13 +630,102 @@
   var SRC_WHY = { ep3: "short", ep8: "off" };
   LIB.forEach(function (it) { if (SRC_WHY[it.id]) it.srcWhy = SRC_WHY[it.id]; });
 
+
+  /* 首次打开引导页：三步（模型 API → 转写模型 → GPU 加速），全部可跳过；跳过后在设置里补 */
+  var ONBOARD = {
+    title: "先把书童配好",
+    sub: "三步：模型 API、转写模型、GPU 加速（可选）。全部可以跳过，稍后在「设置」里补。",
+    skip: "跳过，去设置弄",
+    skipNote: "跳过后设置页顶部会列出还没配的项，随时可以回来。",
+    finish: "配好了，开始用",
+    steps: [
+      { id: "model", nm: "模型 API", ds: "写笔记用哪个模型" },
+      { id: "trans", nm: "转写模型", ds: "声音怎么变文字" },
+      { id: "gpu", nm: "GPU 加速", ds: "可选 · 没显卡直接跳过" }
+    ],
+    model: {
+      head: "写笔记用哪个模型",
+      sub: "填一个 OpenAI 兼容的供应商就行；本地 Ollama 不需要密钥。",
+      provs: ["deepseek", "qwen", "openai", "custom", "ollama"],
+      keyLabel: "API Key",
+      keyPh: "sk-…",
+      modelLabel: "模型名",
+      modelPh: "如 deepseek-chat / gpt-4o-mini / openai/gpt-4o",
+      baseLabel: "接口地址 base_url",
+      test: "测试连接",
+      testHint: "发一条最小请求验证密钥与地址，不会上传任何笔记或音频。",
+      ok: "连接成功 · 可以用它写笔记了",
+      noKey: "先填 API Key 再测试（本地 Ollama 除外）",
+      noModel: "先填模型名再测试",
+      broken: "这个供应商的内置地址是坏数据，换一个或手改地址",
+      security: [
+        "密钥只写入这台机器的后端配置：前端不保存、不回显明文。",
+        "带星号的掩码值不会被写回，保存时不会覆盖原密钥。",
+        "测试连接只发一条最小请求；笔记、音频、转写都不会上传到供应商以外的任何地方。",
+        "公共电脑上用完，到「设置 → 模型供应商」把这一条的密钥清掉。"
+      ]
+    },
+    trans: {
+      head: "声音怎么变文字",
+      sub: "默认用本地 Faster Whisper + medium 档：精度与体积的平衡点。下载一次，之后离线可用。",
+      autoNote: "点「开始下载」，书童会下完并自动就绪；下载中不影响你先看别的。",
+      manualToggle: "手动安装（手把手）",
+      manualHead: "手动安装 medium 模型",
+      manual: [
+        "打开模型页：<code>https://huggingface.co/Systran/faster-whisper-medium</code>（打不开就先到「设置 → 下载配置 → 网络代理」配代理）。",
+        "切到页面上的 <b>Files and versions</b>，只下这 4 个文件（点文件名 → 右上角下载图标）：<code>model.bin</code>、<code>config.json</code>、<code>tokenizer.json</code>、<code>vocabulary.txt</code>。不要下 <code>.gitattributes</code>、<code>README.md</code>。",
+        "在电脑上新建一个文件夹，名字必须<b>一字不差</b>：<code>models--Systran--faster-whisper-medium</code>",
+        "把 4 个文件放进这个文件夹，<b>不要再套一层目录</b>（正确：文件夹里直接是 model.bin）。",
+        "把整个文件夹放到下面任一位置：<code>书童安装目录\\models\\</code> 或 <code>D:\\模型\\whisper\\</code>；也可以在「本地模型目录」里填你自己的目录。",
+        "回到「设置 → 音频转写配置 → 本地模型目录」，点<b>保存并重新扫描</b>。",
+        "验证：「模型档位」表里 medium 那一行从「未下载」变成「已下载」；生成页设备条不再显示「模型未下载」。"
+      ],
+      faq: [
+        "还是显示未下载：目录名写错（必须完全等于 models--Systran--faster-whisper-medium）、文件没放全（缺 model.bin 会被判成不完整）、或文件夹多套了一层。",
+        "下载中断：model.bin 约 1.5 GB，用浏览器断点续传，或换网络再下。",
+        "提示权限不足：不要放 C:\Program Files\ 下，改放 D:\ 或你的用户目录。",
+        "不想下 1.5 GB：换 base（约 150 MB），或改用在线引擎。"
+      ],
+      safety: "只从 Hugging Face 官方仓库或书童内置下载源取模型；不要从第三方「模型下载站」下文件。",
+      alts: [
+        { k: "换 base（约 150 MB）", d: "日常够用，下载快" },
+        { k: "改用在线引擎", d: "必剪 / 快手不用下载模型，但音频会上传到对方服务器" }
+      ]
+    },
+    gpu: {
+      head: "GPU 加速（可选）",
+      sub: "有 NVIDIA 显卡才需要；没有显卡直接跳过，本地转写会走 CPU，不会崩。",
+      noneNote: "没有检测到 NVIDIA 显卡：这一步不用管，直接跳过。",
+      okNote: "运行库齐全，已经在用 GPU。",
+      manualHead: "手动安装 cuDNN 9 + cuBLAS 12",
+      manual: [
+        "打开 NVIDIA 官方下载页并登录（免费账号）：<code>https://developer.nvidia.com/cudnn-downloads</code>",
+        "选 <b>Download cuDNN v9.x for CUDA 12.x</b> → 系统选 <b>Windows</b> → 格式选 <b>Zip</b>（别选 exe 安装器，它会改系统环境）。",
+        "解压后进入 <code>bin</code> 目录，复制这些文件：<code>cudnn_ops64_9.dll</code>、<code>cudnn_cnn64_9.dll</code>，以及同目录其他 <code>cudnn*.dll</code>。",
+        "粘贴到 <code>书童安装目录\\_internal\\cudnn\\bin</code>（没有这个目录就自己新建）。",
+        "再下 CUDA Toolkit 12.x 的 Zip（<code>https://developer.nvidia.com/cuda-downloads</code>），把 <code>bin</code> 里的 <code>cublas64_12.dll</code>、<code>cublasLt64_12.dll</code> 复制到 <code>书童安装目录\\_internal\\cublas\\bin</code>。",
+        "回到「设置 → 音频转写配置 → GPU 运行库」，点<b>重新检测</b>。",
+        "验证：设备从「CPU（缺运行库，已回退）」变成「GPU 加速」。不点重新检测，界面会显示 GPU 而实际仍用 CPU。"
+      ],
+      faq: [
+        "提示权限不足：目标目录在 C:\Program Files\ 下需要管理员权限——右键书童选「以管理员身份运行」，或把书童装到 D:\；也可以改用「加入系统 PATH」方案。",
+        "重新检测后仍报缺：确认 DLL 是 9 / 12 版本（cuDNN 8 的文件名是 cudnn_ops_infer64_8.dll，对不上）；然后重启书童再检测一次。",
+        "装完 GPU 报错：显卡驱动太旧（建议 ≥ 5xx），先更新驱动。",
+        "没有 NVIDIA 显卡：这一步不用管，直接跳过。"
+      ],
+      safety: "只从 NVIDIA 官网下载 cuDNN / cuBLAS；不要从第三方「驱动下载站」取 DLL。",
+      installed: "我已装好，重新检测",
+      installedNote: "装完不重新检测，界面会显示 GPU 而实际仍用 CPU。"
+    }
+  };
+
   root.PB_DATA = {
     EP: EP, SECTIONS: SECTIONS, SRC: SRC, TR: TR, VERSIONS: VERSIONS,
     STAGES: STAGES, TASKS: TASKS, FAILURES: FAILURES, LIB: LIB,
     PLATFORMS: PLATFORMS, MODELS: MODELS, STYLE_TYPES: STYLE_TYPES, DEPTHS: DEPTHS,
     FORMATS: FORMATS, QUALITY: QUALITY, TIERS: TIERS, VIDEO: VIDEO,
     ENGINES: ENGINES, DEVICES: DEVICES, LANGS: LANGS, TRANS_GLOBAL: TRANS_GLOBAL,
-    WHISPER_TIERS: WHISPER_TIERS, FIRST_GUIDE: FIRST_GUIDE, GPU_DL: GPU_DL, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
+    WHISPER_TIERS: WHISPER_TIERS, FIRST_GUIDE: FIRST_GUIDE, GPU_DL: GPU_DL, ONBOARD: ONBOARD, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
     PROVIDERS: PROVIDERS, PROVIDER_CANDIDATES: PROVIDER_CANDIDATES,
     TRANS_ITEMS: TRANS_ITEMS, DOWNLOAD_ITEMS: DOWNLOAD_ITEMS, PROXY: PROXY,
     SETTINGS: SETTINGS, SET_GROUPS: SET_GROUPS, EXPORTS: EXPORTS,
