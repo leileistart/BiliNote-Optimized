@@ -126,6 +126,45 @@ class WhisperCustomModelRequest(BaseModel):
     target: str  # HF repo_id（如 Systran/faster-whisper-large-v3）或本地模型目录路径
 
 
+# ---- GPU 加速包：检测 + 在线下载 ----
+# 下载链路：临时文件 → SHA256 校验 → 解压到临时目录 → 按 manifest 拷进目标目录 → 清理。
+# 失败一律不落地半成品；manifest 没配 download 时如实返回 no_source，不给死链。
+
+@router.get("/gpu_pack")
+def get_gpu_pack():
+    from app.services.gpu_pack_download import pack_status_with_source
+
+    return R.success(data=pack_status_with_source())
+
+
+@router.get("/gpu_pack/download_status")
+def gpu_pack_download_status():
+    from app.services.gpu_pack_download import status
+
+    return R.success(data=status())
+
+
+@router.post("/gpu_pack/download")
+def gpu_pack_download():
+    from app.services.gpu_pack_download import start
+
+    return R.success(data=start())
+
+
+@router.post("/gpu_pack/download_cancel")
+def gpu_pack_download_cancel():
+    from app.services.gpu_pack_download import cancel
+
+    return R.success(data=cancel())
+
+
+@router.post("/gpu_pack/download_reset")
+def gpu_pack_download_reset():
+    from app.services.gpu_pack_download import reset
+
+    return R.success(data=reset())
+
+
 # ---- 系统能力探测 v1（客户端配置检测 P0）----
 # 设计要点：
 #   1) 探测在子进程里跑（app/utils/cuda_probe_worker.py），主进程不加载显卡库；

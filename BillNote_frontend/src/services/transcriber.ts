@@ -146,6 +146,61 @@ export const listWhisperModels = async (): Promise<WhisperModelsResponse> => {
   return await request.get('/whisper_models')
 }
 
+/* ---------------- GPU 加速包：在线下载 ---------------- */
+
+export interface GpuPackSource {
+  url: string | null
+  sha256: string | null
+  size_hint_mb?: number | null
+  version?: string | null
+  /** 后端是否认为可以自动下载（https 直链） */
+  available: boolean
+}
+
+export type GpuPackDownloadState =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'done'
+  | 'failed'
+  | 'cancelled'
+
+export interface GpuPackDownloadStatus {
+  state: GpuPackDownloadState
+  downloaded_bytes: number
+  total_bytes: number
+  percent: number
+  /** no_source / unsupported_url / network / checksum / archive / permission / disk / cancelled */
+  error_code: string
+  error: string
+  installed: string[]
+  started_at?: number | null
+  finished_at?: number | null
+  active: boolean
+  source: GpuPackSource
+}
+
+export const getGpuPack = async () => {
+  return await request.get('/gpu_pack')
+}
+
+export const getGpuPackDownloadStatus = async (): Promise<GpuPackDownloadStatus> => {
+  return await request.get('/gpu_pack/download_status')
+}
+
+export const startGpuPackDownload = async (): Promise<GpuPackDownloadStatus> => {
+  return await request.post('/gpu_pack/download')
+}
+
+export const cancelGpuPackDownload = async (): Promise<GpuPackDownloadStatus> => {
+  return await request.post('/gpu_pack/download_cancel')
+}
+
+export const resetGpuPackDownload = async (): Promise<GpuPackDownloadStatus> => {
+  return await request.post('/gpu_pack/download_reset')
+}
+
 /** 新增自定义模型映射（名称 → HF repo_id 或本地路径） */
 export const addWhisperModel = async (data: { name: string; target: string }) => {
   return await request.post('/whisper_models', data)

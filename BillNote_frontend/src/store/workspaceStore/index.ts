@@ -190,16 +190,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       console.warn('[workspace] 读取缓存失败：', error)
     }
 
-    // 2) 兼容旧版本地历史
+    // 2) 兼容旧版本地历史：只作为「服务端不可用时的缓存快照」备用，
+    //    服务端可用时不再混进列表（否则服务端已删的任务会一直阴魂不散）。
     const legacy = await readLegacyHistory()
-    set(state => ({
+    set({
       localTasks: legacy.tasks,
       localDocuments: legacy.documents,
-      tasks: mergeById(state.tasks, legacy.tasks),
-      documents: mergeById(state.documents, legacy.documents),
-      tasksTotal: state.tasksTotal + legacy.tasks.length,
-      documentsTotal: state.documentsTotal + legacy.documents.length,
-    }))
+    })
 
     // 3) 以服务端为准拉取首页
     await Promise.all([get().refreshTasks({ page: 1 }), get().refreshDocuments({ page: 1 })])
@@ -212,17 +209,29 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     try {
       const raw = await workspaceApi.listTasks(query)
       const page = extractPage(raw, normalizeTask, query.page, query.pageSize)
-      set(state => {
-        const merged = query.page === 1 ? mergeById(page.items, state.localTasks) : page.items
+      set(() => {
+        // 单一状态源：服务端可用时列表只认服务端数据，不混入旧版本地历史
         return {
           serverTasks: page.items,
-          tasks: merged,
-          tasksTotal: query.page === 1 ? page.total + (merged.length - page.items.length) : page.total,
+          tasks: page.items,
+          tasksTotal: page.total,
           serverAvailable: true,
           tasksLoading: false,
           lastSyncedAt: new Date().toISOString(),
         }
       })
+      // 把权威状态推给生成页 / 任务坞用的 taskStore，本地 persist 退化为缓存快照
+      useTaskStore.getState().syncServerStatuses(
+        page.items.map(task => ({
+          id: task.id,
+          status: task.status,
+          progress: task.progress,
+          sub: task.sub,
+          errorTitle: task.errorTitle,
+          errorDetail: task.errorDetail,
+          errorSuggestion: task.errorSuggestion,
+        })),
+      )
       idbSet(CACHE_KEYS.tasks, {
         items: page.items,
         total: page.total,
@@ -385,7 +394,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       source: 'server',
     }
     set(state => ({
-      localTasks: [optimistic, ...state.localTasks.filter(task => task.id !== taskId)],
+      // 乐观条目只进当前列表等服务端确认，不写进 localTasks ——
+      // localTasks 是「旧版本地历史」的缓存快照，不能被新提交污染
       tasks: [optimistic, ...state.tasks.filter(task => task.id !== taskId)],
       tasksTotal: state.tasksTotal + 1,
     }))
