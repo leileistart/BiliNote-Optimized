@@ -31,6 +31,7 @@
     cat: "model", item: "deepseek", dirty: 0,
     /* 设置 · 音频转写：全局值可改，档位状态可流转 */
     trans: { engine: D.TRANS_GLOBAL.engine, size: D.TRANS_GLOBAL.size, device: D.TRANS_GLOBAL.device, lang: D.TRANS_GLOBAL.lang },
+    guideOpen: true, /* 首次引导下载：默认档位未下载时在生成页出现一次 */
     tiers: D.WHISPER_TIERS.map(function (t) { return { v: t.v, state: t.state, error: t.error || "" }; }),
     tierHidden: false, localDir: D.LOCAL_DIR.value, scanOpen: false, rescan: 0,
     customModels: D.CUSTOM_MODELS.map(function (m) { return { id: m.id, name: m.name, target: m.target, kind: m.kind }; }),
@@ -111,6 +112,13 @@
   function tierState(v) {
     for (var i = 0; i < state.tiers.length; i++) if (state.tiers[i].v === v) return state.tiers[i];
     return null;
+  }
+  /* 默认档位还没下载：本地引擎 + 档位未就绪 → 需要首次引导（已拍板：默认 medium + 引导下载，不静默降级 tiny） */
+  function needModel() {
+    var t = state.trans;
+    if (!engineLocal(t.engine)) return false;
+    var st = tierState(t.size);
+    return !!st && st.state !== "ready";
   }
   /* 档位下拉顺序 = 后端解析优先级：本地目录 > 自定义登记 > 内置映射；同名只留一条 */
   function tierOptions() {
@@ -247,11 +255,11 @@
   function deviceStrip() {
     var g = D.GPU[state.gpu];
     var t = state.trans;
-    var tiny = t.size === "tiny";
+    var lack = needModel();
     var head = '<div class="device"><span class="tone" data-tone="' + g.tone + '"></span>' +
       "<span>本次使用：<b>" + g.label + "</b></span>" +
       '<span class="t-caption">' + engineLabel(t.engine) + " · " + t.size + "</span>" +
-      (tiny ? '<span class="chip warn" title="后端默认档位">精度最低档</span>' : "") +
+      (lack ? '<span class="chip warn">模型未下载</span>' : "") +
       '<span class="why"><button class="btn btn-quiet btn-sm" data-act="device-toggle" aria-expanded="' + state.deviceOpen + '">' +
       (state.deviceOpen ? "收起" : "为什么") + "</button></span></div>";
     if (!state.deviceOpen) return head;
@@ -259,7 +267,7 @@
       '<div class="kv">' + g.detail.map(function (x) { return '<span class="t-caption">' + x + "</span>"; }).join("") + "</div>" +
       '<p class="t-caption">转写引擎：' + engineLabel(t.engine) + "（" + (engineLocal(t.engine) ? "本地" : "在线") + "）· 档位 " + t.size +
       " · 设备 " + t.device + " · 语言 " + t.lang + "</p>" +
-      (tiny ? '<p class="t-caption">默认档位是 tiny（约 75 MB）：后端为避免新装卡在首次下载改的，精度最低。想要更准，到「音频转写配置 → 引擎与档位」换 medium 或 large-v3。</p>' : "") +
+      (lack ? '<p class="t-caption">默认档位 <b>' + t.size + "</b> 还没下载：已拍板不再用 tiny 静默顶替。先在下方引导里下载，或到「音频转写配置 → 模型档位」换档位 / 改用在线引擎。</p>" : "") +
       (g.missing.length ? '<p class="t-caption">缺少运行库：' + g.missing.join("、") + "</p>" : "") +
       '<p class="t-caption">已检查的目录：</p><ul class="paths">' +
       g.checked.map(function (p) { return "<li>" + p + "</li>"; }).join("") + "</ul>" +
@@ -270,17 +278,40 @@
       '<p class="t-caption" style="margin-top:10px">' + D.GPU.recheckNote + "</p></div>";
   }
 
+  /* 首次引导下载：默认档位未下载时出现一次；下载按钮是这一页唯一的实心按钮 */
+  function firstGuide() {
+    if (!state.guideOpen || !needModel()) return "";
+    var g = D.FIRST_GUIDE, t = state.trans;
+    var st = tierState(t.size);
+    var dl = st && st.state === "downloading";
+    return '<div class="guide"><div class="guide-hd"><b>' + g.title + "</b>" +
+      '<span class="chip warn">' + t.size + " · " + g.size + "</span></div>" +
+      "<p>" + g.why + "</p>" +
+      '<p class="t-caption">' + g.eta + "</p>" +
+      '<ul class="guide-alts">' + g.alts.map(function (a) {
+        return "<li><b>" + a.k + "</b>：" + a.d + "</li>";
+      }).join("") + "</ul>" +
+      '<div class="guide-acts">' +
+      (dl ? '<button class="btn btn-solid" disabled>下载中…</button>'
+        : '<button class="btn btn-solid" data-act="guide-dl">开始下载 ' + t.size + "</button>") +
+      '<button class="btn btn-outline" data-act="guide-small">换 base（约 150 MB）</button>' +
+      '<button class="btn btn-outline" data-act="guide-online">改用在线引擎</button>' +
+      '<a class="link-quiet t-caption" data-act="guide-later">' + g.later + "</a></div>" +
+      '<p class="t-caption">' + g.laterNote + "</p></div>";
+  }
+
   function genInput() {
     var busy = state.taskState === "running" || state.taskState === "stalled";
-    /* 全页只有「开始读」这一个实心按钮 */
+    var lack = needModel();
+    /* 全页只有一个实心按钮：模型未下载时，实心按钮让给引导里的「开始下载」 */
     var h = '<div class="paper-input">' +
       '<select id="platform" aria-label="平台">' + D.PLATFORMS.map(function (p) {
         return "<option" + (p === state.platform ? " selected" : "") + ">" + p + "</option>";
       }).join("") + "</select>" +
       '<span class="vline"></span>' +
       '<input id="url" aria-label="链接" placeholder="粘贴视频、图文、播客链接，或整段分享文案" value="' + esc(state.genUrl) + '">' +
-      '<button class="btn btn-solid" data-act="start"' + (busy ? " disabled" : "") + ">" +
-      (busy ? "正在读…" : "开始读") + "</button></div>";
+      '<button class="btn ' + (lack ? "btn-outline" : "btn-solid") + '" data-act="start"' + (busy ? " disabled" : "") + ">" +
+      (busy ? "正在读…" : lack ? "先下载模型" : "开始读") + "</button></div>";
     if (state.genUpload) {
       h += '<div class="upload"><span>已选择本地文件：<b>' + esc(state.genUpload) + "</b></span>" +
         '<span class="t-caption">上传完成后自动填入链接栏</span>' +
@@ -421,15 +452,17 @@
   function openTasks() {
     openSheet(sheetHead("任务", "排队、进行中、卡住、失败、已完成都在这里；任务不进笔记库") +
       histTools() + histRows() +
-      '<p class="t-caption" style="margin-top:18px">失败任务可以只重试失败的那一步，已保留的产物会复用。</p>');
+      '<p class="t-caption" style="margin-top:18px">失败任务可以只重试失败的那一步，已保留的产物会复用。</p>' +
+      '<p class="t-caption" style="margin-top:6px">状态只认服务端一份（<code>/api/tasks</code>），本地只做缓存：任务条、这个抽屉与收件箱永远一致。' +
+      "后端不可用时这里显示缓存快照，顶部会有降级提示。</p>");
   }
 
   function pageGen() {
     return '<div class="gen-wrap">' +
       '<p class="eyebrow">' + EP.dur + " → " + fmt(EP.chars) + " 字 · 原文 " + EP.srcParas + " 段</p>" +
-      '<h1 class="gen-lede">把链接放这儿。剩下的我来。</h1>' +
+      '<h1 class="gen-lede">链接放这儿，笔记随后就到。</h1>' +
       '<p class="gen-sub">书童把音视频读成两份文本：笔记，和去口水的书面原文。转写只在需要核对时才露脸。</p>' +
-      deviceStrip() + genInput() + dufaPills() +
+      deviceStrip() + firstGuide() + genInput() + dufaPills() +
       '<div class="section-head"><h2>正在整理</h2><span class="t-micro">状态与成果分开：任务不进笔记库</span></div>' +
       taskCard() +
       '<div class="section-head"><h2>最近整理完的</h2><span class="t-micro">按整理完的时间排</span></div>' +
@@ -831,8 +864,8 @@
       }).join("") + "</select></div></div>";
     if (eo) h += '<p class="t-caption" style="margin-top:10px">' + eo.dep + "。适合：" + eo.scene + "。</p>";
     if (!local) h += '<p class="t-caption">在线引擎由服务商自动识别语言；档位与设备只对本地 Whisper 生效，已置灰。</p>';
-    h += '<div class="notice warn" style="margin-top:12px"><span>默认档位是 <b>tiny</b>（约 75 MB）：后端为避免新装卡在首次下载，从 medium 改成了 tiny，精度最低。' +
-      "想要更准就换成 medium 或 large-v3；换之前先到「模型档位」里下载。</span></div>";
+    h += '<div class="notice info" style="margin-top:12px"><span>默认档位是 <b>medium</b>（约 1.5 GB）：精度与体积的平衡点。<b>已拍板不再用 tiny 静默顶替</b>——' +
+      "第一次使用会在生成页给一次引导下载；不想下 1.5 GB，可以换 base（约 150 MB）或改用在线引擎。</span></div>";
     h += '<div class="sub-head">五种引擎</div>' +
       '<table class="rec-table"><thead><tr><th>引擎</th><th>类型</th><th>依赖</th><th>适用场景</th></tr></thead><tbody>' +
       D.ENGINES.map(function (e) {
@@ -849,7 +882,7 @@
           : st.state === "downloading" ? '<button class="btn btn-outline btn-sm" disabled>下载中</button>'
           : st.state === "failed" ? '<button class="btn btn-outline btn-sm" data-act="tier-dl" data-v="' + t.v + '">重试</button>'
           : '<button class="btn btn-outline btn-sm" data-act="tier-dl" data-v="' + t.v + '">下载</button>';
-        return '<tr><td class="nw">' + t.v + '</td><td class="nw">' + t.size + "</td>" +
+        return '<tr><td class="nw">' + t.v + (t.v === state.trans.size ? ' <span class="chip">当前</span>' : "") + "</td><td class=\"nw\">" + t.size + "</td>" +
           '<td class="nw"><span class="chip ' + TIER_STATE_CHIP[st.state] + '">' + TIER_STATE_LABEL[st.state] + "</span></td>" +
           '<td><a class="link-quiet t-caption" href="' + t.url + '" target="_blank" rel="noopener">' +
           t.url.replace("https://huggingface.co/", "huggingface.co/") + "</a></td><td>" + btn + "</td></tr>" +
@@ -961,18 +994,16 @@
         '<div class="notice info"><span>' + it.need + "</span></div>";
     }
     var saved = state.cookie[it.id];
+    /* YouTube Cookie 已拍板由后端补 cookiefile：不再有「保存了不生效」的死配置分支 */
     var badge = it.cookie === "required" ? '<span class="chip danger">Cookie 必需</span>'
-      : it.cookie === "dead" ? '<span class="chip warn">Cookie 暂不生效</span>'
       : '<span class="chip">Cookie 可选</span>';
     var h = '<div class="form-top"><div><h2>' + it.nm + '</h2><p class="t-caption">这一平台要不要登录凭证</p></div>' +
       '<span class="form-badges">' + badge + (it.proxy ? ' <span class="chip warn">必须代理</span>' : "") + "</span></div>";
-    h += '<div class="notice ' + (it.cookie === "required" ? "danger" : it.cookie === "dead" ? "warn" : "info") + '"><span>' + it.need + "</span></div>";
+    h += '<div class="notice ' + (it.cookie === "required" ? "danger" : "info") + '"><span>' + it.need + "</span></div>";
     h += '<div class="field" style="margin-top:14px"><label>Cookie（name=value; name=value）</label>' +
-      '<input id="cookieInput" type="password" value="' + (saved ? "············" : "") + '" placeholder="' +
-      (it.cookie === "dead" ? "保存了也不会生效" : "粘贴后保存") + '" aria-label="Cookie"' +
-      (it.cookie === "dead" ? " disabled" : "") + "></div>" +
+      '<input id="cookieInput" type="password" value="' + (saved ? "············" : "") + '" placeholder="粘贴后保存" aria-label="Cookie"></div>' +
       '<div class="kv-row" style="margin-top:12px">' +
-      (it.cookie === "dead" ? "" : '<button class="btn btn-outline btn-sm" data-act="cookie-save" data-id="' + it.id + '">保存</button>') +
+      '<button class="btn btn-outline btn-sm" data-act="cookie-save" data-id="' + it.id + '">保存</button>' +
       (saved ? '<button class="btn btn-quiet btn-sm" data-act="cookie-del" data-id="' + it.id + '">删除已保存的 Cookie</button>' : "") +
       '<span class="t-caption">' + (saved ? saved : "未配置") + "</span></div>";
     h += '<div class="sub-head">怎么拿到（' + it.fields + "）</div>" +
@@ -1183,13 +1214,14 @@
       '<div class="sub-head">笔记类型</div><div class="choice-grid">' + types + "</div>" +
       '<div class="sub-head">笔记深度</div><div class="choice-grid one">' + depths + "</div>" +
       '<p class="t-caption" style="margin-top:8px">篇幅按时长放大：超过 16 分钟后按 √(时长 ÷ 16) 放大，最多 3 倍。本篇 ' +
-      EP.dur + "，放大约 " + scaleOf(EP.durSec).toFixed(2) + " 倍。</p>" +
+      EP.dur + "，放大约 " + scaleOf(EP.durSec).toFixed(2) + " 倍。深度只管写多细，缺省按「标准」，不受长视频质量档影响。</p>" +
       '<div class="sub-head">笔记内容</div><div class="opt-row">' + fmts + "</div>" +
       (reasonList ? '<ul class="reason-list">' + reasonList + "</ul>" : "") +
       '<p class="t-caption" style="margin-top:8px">「原片截图」的张数随深度自动控制：精简 0 张 / 标准 6 张 / 详细 12 张。</p>' +
       (longVideo
         ? '<div class="sub-head">长视频质量档</div><div class="choice-grid three">' + tiers + "</div>" +
-          '<p class="t-caption" style="margin-top:8px">本篇超过 25 分钟，走分层摘要管线（章节卡 → 线索 → 成稿）。这一项决定章节卡的细致程度，与「笔记深度」是两件事：深度管篇幅，质量档管分章。</p>'
+          '<p class="t-caption" style="margin-top:8px">本篇超过 25 分钟，走分层摘要管线（章节卡 → 线索 → 成稿）。这一项只决定章节卡怎么切、要不要多调一次模型；' +
+          "「笔记深度」只决定写多细。<b>两者互不影响</b>：质量档不会再悄悄改变笔记深度（后端那行兜底已按拍板移除），深度缺省一律按「标准」并在结果里回显。</p>"
         : '<p class="t-caption" style="margin-top:14px">本篇不到 25 分钟，不走长视频管线，「长视频质量档」不生效。</p>') +
       '<div class="sub-head">下载质量</div><div class="choice-grid three">' + quals + "</div>" +
       '<div class="sub-head">视频理解</div>' + video +
@@ -1305,6 +1337,8 @@
     $("#swNarrow").setAttribute("aria-checked", String(state.narrow));
     $("#swNight").setAttribute("aria-checked", String(state.night));
     $("#swDegraded").setAttribute("aria-checked", String(state.degraded));
+    var sg = $("#swGuide");
+    if (sg) sg.setAttribute("aria-checked", String(state.guideOpen));
   }
   function syncHash() {
     var h = "#" + state.page;
@@ -1373,8 +1407,34 @@
     var act = el.getAttribute("data-act");
     switch (act) {
       case "start":
+        if (needModel()) {
+          toast("模型 " + state.trans.size + " 还没下载：先在引导里下载，或到「音频转写配置」换档位 / 改用在线引擎");
+          break;
+        }
         if (state.taskState === "done") { state.taskState = "running"; state.progress = 8; render(); toast("已提交 · 解析链接"); }
         else { state.taskState = "running"; render(); toast("已提交 · 解析链接"); }
+        break;
+      case "guide-dl":
+        var gv = state.trans.size, gs = tierState(gv);
+        if (gs) { gs.state = "downloading"; gs.error = ""; }
+        render(); toast("开始下载 " + gv + "（演示稿不下载任何文件）");
+        setTimeout(function () {
+          var s3 = tierState(gv);
+          if (s3) s3.state = "ready";
+          render(); toast(gv + " 已就绪 · 可以开始读了");
+        }, 2600);
+        break;
+      case "guide-small":
+        state.trans.size = "base"; render();
+        toast("已换到 base（约 150 MB）· " + (needModel() ? "仍需下载" : "已就绪"));
+        break;
+      case "guide-online":
+        state.trans.engine = "bcut"; render();
+        toast("已改用必剪（在线）· 音频会上传到对方服务器");
+        break;
+      case "guide-later":
+        state.guideOpen = false; render();
+        toast("已收起引导 · 到「音频转写配置 → 模型档位」可随时下载");
         break;
       case "device-toggle": state.deviceOpen = !state.deviceOpen; render(); break;
       case "device-recheck": state.gpu = "ok"; render(); toast("已重新检测 · GPU 加速可用"); break;
@@ -1632,6 +1692,12 @@
   $("#swNarrow").addEventListener("click", function () { state.narrow = !state.narrow; render(); });
   $("#swNight").addEventListener("click", function () { state.night = !state.night; render(); });
   $("#swDegraded").addEventListener("click", function () { state.degraded = !state.degraded; render(); });
+  var sgEl = $("#swGuide");
+  if (sgEl) sgEl.addEventListener("click", function () {
+    state.guideOpen = !state.guideOpen;
+    if (state.guideOpen && state.page !== "gen") state.page = "gen";
+    render();
+  });
   $("#themeBtn").addEventListener("click", function () { state.night = !state.night; render(); });
   $("#setIcon").addEventListener("click", function () { goPage("set"); });
   $("#cmdBtn").addEventListener("click", function () { openPalette(); });

@@ -202,6 +202,18 @@ main{flex:1 0 auto;padding-bottom:var(--block)}
 .device-body .kv{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0}
 .device-body .paths{margin:8px 0 0;padding-left:18px;font:400 12px/18px var(--mono);color:var(--muted)}
 
+/* 首次引导下载：默认档位未下载时出现一次 */
+.guide{margin-top:12px;padding:16px 18px;border:1px solid var(--line);border-left:2px solid var(--accent);
+  border-radius:var(--r-sm);background:var(--surface)}
+.guide-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.guide-hd b{font:600 15px/24px var(--serif)}
+.guide p{margin:8px 0 0;font:400 13px/20px var(--sans);color:var(--fg-2)}
+.guide p.t-caption{color:var(--muted)}
+.guide-alts{margin:10px 0 0;padding-left:18px;font:400 12px/18px var(--sans);color:var(--fg-2)}
+.guide-alts li{margin-bottom:4px}
+.guide-alts b{font-weight:500;color:var(--fg)}
+.guide-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+
 /* ---------- 生成页 ---------- */
 .gen-wrap{max-width:860px;margin:0 auto;padding-top:46px}
 .gen-lede{font:600 27px/38px var(--serif);margin:10px 0 0;letter-spacing:.02em}

@@ -123,7 +123,7 @@
     {
       id: "t-run", state: "running", stage: 2, progress: 46, elapsed: "1 分 26 秒",
       title: "一句字幕的十二道工序", platform: "小宇宙", now: "正在转写第 98 段", detail: "18:42 / 32:14",
-      log: ["12:04 解析链接完成", "12:05 下载音频 128kbps", "12:18 转写开始 · fast-whisper tiny（跟随全局）", "12:20 已转写 98 / 214 段", "12:21 原文按块切分，等待转写完成"],
+      log: ["12:04 解析链接完成", "12:05 下载音频 128kbps", "12:18 转写开始 · fast-whisper medium（跟随全局）", "12:20 已转写 98 / 214 段", "12:21 原文按块切分，等待转写完成"],
       stream: "一条字幕要过十二道手\n苏昀做字幕十二年，最多的一年过手六十部片子。她把流程拆成十二道工序：听译、断句、术语核对……"
     },
     {
@@ -281,15 +281,29 @@
     { v: "ja", label: "日本語" }, { v: "ko", label: "한국어" }
   ];
 
-  /* 全局转写配置（设置 → 音频转写配置）。默认档位是 tiny：后端为避免首装卡下载改的。 */
-  var TRANS_GLOBAL = { engine: "fast-whisper", size: "tiny", device: "auto", lang: "auto" };
+  /* 全局转写配置（设置 → 音频转写配置）。默认档位 medium（已拍板）：精度与体积的平衡点，首次使用走引导下载。 */
+  var TRANS_GLOBAL = { engine: "fast-whisper", size: "medium", device: "auto", lang: "auto" };
+
+  /* 首次引导下载：默认档位未下载时，在生成页给一次引导，不静默降级到 tiny */
+  var FIRST_GUIDE = {
+    title: "第一次转写，先下载 medium 模型",
+    size: "约 1.5 GB",
+    eta: "宽带约 5–15 分钟，取决于网络；下载一次，之后离线可用",
+    why: "medium 是精度与体积的平衡点。默认不再用 tiny 顶替——tiny 精度最低，用户多半不知道。",
+    alts: [
+      { k: "换 base（约 150 MB）", d: "日常够用，下载快；tiny（约 75 MB）精度最低，不建议" },
+      { k: "改用在线引擎", d: "必剪 / 快手不用下载模型，但音频要上传到对方服务器" }
+    ],
+    later: "以后再说",
+    laterNote: "收起后仍会停在「模型未下载」；到「设置 → 音频转写配置 → 模型档位」可随时下载。"
+  };
 
   /* 内置档位：6 档默认可见 + 2 档需手动开启；turbo 必须用社区 CT2 版 */
   var WHISPER_TIERS = [
     { v: "tiny", size: "约 75 MB", state: "ready", visible: true, url: "https://huggingface.co/Systran/faster-whisper-tiny" },
     { v: "base", size: "约 150 MB", state: "ready", visible: true, url: "https://huggingface.co/Systran/faster-whisper-base" },
-    { v: "small", size: "约 500 MB", state: "missing", visible: true, url: "https://huggingface.co/Systran/faster-whisper-small" },
-    { v: "medium", size: "约 1.5 GB", state: "downloading", visible: true, url: "https://huggingface.co/Systran/faster-whisper-medium" },
+    { v: "small", size: "约 500 MB", state: "downloading", visible: true, url: "https://huggingface.co/Systran/faster-whisper-small" },
+    { v: "medium", size: "约 1.5 GB", state: "missing", visible: true, url: "https://huggingface.co/Systran/faster-whisper-medium" },
     { v: "large-v3", size: "约 3 GB", state: "failed", visible: true, url: "https://huggingface.co/Systran/faster-whisper-large-v3",
       error: "下载中断：连接 Hugging Face 时被重置（已重试 3 次）" },
     { v: "large-v3-turbo", size: "约 1.6 GB", state: "missing", visible: true, url: "https://huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2",
@@ -419,13 +433,14 @@
         "找到 SESSDATA（必须）、bili_jct、DedeUserID，双击 Value 复制。",
         "拼成 SESSDATA=xxx; bili_jct=yyy; DedeUserID=zzz 粘贴到下面，保存。"],
       privacy: "SESSDATA 等同登录凭证，只写本机后端配置，不要截图外发；公共电脑用完点「删除已保存的 Cookie」。" },
-    { id: "yt", nm: "YouTube", sub: "必须代理 · Cookie 暂不生效", kind: "dl", cookie: "dead", proxy: true, saved: "",
-      need: "国内必须走全局代理（设置 → 下载配置 → 网络代理）。Cookie 现在填了不生效：下载器与字幕抓取都没有读取 Cookie 的代码，会员 / 年龄限制 / 需登录的视频目前拿不到。",
-      fields: "暂不需要（保存了也不会生效）",
+    { id: "yt", nm: "YouTube", sub: "必须代理 · Cookie 可选", kind: "dl", cookie: "optional", proxy: true, saved: "",
+      need: "国内必须走全局代理（设置 → 下载配置 → 网络代理）。Cookie 用于会员 / 年龄限制 / 需登录的视频：后端会把它写成临时文件交给 yt-dlp，任务结束即清理；公开视频不填也能下。",
+      fields: "建议填 SID、HSID、SSID、APISID、SAPISID",
       steps: ["先配代理：到本组最后一项「网络代理」打开开关，填 http://127.0.0.1:7890（端口按你的代理软件改），保存。",
         "页面会显示「当前实际生效」的值；代理同时影响模型调用、在线转写与视频下载。",
-        "Cookie 输入框保留但已置灰：等后端补上读取 Cookie 的能力后再开放。"],
-      privacy: "这一项是后端缺口，不是配置问题；已列入后端待修复清单。" },
+        "要下会员 / 需登录视频时再填 Cookie：登录 youtube.com → F12 → Application → Cookies → https://www.youtube.com。",
+        "把 SID、HSID、SSID、APISID、SAPISID 拼成 name=value; name=value 粘贴到下面，保存。"],
+      privacy: "Cookie 等同登录凭证，只写入本机后端配置；后端落盘为临时文件、任务结束清理。公共电脑用完点「删除已保存的 Cookie」。" },
     { id: "douyin", nm: "抖音", sub: "Cookie 建议填", kind: "dl", cookie: "optional", proxy: false, saved: "已配置（142 字符）",
       need: "msToken 由接口动态获取、签名自动生成，所以不填也可能成功，但成功率下降；风控严、Cookie 有效期短。",
       fields: "建议填 sessionid、ttwid、msToken",
@@ -553,7 +568,7 @@
     PLATFORMS: PLATFORMS, MODELS: MODELS, STYLE_TYPES: STYLE_TYPES, DEPTHS: DEPTHS,
     FORMATS: FORMATS, QUALITY: QUALITY, TIERS: TIERS, VIDEO: VIDEO,
     ENGINES: ENGINES, DEVICES: DEVICES, LANGS: LANGS, TRANS_GLOBAL: TRANS_GLOBAL,
-    WHISPER_TIERS: WHISPER_TIERS, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
+    WHISPER_TIERS: WHISPER_TIERS, FIRST_GUIDE: FIRST_GUIDE, LOCAL_DIR: LOCAL_DIR, CUSTOM_MODELS: CUSTOM_MODELS, GPU: GPU,
     PROVIDERS: PROVIDERS, PROVIDER_CANDIDATES: PROVIDER_CANDIDATES,
     TRANS_ITEMS: TRANS_ITEMS, DOWNLOAD_ITEMS: DOWNLOAD_ITEMS, PROXY: PROXY,
     SETTINGS: SETTINGS, SET_GROUPS: SET_GROUPS, EXPORTS: EXPORTS,
