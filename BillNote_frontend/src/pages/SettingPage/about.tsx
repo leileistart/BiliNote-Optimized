@@ -4,18 +4,19 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Github, ExternalLink } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area.tsx'
-import logo from '@/assets/icon.svg'
+import logo from '@/assets/shutong-logo.svg'
 
 // 本仓库地址：衍生版本声明、Issue、文档都指向这里，不再指向上游
 const REPO_URL = 'https://github.com/leileistart/BiliNote-Optimized'
 
 export default function AboutPage() {
   const appVersion = __APP_VERSION__
+  // 截图随包本地存放，不引外链：旧版这里用的是带 BiliNote 标识的线上旧图
   const images = [
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504102850.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103028.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103304.png',
-    'https://common-1304618721.cos.ap-chengdu.myqcloud.com/20250504103625.png',
+    { src: '/screenshots/01-generate.png', alt: '书童 · 生成页' },
+    { src: '/screenshots/02-reading.png', alt: '书童 · 阅读页（笔记）' },
+    { src: '/screenshots/03-library.png', alt: '书童 · 笔记库' },
+    { src: '/screenshots/04-generate-dark.png', alt: '书童 · 夜读模式' },
   ]
   return (
     <ScrollArea className={'h-full overflow-y-auto bg-background'}>
@@ -25,7 +26,7 @@ export default function AboutPage() {
           <div className="mb-4 flex items-center gap-4">
             <img
               src={logo}
-              alt="Pageboy Logo"
+              alt="书童 Pageboy Logo"
               width={50}
               height={50}
               className="rounded-lg"
@@ -33,7 +34,7 @@ export default function AboutPage() {
             <h1 className="text-4xl font-bold">书童 Pageboy v{appVersion}</h1>
           </div>
           <p className="text-muted-foreground mb-6 text-xl italic">
-            AI 视频笔记生成工具 让 AI 为你的视频做笔记
+            链接放这儿，笔记随后就到。
           </p>
 
           <div className="mb-8 flex flex-wrap justify-center gap-2">
@@ -100,11 +101,11 @@ export default function AboutPage() {
         <section className="mb-16">
           <h2 className="mb-8 text-center text-3xl font-bold">📸 截图预览</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {images.map(num => (
-              <div key={num} className="overflow-hidden rounded-lg border shadow-sm">
+            {images.map(image => (
+              <div key={image.src} className="overflow-hidden rounded-lg border shadow-sm">
                 <img
-                  src={num}
-                  alt={`Pageboy Screenshot ${num}`}
+                  src={image.src}
+                  alt={image.alt}
                   width={600}
                   height={400}
                   className="w-full object-cover transition-transform hover:scale-105"
@@ -250,7 +251,7 @@ export default function AboutPage() {
           </p>
 
           <p className="mt-4">
-            本版本为独立衍生发行版，非 BiliNote 官方版本，
+            本版本为独立衍生发行版，非上游 BiliNote 官方版本，
             <br />
             与原作者无隶属、合作或背书关系，不以原作者名义提供任何服务或承诺。
           </p>

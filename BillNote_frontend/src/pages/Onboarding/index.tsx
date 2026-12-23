@@ -12,6 +12,7 @@ import {
 } from '@/services/desktop'
 import logo from '@/assets/icon.svg'
 import { Input } from '@/components/ui/input'
+import { STORAGE_KEYS } from '@/lib/brand'
 
 // 后端 R.error / ProviderError 的形状是 { code, msg, data }，没有 .message。
 // 直接 ${e} 会渲染成 [object Object]，这里统一抽取可读文案。
@@ -21,7 +22,7 @@ function errText(e: any): string {
   return e.msg || e.message || JSON.stringify(e)
 }
 
-// 桌面端首启 3 步引导。完成后写 localStorage('bilinote-onboarded') = '1'，路由守卫不再拦。
+// 桌面端首启 3 步引导。完成后写 localStorage(STORAGE_KEYS.onboarded) = '1'，路由守卫不再拦。
 //
 // 1. 模型供应商（填一个 OpenAI 兼容供应商 + 模型名，可稍后设置）
 // 2. 转写引擎（推荐在线引擎，避免本地模型下载坑；可跳过用默认）
@@ -30,7 +31,7 @@ function errText(e: any): string {
 // 后端连通性由 App 层的 BackendInitDialog 负责（未就绪时根本渲染不到这里），
 // 所以这里不再单列一步，只在转写步骤里展示 FFmpeg 环境检查。
 
-const ONBOARD_KEY = 'bilinote-onboarded'
+const ONBOARD_KEY = STORAGE_KEYS.onboarded
 const FFMPEG_DOWNLOAD_PAGE = 'https://www.gyan.dev/ffmpeg/builds/'
 /** 本地引擎的默认档位：medium 精度够用，不再静默降级到精度最低的 tiny */
 const DEFAULT_LOCAL_MODEL_SIZE = 'medium'
@@ -384,7 +385,7 @@ const Onboarding = () => {
               YouTube 一般不需要 cookie。先跳过也没问题，到时再去配。
             </p>
             <div className="rounded bg-muted p-3 text-xs text-muted-foreground">
-              提示：插件版（<a className="text-blue-600 underline" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">BillNote_extension</a>）支持一键 cookie 同步；桌面版需手动复制。
+              提示：插件版（<a className="text-blue-600 underline" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">浏览器插件</a>）支持一键 cookie 同步；桌面版需手动复制。
             </div>
             <div className="flex gap-2 justify-between items-center">
               <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>

@@ -19,5 +19,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const MAX_TASKS = 30
 
-export const SETTINGS_KEY = 'bilinote-settings'
-export const TASKS_KEY = 'bilinote-tasks'
+export const SETTINGS_KEY = 'pageboy-settings'
+export const TASKS_KEY = 'pageboy-tasks'
+// 旧键仍读：升级前配好的后端地址与模型不用重填
+export const LEGACY_SETTINGS_KEY = 'bilinote-settings'
+export const LEGACY_TASKS_KEY = 'bilinote-tasks'

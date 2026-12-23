@@ -50,7 +50,7 @@ def _load_by_path(name, path):
 class WhisperDeviceTest(unittest.TestCase):
     def setUp(self):
         self._saved = {}
-        self.tmp = tempfile.mkdtemp(prefix="bilinote-whisper-device-")
+        self.tmp = tempfile.mkdtemp(prefix="pageboy-whisper-device-")
         self._old_mode = os.environ.get("WHISPER_DEVICE")
         os.environ.pop("WHISPER_DEVICE", None)
         _FakeWhisperModel.last_kwargs = None
@@ -168,7 +168,7 @@ class WhisperDeviceTest(unittest.TestCase):
             "optional_missing": [],
             "loaded": [],
             "search_dirs": [
-                {"path": r"C:\BiliNote\_internal\cudnn\bin", "source": "bundled", "exists": True},
+                {"path": r"C:\Pageboy\_internal\cudnn\bin", "source": "bundled", "exists": True},
             ],
             "reason": reason,
             "checked_at": "2026-12-16 10:00:00",

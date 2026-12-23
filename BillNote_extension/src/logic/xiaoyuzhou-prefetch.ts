@@ -90,7 +90,7 @@ export function readXiaoyuzhouPrefetch(doc: Document = document): XiaoyuzhouPref
     return parseXiaoyuzhouNextData(JSON.parse(text))
   }
   catch (e) {
-    console.warn('[bilinote] 小宇宙预取失败，回落到后端解析:', (e as Error).message)
+    console.warn('[pageboy] 小宇宙预取失败，回落到后端解析:', (e as Error).message)
     return null
   }
 }

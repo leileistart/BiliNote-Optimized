@@ -52,7 +52,7 @@ import {
 type ViewMode = 'card' | 'list'
 type SortKey = 'newest' | 'oldest' | 'longest' | 'shortest'
 
-const VIEW_KEY = 'bilinote-library-view'
+const VIEW_KEY = 'pageboy-library-view'
 const PAGE_SIZE = 12
 
 const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [

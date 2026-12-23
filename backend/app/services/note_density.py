@@ -19,7 +19,7 @@ from typing import Any, Optional, Sequence
 
 from app.services.long_video.text_utils import match_norm
 
-SCHEMA = "bilinote.density/v1"
+SCHEMA = "pageboy.density/v1"
 _WINDOW = 20
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)

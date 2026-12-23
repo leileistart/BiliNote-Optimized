@@ -99,7 +99,7 @@ def test_default_config_values():
         DEFAULT_WEEKLY_REVIEW_TIME,
     )
 
-    assert DEFAULT_TARGET_FOLDER == "BiliNote/Inbox"
+    assert DEFAULT_TARGET_FOLDER == "Pageboy/Inbox"
     assert DEFAULT_DAILY_BRIEF_TIME == "21:30"
     assert DEFAULT_WEEKLY_REVIEW_TIME == "20:00"
     assert DEFAULT_WEEKLY_REVIEW_DAY == 6

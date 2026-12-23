@@ -127,7 +127,7 @@ def status() -> Dict[str, object]:
     return {
         "manifest_found": bool(manifest),
         "manifest_path": manifest.get("_path"),
-        "id": manifest.get("id") or "bilinote-gpu-runtime",
+        "id": manifest.get("id") or "pageboy-gpu-runtime",
         "version": manifest.get("version") or None,
         "status": manifest.get("status") or "placeholder",
         "installed": bool(required) and not missing,

@@ -113,7 +113,7 @@ def test_business_logger_handlers_are_filtered():
     from pathlib import Path
 
     logger_path = Path(__file__).resolve().parents[1] / "app" / "utils" / "logger.py"
-    spec = importlib.util.spec_from_file_location("bilinote_logger_under_test", logger_path)
+    spec = importlib.util.spec_from_file_location("pageboy_logger_under_test", logger_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 

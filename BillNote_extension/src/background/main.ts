@@ -1,6 +1,13 @@
 import { onMessage, sendMessage } from 'webext-bridge/background'
 import type { Platform, Settings, TaskRecord } from '~/logic/types'
-import { DEFAULT_SETTINGS, MAX_TASKS, SETTINGS_KEY, TASKS_KEY } from '~/logic/constants'
+import {
+  DEFAULT_SETTINGS,
+  LEGACY_SETTINGS_KEY,
+  LEGACY_TASKS_KEY,
+  MAX_TASKS,
+  SETTINGS_KEY,
+  TASKS_KEY,
+} from '~/logic/constants'
 import { detectPlatform } from '~/logic/platform'
 import { fetchBilibiliSubtitle } from '~/logic/bilibili-subtitle'
 import { normalizeVideoTitle } from '~/logic/task-display'
@@ -17,8 +24,17 @@ if (import.meta.hot) {
 // ---------- 直接操作 chrome.storage（service worker 里别用 Vue 反应式）----------
 
 async function readSettings(): Promise<Settings> {
-  const obj = await browser.storage.local.get(SETTINGS_KEY)
-  const raw = obj[SETTINGS_KEY] as string | undefined
+  // 新键优先；新键还没有时读旧键并顺手迁过去，升级用户不用重填后端地址与模型
+  const obj = await browser.storage.local.get([SETTINGS_KEY, LEGACY_SETTINGS_KEY])
+  let raw = obj[SETTINGS_KEY] as string | undefined
+  if (!raw) {
+    const legacy = obj[LEGACY_SETTINGS_KEY] as string | undefined
+    if (legacy) {
+      raw = legacy
+      await browser.storage.local.set({ [SETTINGS_KEY]: legacy })
+      await browser.storage.local.remove(LEGACY_SETTINGS_KEY)
+    }
+  }
   if (!raw)
     return { ...DEFAULT_SETTINGS }
   try {
@@ -30,8 +46,16 @@ async function readSettings(): Promise<Settings> {
 }
 
 async function readTasks(): Promise<TaskRecord[]> {
-  const obj = await browser.storage.local.get(TASKS_KEY)
-  const raw = obj[TASKS_KEY] as string | undefined
+  const obj = await browser.storage.local.get([TASKS_KEY, LEGACY_TASKS_KEY])
+  let raw = obj[TASKS_KEY] as string | undefined
+  if (!raw) {
+    const legacy = obj[LEGACY_TASKS_KEY] as string | undefined
+    if (legacy) {
+      raw = legacy
+      await browser.storage.local.set({ [TASKS_KEY]: legacy })
+      await browser.storage.local.remove(LEGACY_TASKS_KEY)
+    }
+  }
   if (!raw)
     return []
   try {
@@ -144,7 +168,7 @@ async function openSidePanelInTab(tabId?: number) {
 
 // ---------- 消息桥 ----------
 
-onMessage<{ url: string; title?: string }, 'bilinote-start'>('bilinote-start', async ({ data, sender }) => {
+onMessage<{ url: string; title?: string }, 'pageboy-start'>('pageboy-start', async ({ data, sender }) => {
   const result = await startTask(data.url, data.title, sender?.tabId)
   // 成功就把侧边栏拉起来给用户看进度
   if (result.ok)
@@ -160,7 +184,7 @@ browser.runtime.onInstalled.addListener(() => {
   // 右键菜单：在视频页或视频链接上"用 Pageboy 总结"
   try {
     browser.contextMenus.create({
-      id: 'bilinote-summarize-page',
+      id: 'pageboy-summarize-page',
       title: '用 Pageboy 总结此视频',
       contexts: ['page', 'link', 'video'],
       documentUrlPatterns: [
@@ -182,7 +206,7 @@ browser.runtime.onInstalled.addListener(() => {
 })
 
 browser.contextMenus?.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== 'bilinote-summarize-page')
+  if (info.menuItemId !== 'pageboy-summarize-page')
     return
   const url = info.linkUrl || tab?.url
   if (!url)

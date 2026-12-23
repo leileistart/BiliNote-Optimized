@@ -164,7 +164,7 @@ docker run -d --name pageboy --env-file .env -p 8080:80 \
 ## 8. MCP / CLI 现状（已有，本轮未改）
 
 - `backend/integrations/mcp_server.py`：5 个工具 `submit_video` / `get_task_status` / `get_note` / `list_tasks` / `cancel_task`
-- `backend/cli/pageboy.py`（别名 `bilinote.py`）+ `client.py`：`submit` / `status` / `wait` / `get` / `list` / `config`
+- `backend/cli/pageboy.py` + `client.py`：`submit` / `status` / `wait` / `get` / `list` / `config`（品牌改名后已移除 `bilinote.py` 兼容别名）
 - 依赖与测试：`backend/requirements-agent.txt`、`backend/tests/test_mcp_tools.py`
 
 ---

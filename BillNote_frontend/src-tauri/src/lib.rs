@@ -22,7 +22,7 @@ const BACKEND_STARTUP_TIMEOUT_SECS: u64 = 45;
 const BACKEND_DEFAULT_PORT: u16 = 8483;
 
 const MAIN_WINDOW: &str = "main";
-const TRAY_ID: &str = "bilinote-tray";
+const TRAY_ID: &str = "pageboy-tray";
 // 开机自启时带上这个参数：只把后端和托盘拉起来，不弹主窗口
 const AUTOSTART_ARG: &str = "--autostart";
 
@@ -144,7 +144,7 @@ pub fn run() {
                 );
             }
 
-            // 8483 被占用：先判断占用者是不是上次残留的 BiliNote 后端。
+            // 8483 被占用：先判断占用者是不是上次残留的书童后端。
             // 是 → 自动清理并继续启动；不是 → 中文提示明确指出占用程序，让用户自己决定。
             if TcpListener::bind(("127.0.0.1", port)).is_err() {
                 let occupant = port_occupant(port);
@@ -152,8 +152,10 @@ pub fn run() {
                     .as_ref()
                     .map(|(_, name)| name.clone())
                     .unwrap_or_default();
-                let is_bilinote = occupant_name.to_lowercase().contains("bilinote");
-                let reclaimed = if is_bilinote {
+                // 新旧 sidecar 名都认：升级前残留的 BiliNoteBackend 也要能自动清理
+                let lower = occupant_name.to_lowercase();
+                let is_ours = lower.contains("pageboy") || lower.contains("bilinote");
+                let reclaimed = if is_ours {
                     occupant
                         .as_ref()
                         .map(|(pid, _)| kill_pid(*pid))
@@ -272,7 +274,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         // 用 build()+run() 拿到 RunEvent 流，关键诉求：app 退出前必须 kill 掉 PyInstaller
-        // sidecar，否则它会变成持有 8483 端口的孤儿进程，下次启动 BiliNote 直接 bind 失败。
+        // sidecar，否则它会变成持有 8483 端口的孤儿进程，下次启动书童直接 bind 失败。
         // 之前漏掉这一步导致用户 PID 96739 那种「上次没关干净 → 这次起不来」的死循环。
         .run(|app_handle, event| {
             match event {
@@ -766,8 +768,8 @@ fn spawn_backend_sidecar(app_handle: &tauri::AppHandle, generation: u64) -> Resu
 
     let mut sidecar_command = app_handle
         .shell()
-        .sidecar("BiliNoteBackend")
-        .map_err(|e| format!("找不到 BiliNoteBackend sidecar: {}", e))?;
+        .sidecar("PageboyBackend")
+        .map_err(|e| format!("找不到 PageboyBackend sidecar: {}", e))?;
     for (key, value) in &all_env_vars {
         sidecar_command = sidecar_command.env(key, value);
     }
@@ -1136,7 +1138,7 @@ fn port_occupant(port: u16) -> Option<(u32, String)> {
             .ok()
             .map(|out| String::from_utf8_lossy(&out.stdout).to_string())
             .unwrap_or_default();
-        // CSV 形如 "BiliNoteBackend.exe","1234","Console","1","123,456 K"
+        // CSV 形如 "PageboyBackend.exe","1234","Console","1","123,456 K"
         let name = list
             .lines()
             .next()
@@ -1158,7 +1160,7 @@ fn port_occupant(port: u16) -> Option<(u32, String)> {
     }
 }
 
-// 只在「占用者确实是 BiliNote」时才结束进程：上次崩溃/强杀留下的孤儿 sidecar
+// 只在「占用者确实是书童后端」时才结束进程：上次崩溃/强杀留下的孤儿 sidecar
 // 会一直占着 8483，导致新实例永远 bind 失败（用户看到的就是「上次没关干净，这次起不来」）。
 fn kill_pid(pid: u32) -> bool {
     #[cfg(target_os = "windows")]
@@ -1266,7 +1268,7 @@ fn analyze_install_path(exe_path: &Path) -> InstallPathDiagnostics {
     let parent = exe_path.parent();
     let parent_writable = parent
         .and_then(|p| {
-            let probe = p.join(".bilinote_write_probe");
+            let probe = p.join(".pageboy_write_probe");
             match std::fs::write(&probe, b"x") {
                 Ok(_) => {
                     let _ = std::fs::remove_file(&probe);

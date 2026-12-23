@@ -23,16 +23,14 @@ import type {
   WorkspaceDocument,
   WorkspaceTask,
 } from '@/types/workspace'
+import { CACHE_KEYS as BRAND_CACHE_KEYS, STORAGE_KEYS, migrateLegacyIdb } from '@/lib/brand'
 
-const CACHE_KEYS = {
-  tasks: 'bilinote-wb:tasks:v1',
-  documents: 'bilinote-wb:documents:v1',
-}
+const CACHE_KEYS = BRAND_CACHE_KEYS
 
 /** 笔记库请求序号：丢弃迟到的旧响应，避免筛选态被上一个条件的返回覆盖 */
 let documentsRequestId = 0
 
-const DEFAULT_MODEL_KEY = 'bilinote-default-model'
+const DEFAULT_MODEL_KEY = STORAGE_KEYS.defaultModel
 
 const DEFAULT_TASK_QUERY: TaskListQuery = { page: 1, pageSize: 50 }
 const DEFAULT_DOCUMENT_QUERY: DocumentListQuery = { page: 1, pageSize: 12, range: 'all' }
@@ -182,6 +180,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   bootstrap: async () => {
     if (get().bootstrapping || get().hydrated) return
     set({ bootstrapping: true })
+
+    // 0) 品牌改名前的旧 IndexedDB 缓存键先迁过来，升级用户首屏不空
+    await migrateLegacyIdb()
 
     // 1) 先展示 IndexedDB 缓存，避免白屏
     try {

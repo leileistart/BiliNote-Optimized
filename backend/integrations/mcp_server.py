@@ -5,8 +5,8 @@
 
 启动：python -m integrations.mcp_server（或在 MCP 客户端里配置同样的命令）
 环境变量：
-  BILINOTE_SERVER  后端地址，默认 http://127.0.0.1:8483
-  BILINOTE_TOKEN   非本机访问时的令牌（本机回环可省略）
+  PAGEBOY_SERVER  后端地址，默认 http://127.0.0.1:8483（旧名 BILINOTE_SERVER 仍读）
+  PAGEBOY_TOKEN   非本机访问时的令牌（本机回环可省略；旧名 BILINOTE_TOKEN 仍读）
 
 关键约束：submit_video 必须**立即返回 task_id**。任何 MCP 客户端都有单次
 工具调用超时，在工具里等生成完成一定会被判定为超时。
@@ -22,9 +22,9 @@ _BACKEND_ROOT = Path(__file__).resolve().parent.parent
 if str(_BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(_BACKEND_ROOT))
 
-from cli.client import BiliNoteClient, BiliNoteError  # noqa: E402
+from cli.client import PageboyClient, PageboyError  # noqa: E402
 
-SERVER_NAME = "bilinote"
+SERVER_NAME = "pageboy"
 SERVER_VERSION = "1.0.0"
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -115,14 +115,14 @@ def _text_result(payload: Any, is_error: bool = False) -> Dict[str, Any]:
 def _require(arguments: Dict[str, Any], key: str) -> str:
     value = str(arguments.get(key) or "").strip()
     if not value:
-        raise BiliNoteError(f"缺少必填参数：{key}", code="invalid_arguments")
+        raise PageboyError(f"缺少必填参数：{key}", code="invalid_arguments")
     return value
 
 
 # ---------------- 工具实现 ----------------
 
 
-def _tool_submit(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _tool_submit(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
     data = client.submit(
         _require(arguments, "url"),
         note_style_type=arguments.get("note_style_type"),
@@ -145,11 +145,11 @@ def _tool_submit(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str,
     }
 
 
-def _tool_status(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _tool_status(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
     return client.status(_require(arguments, "task_id"))
 
 
-def _tool_note(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _tool_note(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
     include_transcript = arguments.get("include_transcript", True)
     if isinstance(include_transcript, str):
         include_transcript = include_transcript.strip().lower() not in ("0", "false", "no")
@@ -165,7 +165,7 @@ def _tool_note(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, A
     )
 
 
-def _tool_list(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _tool_list(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
     try:
         limit = int(arguments.get("limit") or 10)
     except (TypeError, ValueError):
@@ -173,11 +173,11 @@ def _tool_list(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, A
     return client.list_tasks(limit=max(1, min(limit, 50)), status=arguments.get("status"))
 
 
-def _tool_cancel(client: BiliNoteClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _tool_cancel(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
     return client.cancel(_require(arguments, "task_id"))
 
 
-_TOOL_HANDLERS: Dict[str, Callable[[BiliNoteClient, Dict[str, Any]], Dict[str, Any]]] = {
+_TOOL_HANDLERS: Dict[str, Callable[[PageboyClient, Dict[str, Any]], Dict[str, Any]]] = {
     "submit_video": _tool_submit,
     "get_task_status": _tool_status,
     "get_note": _tool_note,
@@ -186,14 +186,14 @@ _TOOL_HANDLERS: Dict[str, Callable[[BiliNoteClient, Dict[str, Any]], Dict[str, A
 }
 
 
-def call_tool(name: str, arguments: Optional[Dict[str, Any]], client: BiliNoteClient) -> Dict[str, Any]:
+def call_tool(name: str, arguments: Optional[Dict[str, Any]], client: PageboyClient) -> Dict[str, Any]:
     """执行一个工具，永远返回 MCP 的 content 结构（错误也走 isError，不抛到传输层）。"""
     handler = _TOOL_HANDLERS.get(name)
     if handler is None:
         return _text_result(f"未知工具：{name}", is_error=True)
     try:
         return _text_result(handler(client, arguments or {}))
-    except BiliNoteError as e:
+    except PageboyError as e:
         payload = {"error_code": e.code, "message": e.message}
         if e.http_status:
             payload["http_status"] = e.http_status
@@ -213,7 +213,7 @@ def _result_response(request_id: Any, result: Dict[str, Any]) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
-def handle_message(message: Dict[str, Any], client: BiliNoteClient) -> Optional[Dict[str, Any]]:
+def handle_message(message: Dict[str, Any], client: PageboyClient) -> Optional[Dict[str, Any]]:
     """处理一条 MCP 消息；通知（无 id）返回 None。"""
     if not isinstance(message, dict):
         return _error_response(None, -32600, "无效请求：需要 JSON 对象")
@@ -255,8 +255,8 @@ def handle_message(message: Dict[str, Any], client: BiliNoteClient) -> Optional[
     return _error_response(request_id, -32601, f"不支持的方法：{method}")
 
 
-def build_client() -> BiliNoteClient:
-    return BiliNoteClient()
+def build_client() -> PageboyClient:
+    return PageboyClient()
 
 
 def main(argv: Optional[List[str]] = None) -> int:

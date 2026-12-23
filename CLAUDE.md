@@ -96,7 +96,7 @@ Load unpacked at `chrome://extensions/` → select `BillNote_extension/extension
 
 - **Ports**: Backend 8483, Frontend dev 3015, Docker maps 3015→80
 - **Environment**: Root `.env` (copy from `.env.example`). LLM API keys are configured through the UI, not env vars.
-- **Database**: SQLite at `backend/app/db/bili_note.db`, auto-initialized on first run
+- **Database**: SQLite at `backend/pageboy.db`（旧版 `bili_note.db` 会在启动时自动改名迁移）, auto-initialized on first run
 - **FFmpeg**: Required system dependency for video/audio processing
 - **Vite proxy**: Dev server proxies `/api` and `/static` to backend (configured in `vite.config.ts`, reads env from parent dir; falls back to current dir when `DOCKER_BUILD` is set)
 - **CORS**: `backend/main.py` uses a regex (`CORS_ORIGIN_REGEX`) that allows localhost, `tauri.localhost`, and `chrome-extension://` / `moz-extension://` origins — required for the desktop app and the browser extension.

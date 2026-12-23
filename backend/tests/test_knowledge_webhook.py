@@ -25,7 +25,7 @@ from app.services.knowledge_webhook import (
 
 DAILY_MARKDOWN = """---
 title: 每日简报 · 2026-03-05
-bili_id: briefing:daily:2026-03-05
+pageboy_id: briefing:daily:2026-03-05
 ---
 
 # 每日简报 · 2026-03-05
@@ -36,8 +36,8 @@ bili_id: briefing:daily:2026-03-05
 
 ## 今日收录
 
-- [[BiliNote/Inbox/a|笔记 A]] — 摘要
-- [[BiliNote/Inbox/b|笔记 B]] — 摘要
+- [[Pageboy/Inbox/a|笔记 A]] — 摘要
+- [[Pageboy/Inbox/b|笔记 B]] — 摘要
 
 ## 三条值得记住
 
@@ -150,7 +150,7 @@ def test_build_payload_is_compatible_with_three_bot_platforms():
     result = {
         "type": "daily",
         "date": "2026-03-05",
-        "file_path": "/vault/BiliNote/Daily/2026-03-05.md",
+        "file_path": "/vault/Pageboy/Daily/2026-03-05.md",
         "document_id": "briefing:daily:2026-03-05",
     }
     payload = build_briefing_payload(result, points=["要点一", "要点二", "要点三", "要点四"])
@@ -167,12 +167,12 @@ def test_build_payload_is_compatible_with_three_bot_platforms():
     assert "2026-03-05" in text
     assert "要点一" in text and "要点二" in text and "要点三" in text
     assert "要点四" not in text  # 最多 3 条
-    assert "/vault/BiliNote/Daily/2026-03-05.md" in text
+    assert "/vault/Pageboy/Daily/2026-03-05.md" in text
 
     # 结构化字段给自建 webhook 消费
     assert payload["event"] == "knowledge.briefing"
     assert payload["points"] == ["要点一", "要点二", "要点三"]
-    assert payload["file_path"] == "/vault/BiliNote/Daily/2026-03-05.md"
+    assert payload["file_path"] == "/vault/Pageboy/Daily/2026-03-05.md"
 
 
 def test_build_payload_weekly_title_uses_week_label():

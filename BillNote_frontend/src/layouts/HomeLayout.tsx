@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom'
 import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@/components/ui/resizable'
 import type { ImperativePanelHandle } from 'react-resizable-panels'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { EVENTS, STORAGE_KEYS } from '@/lib/brand'
 import ViewSwitch from '@/components/ViewSwitch'
 import DeviceStatusStrip from '@/components/DeviceStatusStrip'
 import { cn } from '@/lib/utils'
@@ -59,8 +60,8 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   // 任务开始 / 失败 / 完成时自动切到结果区：小屏上用户不用自己找「笔记」标签
   useEffect(() => {
     const showPreview = () => setMobileTab('note')
-    window.addEventListener('bilinote:show-preview', showPreview)
-    return () => window.removeEventListener('bilinote:show-preview', showPreview)
+    window.addEventListener(EVENTS.showPreview, showPreview)
+    return () => window.removeEventListener(EVENTS.showPreview, showPreview)
   }, [])
 
   // ResizablePanel 的尺寸单位是百分比，这里按窗口宽度把 280px 换算成百分比，
@@ -80,7 +81,7 @@ const HomeLayout: FC<IProps> = ({ NoteForm, Preview, History }) => {
   }, [])
 
   // 三栏布局宽度记忆：把比例存到 localStorage，刷新后恢复；折叠态(0)不持久化，避免重载后无法展开
-  const LAYOUT_KEY = 'bilinote-home-layout'
+  const LAYOUT_KEY = STORAGE_KEYS.homeLayout
   const [savedLayout] = useState<number[] | null>(() => {
     try {
       const raw = localStorage.getItem(LAYOUT_KEY)

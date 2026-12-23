@@ -833,7 +833,7 @@ def test_obsidian_export_writes_two_linked_files(tmp_path, db):
             "media_type": "video",
         },
         "verbatim": {
-            "schema": "bilinote.verbatim/v1",
+            "schema": "pageboy.verbatim/v1",
             "status": "ok",
             "markdown": "## 环境与镜像构建\n\n我们先用 Docker 部署 FastAPI 项目，需要确认版本。",
             "ratio": 0.86,
@@ -848,7 +848,7 @@ def test_obsidian_export_writes_two_linked_files(tmp_path, db):
     config_manager.update_config(
         {
             "vault_path": str(vault),
-            "target_folder": "BiliNote/Inbox",
+            "target_folder": "Pageboy/Inbox",
             "enabled": True,
             "auto_export": True,
         },
@@ -867,10 +867,10 @@ def test_obsidian_export_writes_two_linked_files(tmp_path, db):
 
     summary_fm = yaml.safe_load(summary.read_text(encoding="utf-8").split("---\n")[1])
     verbatim_fm = yaml.safe_load(verbatim.read_text(encoding="utf-8").split("---\n")[1])
-    assert summary_fm["bili_kind"] == "summary"
-    assert summary_fm["bili_companion"] == f"[[{verbatim.stem}]]"
-    assert verbatim_fm["bili_schema"] == "bilinote.verbatim/v1"
-    assert verbatim_fm["bili_kind"] == "verbatim"
+    assert summary_fm["pageboy_kind"] == "summary"
+    assert summary_fm["pageboy_companion"] == f"[[{verbatim.stem}]]"
+    assert verbatim_fm["pageboy_schema"] == "pageboy.verbatim/v1"
+    assert verbatim_fm["pageboy_kind"] == "verbatim"
     assert verbatim_fm["bili_companion"] == f"[[{summary.stem}]]"
     assert verbatim_fm["verbatim_ratio"] == 0.86
     assert "环境与镜像构建" in verbatim.read_text(encoding="utf-8")

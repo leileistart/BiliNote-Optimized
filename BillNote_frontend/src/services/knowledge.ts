@@ -24,7 +24,7 @@ export interface KnowledgeConfig {
 export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   enabled: true,
   vault_path: '',
-  target_folder: 'BiliNote/Inbox',
+  target_folder: 'Pageboy/Inbox',
   auto_export: true,
   webhook_enabled: false,
   webhook_url: '',

@@ -4,6 +4,7 @@ import NoteForm from '@/pages/HomePage/components/NoteForm.tsx'
 import MarkdownViewer from '@/pages/HomePage/components/MarkdownViewer.tsx'
 import { useTaskStore } from '@/store/taskStore'
 import History from '@/pages/HomePage/components/History.tsx'
+import { EVENTS } from '@/lib/brand'
 type ViewStatus = 'idle' | 'loading' | 'success' | 'failed'
 export const HomePage: FC = () => {
   const tasks = useTaskStore(state => state.tasks)
@@ -31,7 +32,7 @@ export const HomePage: FC = () => {
   // 小屏上任务开始 / 失败 / 完成时自动切到「笔记」页签，不用用户自己找结果
   useEffect(() => {
     if (status === 'idle') return
-    window.dispatchEvent(new CustomEvent('bilinote:show-preview'))
+    window.dispatchEvent(new CustomEvent(EVENTS.showPreview))
   }, [status, currentTask?.id])
 
   // useEffect( () => {

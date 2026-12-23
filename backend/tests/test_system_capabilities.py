@@ -18,7 +18,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "app" / "utils" / "system_capabilities.py"
-MARKER = "##BILINOTE_CAPABILITY_PROBE##"
+MARKER = "##PAGEBOY_CAPABILITY_PROBE##"
 
 
 def _ensure_stubs():
@@ -43,7 +43,7 @@ def _ensure_stubs():
 
     # safe_mode 只被 recommendation / 状态叠加用到
     safe = types.ModuleType("app.utils.safe_mode")
-    safe.state_dir = lambda: tempfile.mkdtemp(prefix="bilinote-caps-state-")
+    safe.state_dir = lambda: tempfile.mkdtemp(prefix="pageboy-caps-state-")
     safe.status = lambda: {"active": False}
     safe.gpu_cooldown = lambda: {"active": False}
     safe.SAFE_MODE_MODEL_SIZE = "tiny"
@@ -80,7 +80,7 @@ def _payload(**overrides):
             "optional_missing": [],
             "loaded": [],
             "checked_paths": [
-                {"path": r"C:\BiliNote\_internal\cudnn\bin", "source": "bundled", "exists": True},
+                {"path": r"C:\Pageboy\_internal\cudnn\bin", "source": "bundled", "exists": True},
             ],
             "error": None,
         },
@@ -246,14 +246,14 @@ class SystemCapabilitiesTest(unittest.TestCase):
         raw["dlls"] = {
             **raw["dlls"],
             "checked_paths": [
-                {"path": r"C:\Users\alice\AppData\Roaming\BiliNote\_internal", "source": "bundled", "exists": True},
-                {"path": "/home/alice/bilinote/_internal", "source": "system", "exists": False},
+                {"path": r"C:\Users\alice\AppData\Roaming\Pageboy\_internal", "source": "bundled", "exists": True},
+                {"path": "/home/alice/pageboy/_internal", "source": "system", "exists": False},
             ],
         }
         result = self.mod._evaluate(raw, self._meta)
         paths = [item["path"] for item in result["checked_paths"]]
-        self.assertIn(r"C:\Users\***\AppData\Roaming\BiliNote\_internal", paths)
-        self.assertIn("/home/***/bilinote/_internal", paths)
+        self.assertIn(r"C:\Users\***\AppData\Roaming\Pageboy\_internal", paths)
+        self.assertIn("/home/***/pageboy/_internal", paths)
 
     def test_recommendation_scales_with_vram(self):
         cases = [

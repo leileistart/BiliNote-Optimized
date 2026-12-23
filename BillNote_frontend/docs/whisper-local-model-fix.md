@@ -1,7 +1,7 @@
 # 已有 Whisper 模型，怎么让书童用上（不用重新下载）
 
 > 适用情况：你已经把 `whisper-base`、`whisper-large-v3-turbo` 这类模型文件夹下载好了
-> （例如放在 `D:\BiliNote\backend\models\whisper`），但软件「设置 → 部署监控」里
+> （例如放在 `D:\Pageboy\backend\models\whisper`），但软件「设置 → 部署监控」里
 > 仍然显示「未下载 / 首次转写会触发下载」。
 >
 > 这份说明面向不写代码的用户，按顺序做即可，不需要命令行。
@@ -13,10 +13,10 @@
 安装版（双击安装包装出来的那种）**默认只在一个用户目录里找**：
 
 ```
-C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
+C:\Users\<你的 Windows 用户名>\AppData\Roaming\Pageboy\models\whisper
 ```
 
-`D:\BiliNote\backend\models\whisper` 是「源码 / Docker 运行」时的目录，安装版原来不会去看它，
+`D:\Pageboy\backend\models\whisper` 是「源码 / Docker 运行」时的目录，安装版原来不会去看它，
 所以你把模型放对了、放得也很完整，软件依然认为「没有模型」。
 
 此外还有两个容易被忽略的点：
@@ -38,7 +38,7 @@ C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
 2. 找到 **本地模型目录** 卡片，在输入框里填你放模型的那个目录（模型文件夹的**上一级**）：
 
    ```
-   D:\BiliNote\backend\models\whisper
+   D:\Pageboy\backend\models\whisper
    ```
 
    然后点 **保存并扫描**。
@@ -65,11 +65,11 @@ C:\Users\<你的 Windows 用户名>\AppData\Roaming\BiliNote\models\whisper
 1. 打开「此电脑」，在地址栏粘贴下面这行并回车（把 `<用户名>` 换成你的 Windows 用户名）：
 
    ```
-   %APPDATA%\BiliNote\models\whisper
+   %APPDATA%\Pageboy\models\whisper
    ```
 
-   如果没有 `whisper` 文件夹，就在 `BiliNote\models` 里新建一个，名字必须叫 `whisper`。
-2. 把 `D:\BiliNote\backend\models\whisper` 里的 `whisper-base`、`whisper-large-v3-turbo`
+   如果没有 `whisper` 文件夹，就在 `Pageboy\models` 里新建一个，名字必须叫 `whisper`。
+2. 把 `D:\Pageboy\backend\models\whisper` 里的 `whisper-base`、`whisper-large-v3-turbo`
    两个文件夹**整体复制**进去（保留原来的文件夹名）。
 3. 重启书童，再打开「设置 → 部署监控」。
 

@@ -344,7 +344,7 @@ export default function Knowledge() {
               </p>
               <Input
                 id="target-folder"
-                placeholder="BiliNote/Inbox"
+                placeholder="Pageboy/Inbox"
                 value={config.target_folder}
                 onChange={e => patch({ target_folder: e.target.value })}
                 className="font-mono text-sm"

@@ -117,7 +117,7 @@ class VerbatimResult:
         markdown = self.markdown or ""
         inline_omitted = len(markdown) > VERBATIM_INLINE_MARKDOWN_MAX
         payload = {
-            "schema": "bilinote.verbatim/v1",
+            "schema": "pageboy.verbatim/v1",
             "status": self.status,
             "markdown": None if inline_omitted else self.markdown,
             "markdown_omitted": inline_omitted,

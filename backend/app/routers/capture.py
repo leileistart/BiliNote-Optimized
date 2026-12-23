@@ -460,8 +460,11 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
 
 <script>
 (function () {
-  var STORAGE_TOKEN = 'bilinote.capture.token';
-  var STORAGE_HISTORY = 'bilinote.capture.history';
+  var STORAGE_TOKEN = 'pageboy.capture.token';
+  var STORAGE_HISTORY = 'pageboy.capture.history';
+  // 旧键仍读：升级前扫码填过令牌的设备不用重新配
+  var LEGACY_TOKEN = 'bilinote.capture.token';
+  var LEGACY_HISTORY = 'bilinote.capture.history';
   var STATUS_LABELS = {
     PENDING: '排队中', PARSING: '解析中', DOWNLOADING: '下载中', TRANSCRIBING: '转写中',
     SUMMARIZING: '总结中', FORMATTING: '排版中', SAVING: '保存中',
@@ -505,7 +508,14 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
       try { localStorage.setItem(STORAGE_TOKEN, fromHash); } catch (e) {}
       return fromHash;
     }
-    try { return localStorage.getItem(STORAGE_TOKEN) || ''; } catch (e) { return ''; }
+    try {
+      var saved = localStorage.getItem(STORAGE_TOKEN);
+      if (saved) return saved;
+      // 旧键兜底：升级前配过令牌的设备直接沿用，并顺手迁到新键
+      var legacy = localStorage.getItem(LEGACY_TOKEN);
+      if (legacy) { localStorage.setItem(STORAGE_TOKEN, legacy); return legacy; }
+      return '';
+    } catch (e) { return ''; }
   }
 
   function saveToken(value) {
@@ -535,7 +545,7 @@ _CAPTURE_PAGE = """<!DOCTYPE html>
 
   function loadHistory() {
     try {
-      var raw = localStorage.getItem(STORAGE_HISTORY);
+      var raw = localStorage.getItem(STORAGE_HISTORY) || localStorage.getItem(LEGACY_HISTORY);
       var list = raw ? JSON.parse(raw) : [];
       return Array.isArray(list) ? list.slice(0, 10) : [];
     } catch (e) { return []; }
