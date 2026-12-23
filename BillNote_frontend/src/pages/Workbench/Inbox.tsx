@@ -8,6 +8,14 @@ import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { STAGE_FLOW, STAGE_LABEL, stageOfPhase } from '@/lib/taskPhases'
 import { videoPlatforms } from '@/constant/note'
+import {
+  noteDepths,
+  noteFormats,
+  noteStyleTypeLabel,
+  noteStyleTypes,
+  type NoteDepth,
+  type NoteStyleType,
+} from '@/constant/note'
 import type { WorkspaceDocument, WorkspaceTask } from '@/types/workspace'
 import TranscribeOptions, {
   DEFAULT_TRANSCRIBE_OPTIONS,
@@ -137,6 +145,14 @@ const InboxPage: FC = () => {
   const [uploading, setUploading] = useState(false)
   const [lastTaskId, setLastTaskId] = useState<string | null>(null)
   const [dufaOpen, setDufaOpen] = useState(false)
+  // 读法：与原「生成」页表单同一套字段，缺省值按 handoff（通用 / 标准 / 目录 + 要点总结）
+  const [noteStyleType, setNoteStyleType] = useState<NoteStyleType>('general')
+  const [noteDepth, setNoteDepth] = useState<NoteDepth>('standard')
+  const [formats, setFormats] = useState<string[]>(['toc', 'summary'])
+  const [modelName, setModelName] = useState('')
+  const [quality, setQuality] = useState<'fast' | 'medium' | 'slow'>('medium')
+  const [videoUnderstand, setVideoUnderstand] = useState(false)
+  const [extras, setExtras] = useState('')
   // 与生成页共用 DEFAULT_TRANSCRIBE_OPTIONS：默认跟随全局，不会静默改写用户设置
   const [transcribe, setTranscribe] = useState<TranscribeOptionsValue>(DEFAULT_TRANSCRIBE_OPTIONS)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -227,7 +243,22 @@ const InboxPage: FC = () => {
     }
     setSubmitting(true)
     try {
-      const taskId = await submitToInbox({ videoUrl: value, platform, transcribe })
+      const chosen = modelName ? modelList.find(m => m.model_name === modelName) : undefined
+      const taskId = await submitToInbox({
+        videoUrl: value,
+        platform,
+        transcribe,
+        note: {
+          modelName: chosen?.model_name,
+          providerId: chosen?.provider_id,
+          noteStyleType,
+          noteDepth,
+          format: formats,
+          quality,
+          videoUnderstanding: videoUnderstand,
+          extras,
+        },
+      })
       setLastTaskId(taskId)
       setUrl('')
       await refreshTasks({ page: 1 })
@@ -389,10 +420,21 @@ const InboxPage: FC = () => {
         {/* 读法一行：参数不铺开，点胶囊或「改」进抽屉 */}
         <div className="dufa-row">
           <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            模型 <b>{defaultModel?.model_name ?? '未配置'}</b>
+            风格 <b>{noteStyleTypeLabel(noteStyleType) || '通用笔记'}</b>
           </button>
           <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            转写 <b>{transcribeSummary || '跟随全局引擎'}</b>
+            模型 <b>{modelName || defaultModel?.model_name || '未配置'}</b>
+          </button>
+          <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
+            格式{' '}
+            <b>
+              {formats.length
+                ? noteFormats
+                    .filter(f => formats.includes(f.value))
+                    .map(f => (f.value === 'summary' ? '要点总结' : f.label))
+                    .join(' + ')
+                : '仅正文'}
+            </b>
           </button>
           <button
             type="button"
@@ -489,7 +531,9 @@ const InboxPage: FC = () => {
               <div className="panel-head">
                 <div>
                   <h2 className="pb-title-m">读法</h2>
-                  <p className="pb-caption">只影响这一篇；留空的项跟随「设置」里的全局值。</p>
+                  <p className="pb-caption">
+                    只影响这一篇；留空的项跟随「设置」里的全局值。当前转写：{transcribeSummary || '跟随全局引擎'}。
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -499,22 +543,167 @@ const InboxPage: FC = () => {
                   关闭
                 </button>
               </div>
+
+              <div className="sub-head">模型</div>
+              <div className="field">
+                <select
+                  value={modelName}
+                  onChange={e => setModelName(e.target.value)}
+                  aria-label="模型"
+                >
+                  <option value="">
+                    跟随默认模型{defaultModel ? `（${defaultModel.model_name}）` : ''}
+                  </option>
+                  {modelList.map(m => (
+                    <option key={`${m.provider_id}-${m.model_name}`} value={m.model_name}>
+                      {m.model_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sub-head">笔记类型</div>
+              <div className="choice-grid">
+                {noteStyleTypes.map(item => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className="choice"
+                    aria-pressed={noteStyleType === item.value}
+                    onClick={() => setNoteStyleType(item.value)}
+                  >
+                    <div className="k">{item.label}</div>
+                    <div className="d">{item.desc}</div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="sub-head">笔记深度</div>
+              <div className="choice-grid one">
+                {noteDepths.map(item => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className="choice"
+                    aria-pressed={noteDepth === item.value}
+                    onClick={() => setNoteDepth(item.value)}
+                  >
+                    <div className="k">{item.label}</div>
+                    <div className="d">{item.range}</div>
+                  </button>
+                ))}
+              </div>
+              <p className="pb-caption" style={{ marginTop: 8 }}>
+                深度只管写多细，缺省按「标准」，不受长视频质量档影响。
+              </p>
+
+              <div className="sub-head">笔记内容</div>
+              <div className="opt-row">
+                {noteFormats.map(item => {
+                  const on = formats.includes(item.value)
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      className="choice"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setFormats(prev =>
+                          on ? prev.filter(v => v !== item.value) : [...prev, item.value],
+                        )
+                      }
+                    >
+                      <div className="k">{item.value === 'summary' ? '要点总结' : item.label}</div>
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="pb-caption" style={{ marginTop: 8 }}>
+                「原片截图」的张数随深度自动控制：精简 0 张 / 标准 6 张 / 详细 12 张。
+              </p>
+
+              <div className="sub-head">长视频质量档</div>
+              <div className="choice-grid one">
+                {[
+                  { value: 'fast', label: '快速', desc: '章节卡切得粗' },
+                  { value: 'medium', label: '均衡', desc: '默认' },
+                  { value: 'slow', label: '精细', desc: '多调一次模型' },
+                ].map(item => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className="choice"
+                    aria-pressed={quality === item.value}
+                    onClick={() => setQuality(item.value as 'fast' | 'medium' | 'slow')}
+                  >
+                    <div className="k">{item.label}</div>
+                    <div className="d">{item.desc}</div>
+                  </button>
+                ))}
+              </div>
+              <p className="pb-caption" style={{ marginTop: 8 }}>
+                只决定长视频章节卡怎么切、要不要多调一次模型；不会改变笔记深度。
+              </p>
+
+              <div className="sub-head">视频理解</div>
+              <div className="opt-row">
+                <button
+                  type="button"
+                  className="choice"
+                  aria-pressed={videoUnderstand}
+                  onClick={() => setVideoUnderstand(v => !v)}
+                >
+                  <div className="k">让模型看关键帧</div>
+                  <div className="d">截取关键帧交给多模态模型，会增加耗时与费用</div>
+                </button>
+              </div>
+
+              <div className="sub-head">转写策略</div>
+              <p className="pb-caption" style={{ margin: '0 0 10px' }}>
+                只影响本次任务；留空则跟随「设置 → 音频转写配置」的全局值。改引擎不会改笔记风格。
+              </p>
               <TranscribeOptions value={transcribe} onChange={setTranscribe} />
-              <div className="mt-6 flex items-center gap-3">
-                <button
-                  type="button"
-                  className="pb-btn pb-btn-outline"
-                  onClick={() => setTranscribe(DEFAULT_TRANSCRIBE_OPTIONS)}
-                >
-                  恢复默认
-                </button>
-                <button
-                  type="button"
-                  className="pb-btn pb-btn-solid"
-                  onClick={() => setDufaOpen(false)}
-                >
-                  完成
-                </button>
+
+              <div className="sub-head">备注</div>
+              <div className="field">
+                <input
+                  type="text"
+                  value={extras}
+                  onChange={e => setExtras(e.target.value)}
+                  placeholder="会追加到提示词末尾"
+                  aria-label="备注"
+                />
+              </div>
+
+              <div className="sheet-foot">
+                <span className="pb-caption">
+                  默认值：通用笔记 · 标准 · 目录 + 要点总结 · 均衡 · 视频理解关闭。
+                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="pb-btn pb-btn-outline pb-btn-sm"
+                    onClick={() => {
+                      setNoteStyleType('general')
+                      setNoteDepth('standard')
+                      setFormats(['toc', 'summary'])
+                      setModelName('')
+                      setQuality('medium')
+                      setVideoUnderstand(false)
+                      setExtras('')
+                      setTranscribe(DEFAULT_TRANSCRIBE_OPTIONS)
+                    }}
+                  >
+                    恢复默认
+                  </button>
+                  <button
+                    type="button"
+                    className="pb-btn pb-btn-solid pb-btn-sm"
+                    onClick={() => setDufaOpen(false)}
+                  >
+                    完成
+                  </button>
+                </div>
               </div>
             </div>
           </div>
