@@ -23,6 +23,8 @@ echo "为打包准备 .env 文件..."
 cp .env.example backend/.env
 
 # 步骤 2: PyInstaller 打包，直接添加已存在的 .env 文件
+# gpu_pack/manifest.json 必须随包：设置页「设备与性能」的 GPU 检测、缺失清单与
+# 下载源提示都读它；不打进去的话安装后只能退化到兜底 DLL 清单。
 echo "开始 PyInstaller 打包..."
 pyinstaller \
   -y \
@@ -35,6 +37,7 @@ pyinstaller \
   --hidden-import fastapi \
   --hidden-import starlette \
   --add-data "app/db/builtin_providers.json:." \
+  --add-data "gpu_pack/manifest.json:gpu_pack" \
   --add-data ".env:." \
   "$(pwd)/backend/main.py"
 

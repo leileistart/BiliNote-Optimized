@@ -35,7 +35,7 @@ services:
       start_period: 15s
     # WHISPER_MODEL_SIZE 选 medium 及以上请把这里调到 8g+，
     # 否则首次模型加载时容易被 host OOM-killer 干掉。
-    # 本项目默认使用 large-v3-turbo（约 1.6GB），故直接给 8g。
+    # 本项目默认档位是 medium（约 1.5GB），故直接给 8g。
     mem_limit: 8g
 
   frontend:
