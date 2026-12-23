@@ -139,11 +139,11 @@ export default function Monitor() {
 
     return (
         <ScrollArea className="h-full overflow-y-auto bg-background">
-            <div className="container mx-auto px-4 py-8">
+            <div className="container wide">
                 {/* Header */}
                 <div className="mb-8 flex items-center justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold">部署监控</h1>
+                        <h1>部署监控</h1>
                         <p className="text-muted-foreground text-sm">
                             实时监控系统各组件运行状态
                         </p>

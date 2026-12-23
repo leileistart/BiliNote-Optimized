@@ -13,10 +13,10 @@ import { formatDateTime } from '@/lib/workspace'
 import { platformLabel } from '@/lib/workspace'
 import { noteDepthLabel, noteStyleTypeLabel } from '@/constant/note'
 import { safeFileName } from '@/lib/utils'
-import { createMarkdownComponents, remarkOriginTimestamp } from '@/pages/HomePage/components/note-reading/markdown'
-import { prepareNoteMarkdown } from '@/pages/HomePage/components/note-reading/reading'
-import MarkmapEditor from '@/pages/HomePage/components/MarkmapComponent'
-import ChatPanel from '@/pages/HomePage/components/ChatPanel'
+import { createMarkdownComponents, remarkOriginTimestamp } from '@/components/note/reading/markdown'
+import { prepareNoteMarkdown } from '@/components/note/reading/reading'
+import MarkmapEditor from '@/components/note/MarkmapComponent'
+import ChatPanel from '@/components/note/ChatPanel'
 import type { WorkspaceDocument } from '@/types/workspace'
 
 /**
@@ -61,6 +61,119 @@ const splitParagraphs = (markdown: string) =>
     .map(block => block.trim())
     .filter(Boolean)
 
+/** 字符二元组集合：中文没有空格分词，用相邻两字做特征比按词更稳 */
+const bigrams = (text: string): Set<string> => {
+  const clean = text.replace(/\s+/g, '')
+  const set = new Set<string>()
+  for (let i = 0; i < clean.length - 1; i += 1) set.add(clean.slice(i, i + 2))
+  return set
+}
+
+/** Dice 系数：两个二元组集合的重合度，0–1 */
+const dice = (a: Set<string>, b: Set<string>): number => {
+  if (a.size === 0 || b.size === 0) return 0
+  let hit = 0
+  for (const gram of a) if (b.has(gram)) hit += 1
+  return (2 * hit) / (a.size + b.size)
+}
+
+/** 低于这个重合度就不算「真的对上」，交给两侧已知锚点插值 */
+const ANCHOR_THRESHOLD = 0.18
+
+/**
+ * 原文段 → 笔记块的锚点映射（逐句对齐的核心）。
+ *
+ * 不用「每段各取最高分」：原文里一句短开场白（「大家好，今天聊 Transformer」）
+ * 会因为和结尾块共享一个词就拿到不低的分数，把后面所有段落的顺序全部带歪。
+ * 这里改用全局单调对齐（动态规划）：在「顺序不能回退」的前提下让总分最高，
+ * 于是开场白只会落在开头，不会跳到结尾。
+ *
+ *   1) 逐段算原文与每个笔记块的二元组重合度；
+ *   2) 动态规划求单调对齐，取总分最高的那组配对；
+ *   3) 分数达标的配对成为锚点，其余段落在前后两个已知锚点之间线性插值 ——
+ *      已知句子精确对位，未知句子也落在它该在的区间里。
+ * 返回的数组长度与原文段数一致，值是笔记块下标（-1 表示笔记栏没有内容）。
+ */
+const buildAnchors = (srcTexts: string[], noteTexts: string[]): number[] => {
+  const n = srcTexts.length
+  const m = noteTexts.length
+  if (n === 0) return []
+  if (m === 0) return srcTexts.map(() => -1)
+
+  const srcGrams = srcTexts.map(bigrams)
+  const noteGrams = noteTexts.map(bigrams)
+  const score = srcTexts.map((_, i) => noteTexts.map((__, j) => dice(srcGrams[i], noteGrams[j])))
+
+  // dp[i][j]：前 i 段原文与前 j 个笔记块的最大累计分；bt 记录回溯方向
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  const bt: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = 1; i <= n; i += 1) {
+    for (let j = 1; j <= m; j += 1) {
+      const diag = dp[i - 1][j - 1] + score[i - 1][j - 1]
+      const up = dp[i - 1][j]
+      const left = dp[i][j - 1]
+      if (diag >= up && diag >= left) {
+        dp[i][j] = diag
+        bt[i][j] = 0
+      }
+      else if (up >= left) {
+        dp[i][j] = up
+        bt[i][j] = 1
+      }
+      else {
+        dp[i][j] = left
+        bt[i][j] = 2
+      }
+    }
+  }
+
+  // 回溯取出配对
+  const pairs = new Map<number, number>()
+  let i = n
+  let j = m
+  while (i > 0 && j > 0) {
+    const move = bt[i][j]
+    if (move === 0) {
+      if (score[i - 1][j - 1] >= ANCHOR_THRESHOLD) pairs.set(i - 1, j - 1)
+      i -= 1
+      j -= 1
+    }
+    else if (move === 1) {
+      i -= 1
+    }
+    else {
+      j -= 1
+    }
+  }
+
+  // 已知锚点；没配上的段落留空
+  const anchors: (number | null)[] = srcTexts.map((_, idx) => pairs.get(idx) ?? null)
+
+  // 两端补哨兵后线性插值
+  const points: Array<[number, number]> = []
+  if (anchors[0] === null) points.push([0, 0])
+  anchors.forEach((idx, idx2) => {
+    if (idx !== null) points.push([idx2, idx])
+  })
+  if (anchors[n - 1] === null) points.push([n - 1, m - 1])
+
+  return anchors.map((idx, k) => {
+    if (idx !== null) return idx
+    let left = points[0]
+    let right = points[points.length - 1]
+    for (let p = 0; p < points.length - 1; p += 1) {
+      if (points[p][0] <= k && k <= points[p + 1][0]) {
+        left = points[p]
+        right = points[p + 1]
+        break
+      }
+    }
+    if (right[0] === left[0]) return left[1]
+    const t = (k - left[0]) / (right[0] - left[0])
+    return Math.round(left[1] + (right[1] - left[1]) * t)
+  })
+}
+
 const ReadingPage: FC = () => {
   const { id = '' } = useParams()
   const navigate = useNavigate()
@@ -81,6 +194,13 @@ const ReadingPage: FC = () => {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const noteColRef = useRef<HTMLDivElement>(null)
+  const srcColRef = useRef<HTMLDivElement>(null)
+  // 笔记栏顶层块：渲染后从 DOM 收集，供锚点映射与定位使用
+  const noteBlocksRef = useRef<HTMLElement[]>([])
+  // 原文段 → 笔记块下标
+  const anchorsRef = useRef<number[]>([])
+  // 正在由点击触发的滚动期间不响应反向联动，避免两边互相拉扯
+  const lockRef = useRef<'note' | 'src' | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -117,6 +237,45 @@ const ReadingPage: FC = () => {
   const srcParagraphs = useMemo(() => splitParagraphs(srcMarkdown), [srcMarkdown])
   const srcAvailable = srcParagraphs.length > 0
 
+  /** 收集笔记栏顶层块并重算锚点：笔记渲染完、原文变化时都要重算 */
+  const refreshAnchors = useCallback(() => {
+    const root = noteColRef.current?.querySelector('.rd-article')
+    if (!root) {
+      noteBlocksRef.current = []
+      anchorsRef.current = []
+      return
+    }
+    const blocks = Array.from(root.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && (el.textContent || '').trim() !== '',
+    )
+    noteBlocksRef.current = blocks
+    anchorsRef.current = buildAnchors(
+      srcParagraphs,
+      blocks.map(el => (el.textContent || '').trim()),
+    )
+    // 清掉旧高亮，避免切换文档后残留
+    blocks.forEach(el => el.removeAttribute('data-active'))
+  }, [srcParagraphs])
+
+  /**
+   * 给笔记栏锚点块打高亮：两侧始终只有一处。
+   * 直接改 DOM 而不只靠 effect —— 点第一段时 activePara 本来就是 0，
+   * 状态没变化就不会重渲染，只靠 effect 那一侧永远标不上。
+   */
+  const applyNoteHighlight = useCallback((srcIndex: number) => {
+    const blocks = noteBlocksRef.current
+    blocks.forEach(el => el.removeAttribute('data-active'))
+    const target = anchorsRef.current[srcIndex]
+    if (target !== undefined && target >= 0 && blocks[target]) {
+      blocks[target].setAttribute('data-active', 'true')
+    }
+  }, [])
+
+  // activePara 被别处改动时（切模式等）也同步一次
+  useEffect(() => {
+    applyNoteHighlight(activePara)
+  }, [activePara, mode, applyNoteHighlight])
+
   const markdownComponents = useMemo(
     () => createMarkdownComponents({ baseUrl: BASE_URL, dark: isDark, onOpenImage: () => {} }),
     [isDark],
@@ -128,6 +287,13 @@ const ReadingPage: FC = () => {
     const total = el.scrollHeight - el.clientHeight
     setPct(total > 0 ? Math.min(100, Math.round((el.scrollTop / total) * 100)) : 0)
   }, [])
+
+  // 对照模式下笔记栏渲染完才能收集块并算锚点
+  useEffect(() => {
+    if (mode !== 'compare') return
+    const timer = window.setTimeout(refreshAnchors, 0)
+    return () => window.clearTimeout(timer)
+  }, [mode, noteMarkdown, srcParagraphs, refreshAnchors])
 
   // 首次进入：朱线从 0 长到当前进度，只走一次
   useEffect(() => {
@@ -173,13 +339,66 @@ const ReadingPage: FC = () => {
     navigate('/library')
   }
 
-  /** 对照模式：点右侧原文段落，左侧按比例滚到对应位置 */
+  /**
+   * 把某一栏滚到指定元素，让它顶部对齐栏顶（留 16px 余量避免贴边）。
+   * 用 getBoundingClientRect 算相对位移：offsetTop 的基准是 offsetParent，
+   * 栏本身没有定位时基准会跑到更外层，算出来的位置是错的。
+   */
+  const scrollIntoColumn = (col: HTMLElement, el: HTMLElement, lock: 'note' | 'src') => {
+    const delta = el.getBoundingClientRect().top - col.getBoundingClientRect().top
+    const top = col.scrollTop + delta - 16
+    lockRef.current = lock
+    col.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+    window.setTimeout(() => { lockRef.current = null }, 600)
+  }
+
+  /** 把笔记栏滚到指定块 */
+  const scrollNoteToBlock = (blockIndex: number) => {
+    const col = noteColRef.current
+    const block = noteBlocksRef.current[blockIndex]
+    if (!col || !block) return
+    scrollIntoColumn(col, block, 'note')
+  }
+
+  /** 对照模式：点右侧原文段，左侧滚到锚点对应的笔记块 */
   const jumpToParagraph = (index: number) => {
     setActivePara(index)
-    const col = noteColRef.current
-    if (!col || srcParagraphs.length === 0) return
-    const ratio = index / Math.max(1, srcParagraphs.length - 1)
-    col.scrollTo({ top: (col.scrollHeight - col.clientHeight) * ratio, behavior: 'smooth' })
+    applyNoteHighlight(index)
+    const target = anchorsRef.current[index]
+    if (target === undefined || target < 0) return
+    scrollNoteToBlock(target)
+  }
+
+  /** 反向联动：点左侧笔记块，右侧滚到锚点最接近的原文段 */
+  const jumpToNoteBlock = (blockIndex: number) => {
+    const anchors = anchorsRef.current
+    if (anchors.length === 0) return
+    let best = 0
+    let bestGap = Number.POSITIVE_INFINITY
+    anchors.forEach((anchor, i) => {
+      const gap = Math.abs(anchor - blockIndex)
+      if (gap < bestGap) {
+        bestGap = gap
+        best = i
+      }
+    })
+    setActivePara(best)
+    applyNoteHighlight(best)
+    const col = srcColRef.current
+    const seg = col?.querySelector<HTMLElement>(`[data-seg="${best}"]`)
+    if (!col || !seg) return
+    scrollIntoColumn(col, seg, 'src')
+  }
+
+  /** 点笔记栏任意位置：找到被点的是第几个顶层块 */
+  const handleNoteClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const root = noteColRef.current?.querySelector('.rd-article')
+    if (!root) return
+    let node = event.target as HTMLElement | null
+    while (node && node.parentElement !== root) node = node.parentElement
+    if (!node) return
+    const index = noteBlocksRef.current.indexOf(node)
+    if (index >= 0) jumpToNoteBlock(index)
   }
 
   if (loading) {
@@ -357,12 +576,12 @@ const ReadingPage: FC = () => {
         </div>
       )}
 
-      {/* 对照（笔记 ↔ 原文）：左 600 / 1px 书脊 / 右 400 */}
+      {/* 对照（笔记 ↔ 原文）：左 600 / 1px 书脊 / 右 400，两侧按锚点逐句对齐 */}
       {mode === 'compare' && (
         <div className="rd-compare">
-          <div className="col" ref={noteColRef}>
+          <div className="col" ref={noteColRef} onClick={handleNoteClick}>
             <div className="col-head">笔记 · 书童整理</div>
-            <article className="rd-article">
+            <article className="rd-article" data-note-col="true">
               <ReactMarkdown
                 remarkPlugins={remarkPlugins}
                 rehypePlugins={rehypePlugins}
@@ -373,7 +592,7 @@ const ReadingPage: FC = () => {
             </article>
           </div>
           <div className="spine" />
-          <div className="col">
+          <div className="col" ref={srcColRef}>
             <div className="col-head">
               原文 · 书面稿 · 已去口水、补标点、分段 · {srcParagraphs.length} 段
             </div>
@@ -381,6 +600,7 @@ const ReadingPage: FC = () => {
               <div
                 key={index}
                 className="seg"
+                data-seg={index}
                 data-active={index === activePara}
                 onClick={() => jumpToParagraph(index)}
               >

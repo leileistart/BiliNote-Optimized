@@ -411,12 +411,10 @@ export default function Transcriber() {
   const gpuPack = capabilities?.gpu_pack
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="container space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold">音频转写配置</h2>
-        <p className="mt-1 text-sm text-neutral-500">
-          选择视频音频转写为文字所使用的引擎，保存后对新任务立即生效
-        </p>
+        <h1>音频转写配置</h1>
+        <p className="pb-meta">选择视频音频转写为文字所使用的引擎，保存后对新任务立即生效</p>
       </div>
 
       {/* 转写引擎选择 */}

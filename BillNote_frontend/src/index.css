@@ -1465,3 +1465,356 @@ body {
 }
 
 
+
+/* ============================================================
+   书童 · 处理队列
+   三栏（排队中 / 进行中 / 最近完成），与生成页同一套纸墨语言：
+   进行中用左缘 1px 朱线表示进度（不用横向进度条），
+   失败卡用 2px 砖红左线且不出现朱线，详情收在右侧抽屉。
+   ============================================================ */
+.pb-queue {
+  max-width: 1120px; margin: 0 auto; height: 100%; overflow-y: auto;
+  padding: 34px var(--pb-pad-content) 40px;
+}
+.pb-queue .q-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 26px; }
+.pb-queue .q-head h1 { margin: 0; color: var(--pb-fg); }
+.pb-queue .q-head .pb-meta { margin-top: 6px; }
+.pb-queue .q-head .acts { display: flex; align-items: center; gap: 12px; }
+
+.pb-queue .q-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.pb-queue .q-col { min-width: 0; }
+.pb-queue .q-col-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--pb-line);
+}
+.pb-queue .q-col-head h2 { font: 600 19px/30px var(--pb-serif); margin: 0; color: var(--pb-fg); }
+.pb-queue .q-col-head .n { font: 400 12px/18px var(--pb-mono); color: var(--pb-muted); }
+.pb-queue .q-empty {
+  padding: 22px 20px; border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-md);
+  font: 400 13px/20px var(--pb-sans); color: var(--pb-muted);
+}
+
+/* 任务卡：进行中带朱线轨，失败带砖红左线 */
+.pb-queue .q-card {
+  position: relative; padding: 16px 18px 16px 22px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
+  transition: border-color var(--pb-t-hover) ease-out;
+}
+.pb-queue .q-card + .q-card { margin-top: 12px; }
+.pb-queue .q-card:hover { border-color: var(--pb-line-2); }
+.pb-queue .q-card .zhu-track { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--pb-surface-3); }
+.pb-queue .q-card .zhu {
+  position: absolute; left: 0; top: 0; width: 1px; background: var(--pb-accent);
+  transition: height var(--pb-t-progress) linear;
+}
+.pb-queue .q-card.failed {
+  border-left: 2px solid var(--pb-danger); border-radius: 0 var(--pb-r-sm) var(--pb-r-sm) 0;
+  padding-left: 20px;
+}
+.pb-queue .q-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pb-queue .q-top .pf { font: 400 11px/16px var(--pb-sans); letter-spacing: 0.08em; color: var(--pb-muted); }
+.pb-queue .q-top .tm { font: 400 11px/16px var(--pb-mono); color: var(--pb-muted); flex: 0 0 auto; }
+.pb-queue .q-tt {
+  margin-top: 6px; font: 500 14px/22px var(--pb-sans); color: var(--pb-fg);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pb-queue .q-now { margin-top: 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pb-queue .q-now .st { font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); min-width: 0; }
+.pb-queue .q-now .pc { font: 400 12px/18px var(--pb-mono); color: var(--pb-muted); flex: 0 0 auto; }
+.pb-queue .q-steps {
+  display: flex; gap: 14px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--pb-line);
+}
+.pb-queue .q-step { display: flex; align-items: center; gap: 6px; font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-queue .q-step .dot { width: 5px; height: 5px; border-radius: 999px; background: var(--pb-line-2); }
+.pb-queue .q-step[data-state="done"] { color: var(--pb-fg-2); }
+.pb-queue .q-step[data-state="done"] .dot { background: var(--pb-ok); }
+.pb-queue .q-step[data-state="now"] { color: var(--pb-fg); }
+.pb-queue .q-step[data-state="now"] .dot { background: var(--pb-accent); }
+.pb-queue .q-chap {
+  margin-top: 12px; padding: 10px 12px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2);
+}
+.pb-queue .q-chap .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pb-queue .q-chap .lb { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-queue .q-chap .vl { font: 400 12px/18px var(--pb-mono); color: var(--pb-fg-2); flex: 0 0 auto; }
+.pb-queue .q-chap .ct { margin-top: 4px; font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-queue .q-err { margin-top: 10px; font: 400 13px/20px var(--pb-sans); color: var(--pb-danger); }
+.pb-queue .q-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+
+/* 详情抽屉：与生成页读法抽屉同一套结构 */
+.pb-queue .sheet { position: fixed; inset: 0; z-index: 80; }
+.pb-queue .sheet .scrim { position: absolute; inset: 0; background: rgba(35, 34, 30, 0.28); }
+.pb-queue .sheet .panel {
+  position: absolute; right: 0; top: 0; bottom: 0; width: min(600px, 94vw);
+  padding: 26px 32px 44px; overflow-y: auto;
+  background: var(--pb-surface); border-left: 1px solid var(--pb-line); box-shadow: var(--pb-shadow-float);
+  animation: pb-panel-in var(--pb-t-panel) var(--pb-ease-panel);
+}
+.pb-queue .panel-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  padding: 0 0 16px; margin-bottom: 20px; border-bottom: 1px solid var(--pb-line);
+}
+.pb-queue .panel-head h2 { margin: 0; color: var(--pb-fg); }
+.pb-queue .panel-head .id { margin-top: 6px; font: 400 12px/18px var(--pb-mono); color: var(--pb-muted); word-break: break-all; }
+.pb-queue .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; }
+.pb-queue .kv .k { font: 400 11px/16px var(--pb-sans); letter-spacing: 0.16em; color: var(--pb-muted); }
+.pb-queue .kv .v { margin-top: 4px; font: 400 14px/22px var(--pb-sans); color: var(--pb-fg); }
+.pb-queue .sub-head { font: 500 13px/20px var(--pb-sans); color: var(--pb-fg); margin: 22px 0 10px; }
+.pb-queue .chap-list { border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm); background: var(--pb-surface-2); }
+.pb-queue .chap-list .row {
+  display: flex; align-items: baseline; gap: 12px; padding: 8px 12px;
+  border-bottom: 1px solid var(--pb-line); font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-queue .chap-list .row:last-child { border-bottom: 0; }
+.pb-queue .chap-list .row .ix { font-family: var(--pb-mono); flex: 0 0 auto; }
+.pb-queue .chap-list .row .tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-queue .chap-list .row .pc { font-family: var(--pb-mono); flex: 0 0 auto; }
+.pb-queue .fail-box {
+  padding: 14px 16px; border: 1px solid var(--pb-line); border-left: 2px solid var(--pb-danger);
+  border-radius: 0 var(--pb-r-sm) var(--pb-r-sm) 0; background: var(--pb-surface);
+}
+.pb-queue .fail-box .t { font: 500 14px/22px var(--pb-sans); color: var(--pb-fg); }
+.pb-queue .fail-box .d { margin-top: 6px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-queue .fail-box .s { margin-top: 6px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-queue .log {
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm); background: var(--pb-surface-2);
+  max-height: 240px; overflow-y: auto; padding: 8px 12px;
+}
+.pb-queue .log .ln {
+  display: flex; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--pb-line);
+  font: 400 12px/20px var(--pb-mono); color: var(--pb-fg-2);
+}
+.pb-queue .log .ln:last-child { border-bottom: 0; }
+.pb-queue .log .ln .ts { color: var(--pb-muted); flex: 0 0 auto; }
+.pb-queue .log .ln .ms { min-width: 0; word-break: break-word; }
+.pb-queue .panel-foot {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--pb-line);
+}
+.pb-queue .notice {
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 14px;
+  border: 1px solid var(--pb-line); border-left-width: 2px; border-radius: var(--pb-r-sm);
+  background: var(--pb-surface); font: 400 13px/20px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-queue .notice.danger { border-color: var(--pb-danger); background: var(--pb-danger-soft); }
+
+@media (max-width: 900px) {
+  .pb-queue { padding: 24px; }
+  .pb-queue .q-cols { grid-template-columns: minmax(0, 1fr); }
+  .pb-queue .kv { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ============================================================
+   书童 · 设置子页版式
+   子页仍用 shadcn 组件，这里只在 .pb-set-main 作用域内把它们统一到书童版式：
+   版心 860、标题走宋体层级、卡片是纸面（1px 线 + 6px 圆角 + 无阴影）、
+   表单件是纸面控件、主按钮是墨色。只换呈现，不动各页的数据接线与接口调用。
+   ============================================================ */
+.pb-set-main .container {
+  max-width: 860px; margin: 0 auto;
+  padding: 34px var(--pb-pad-content) 40px;
+}
+
+/* 标题层级：页标题 / 分区标题 / 小节标题 */
+.pb-set-main h1 {
+  font: 600 27px/38px var(--pb-serif); letter-spacing: 0.02em;
+  color: var(--pb-fg); margin: 0;
+}
+.pb-set-main h2 {
+  font: 600 19px/30px var(--pb-serif); color: var(--pb-fg);
+  margin: var(--pb-block) 0 14px;
+}
+.pb-set-main h3 { font: 500 16px/26px var(--pb-sans); color: var(--pb-fg); }
+.pb-set-main h1 + p,
+.pb-set-main h2 + p { margin-top: 6px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+
+/* 卡片 = 纸面：去掉阴影与 12px 圆角，贴回 1px 线 + 6px 圆角 */
+.pb-set-main [data-slot="card"] {
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md);
+  background: var(--pb-surface); box-shadow: none;
+}
+.pb-set-main [data-slot="card"] + [data-slot="card"] { margin-top: 20px; }
+.pb-set-main [data-slot="card-title"] {
+  font: 600 19px/30px var(--pb-serif); color: var(--pb-fg); letter-spacing: 0;
+}
+.pb-set-main [data-slot="card-description"] {
+  font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); margin-top: 4px;
+}
+
+/* 表单件：纸面控件，聚焦用 1px 墨线，不用外发光 */
+.pb-set-main [data-slot="label"] {
+  font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-set-main [data-slot="input"],
+.pb-set-main [data-slot="textarea"],
+.pb-set-main select {
+  background: var(--pb-surface); border-color: var(--pb-line);
+  border-radius: var(--pb-r-md); box-shadow: none;
+  font: 400 14px/22px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-set-main [data-slot="input"]:focus-visible,
+.pb-set-main [data-slot="textarea"]:focus-visible,
+.pb-set-main select:focus-visible {
+  outline: none; border-color: var(--pb-ink); box-shadow: none;
+}
+
+/* 按钮：主按钮墨色，次按钮描边，都不带阴影 */
+.pb-set-main [data-slot="button"] { box-shadow: none; border-radius: var(--pb-r-md); }
+.pb-set-main [data-slot="button"][class*="bg-primary"] { background: var(--pb-ink); color: var(--pb-ink-fg); }
+.pb-set-main [data-slot="button"][class*="bg-primary"]:hover { background: var(--pb-fg-2); }
+
+/* 分段控件（Tabs） */
+.pb-set-main [data-slot="tabs-list"] {
+  background: var(--pb-surface-2); border: 1px solid var(--pb-line); border-radius: var(--pb-r-md);
+}
+.pb-set-main [data-slot="tabs-trigger"] { font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-set-main [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--pb-surface); color: var(--pb-fg); box-shadow: none;
+}
+
+/* 子页内的二级侧栏（模型供应商 / 下载配置） */
+.pb-set-main .sub-split { display: flex; height: 100%; min-height: 0; }
+.pb-set-main .sub-side {
+  width: 240px; flex: 0 0 240px; padding: 24px 16px; overflow-y: auto;
+  border-right: 1px solid var(--pb-line); background: var(--pb-bg);
+}
+.pb-set-main .sub-main { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
+
+@media (max-width: 900px) {
+  .pb-set-main .container { padding: 24px; }
+  .pb-set-main .sub-split { flex-direction: column; }
+  .pb-set-main .sub-side {
+    width: auto; flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--pb-line);
+  }
+}
+
+/* ============================================================
+   书童 · 设置子页语义色统一
+   设置页里有大量直接写死的 green / red / amber / emerald / blue 工具类
+   （来自旧版状态徽标与提示块）。这里在 .pb-set-main 作用域内把它们
+   映射到书童的 --pb-ok / --pb-danger / --pb-warn / --pb-info，
+   日读夜读各自取对应值，不再出现高饱和的纯绿纯红。
+   ============================================================ */
+.pb-set-main {
+  --pb-tone-ok: var(--pb-ok);
+  --pb-tone-danger: var(--pb-danger);
+  --pb-tone-warn: var(--pb-warn);
+  --pb-tone-info: var(--pb-info);
+}
+
+/* 文字色 */
+.pb-set-main .text-green-500, .pb-set-main .text-green-600,
+.pb-set-main .text-emerald-400, .pb-set-main .text-emerald-600,
+.pb-set-main .text-emerald-700, .pb-set-main .text-emerald-800,
+.pb-set-main .text-emerald-900 { color: var(--pb-tone-ok); }
+
+.pb-set-main .text-red-300, .pb-set-main .text-red-400, .pb-set-main .text-red-500,
+.pb-set-main .text-red-600, .pb-set-main .text-red-700 { color: var(--pb-tone-danger); }
+
+.pb-set-main .text-amber-200, .pb-set-main .text-amber-300, .pb-set-main .text-amber-400,
+.pb-set-main .text-amber-600, .pb-set-main .text-amber-700, .pb-set-main .text-amber-800,
+.pb-set-main .text-amber-900, .pb-set-main .text-orange-500 { color: var(--pb-tone-warn); }
+
+.pb-set-main .text-blue-300, .pb-set-main .text-blue-500,
+.pb-set-main .text-blue-600, .pb-set-main .text-blue-700 { color: var(--pb-tone-info); }
+
+/* 浅底提示块：底色用对应的 soft 值 */
+.pb-set-main .bg-green-500, .pb-set-main .bg-green-600 { background: var(--pb-tone-ok); }
+.pb-set-main .bg-emerald-50, .pb-set-main .bg-emerald-100,
+.pb-set-main .bg-emerald-500\/10, .pb-set-main .bg-emerald-500\/15 { background: var(--pb-ok-soft); }
+.pb-set-main .bg-red-50, .pb-set-main .bg-red-100,
+.pb-set-main .bg-red-500\/10, .pb-set-main .bg-red-500\/15 { background: var(--pb-danger-soft); }
+.pb-set-main .bg-amber-50, .pb-set-main .bg-amber-100,
+.pb-set-main .bg-amber-500\/10, .pb-set-main .bg-amber-500\/15 { background: var(--pb-warn-soft); }
+.pb-set-main .bg-blue-100, .pb-set-main .bg-blue-500\/15 { background: var(--pb-info-soft); }
+
+/* 描边 */
+.pb-set-main .border-emerald-200, .pb-set-main .border-emerald-500\/30 { border-color: var(--pb-tone-ok); }
+.pb-set-main .border-red-200, .pb-set-main .border-red-500\/30,
+.pb-set-main .border-red-500\/40 { border-color: var(--pb-tone-danger); }
+.pb-set-main .border-amber-200, .pb-set-main .border-amber-300,
+.pb-set-main .border-amber-500\/30, .pb-set-main .border-amber-500\/40 { border-color: var(--pb-tone-warn); }
+
+/* 仪表盘式子页（部署监控）用宽版心：双栏卡片在 860 里太挤 */
+.pb-set-main .container.wide { max-width: 1120px; }
+
+/* ============================================================
+   书童 · 设置子页语义色统一
+   设置页里有大量直接写死的 green / red / amber / emerald / blue 工具类
+   （来自旧版状态徽标与提示块）。这里在 .pb-set-main 作用域内把它们
+   映射到书童的 --pb-ok / --pb-danger / --pb-warn / --pb-info，
+   日读夜读各自取对应值，不再出现高饱和的纯绿纯红。
+   ============================================================ */
+.pb-set-main {
+  --pb-tone-ok: var(--pb-ok);
+  --pb-tone-danger: var(--pb-danger);
+  --pb-tone-warn: var(--pb-warn);
+  --pb-tone-info: var(--pb-info);
+}
+
+/* 文字色 */
+.pb-set-main .text-green-500, .pb-set-main .text-green-600,
+.pb-set-main .text-emerald-400, .pb-set-main .text-emerald-600,
+.pb-set-main .text-emerald-700, .pb-set-main .text-emerald-800,
+.pb-set-main .text-emerald-900 { color: var(--pb-tone-ok); }
+
+.pb-set-main .text-red-300, .pb-set-main .text-red-400, .pb-set-main .text-red-500,
+.pb-set-main .text-red-600, .pb-set-main .text-red-700 { color: var(--pb-tone-danger); }
+
+.pb-set-main .text-amber-200, .pb-set-main .text-amber-300, .pb-set-main .text-amber-400,
+.pb-set-main .text-amber-600, .pb-set-main .text-amber-700, .pb-set-main .text-amber-800,
+.pb-set-main .text-amber-900, .pb-set-main .text-orange-500 { color: var(--pb-tone-warn); }
+
+.pb-set-main .text-blue-300, .pb-set-main .text-blue-500,
+.pb-set-main .text-blue-600, .pb-set-main .text-blue-700 { color: var(--pb-tone-info); }
+
+/* 浅底提示块：底色用对应的 soft 值 */
+.pb-set-main .bg-green-500, .pb-set-main .bg-green-600 { background: var(--pb-tone-ok); }
+.pb-set-main .bg-emerald-50, .pb-set-main .bg-emerald-100,
+.pb-set-main .bg-emerald-500\/10, .pb-set-main .bg-emerald-500\/15 { background: var(--pb-ok-soft); }
+.pb-set-main .bg-red-50, .pb-set-main .bg-red-100,
+.pb-set-main .bg-red-500\/10, .pb-set-main .bg-red-500\/15 { background: var(--pb-danger-soft); }
+.pb-set-main .bg-amber-50, .pb-set-main .bg-amber-100,
+.pb-set-main .bg-amber-500\/10, .pb-set-main .bg-amber-500\/15 { background: var(--pb-warn-soft); }
+.pb-set-main .bg-blue-100, .pb-set-main .bg-blue-500\/15 { background: var(--pb-info-soft); }
+
+/* 描边 */
+.pb-set-main .border-emerald-200, .pb-set-main .border-emerald-500\/30 { border-color: var(--pb-tone-ok); }
+.pb-set-main .border-red-200, .pb-set-main .border-red-500\/30,
+.pb-set-main .border-red-500\/40 { border-color: var(--pb-tone-danger); }
+.pb-set-main .border-amber-200, .pb-set-main .border-amber-300,
+.pb-set-main .border-amber-500\/30, .pb-set-main .border-amber-500\/40 { border-color: var(--pb-tone-warn); }
+
+/* 仪表盘式子页（部署监控）用宽版心：双栏卡片在 860 里太挤 */
+.pb-set-main .container.wide { max-width: 1120px; }
+
+/* ============================================================
+   书童 · 对照模式逐句锚点
+   笔记栏被点中的块与右侧对应原文段用同一套「纸背底 + 1px 墨线」标记，
+   两侧始终只有一处高亮，读者能看出「这句原文对应笔记哪一块」。
+   ============================================================ */
+.pb-read .rd-compare .rd-article[data-note-col] { cursor: pointer; }
+.pb-read .rd-compare .rd-article > * {
+  border-left: 1px solid transparent; padding-left: 10px; margin-left: -11px;
+  transition: background var(--pb-t-hover) ease-out, border-color var(--pb-t-hover) ease-out;
+}
+.pb-read .rd-compare .rd-article > *:hover { background: var(--pb-surface-2); }
+.pb-read .rd-compare .rd-article > *[data-active="true"] {
+  background: var(--pb-surface-2); border-left-color: var(--pb-ink);
+}
+
+/* ============================================================
+   书童 · 对照模式逐句锚点
+   笔记栏被点中的块与右侧对应原文段用同一套「纸背底 + 1px 墨线」标记，
+   两侧始终只有一处高亮，读者能看出「这句原文对应笔记哪一块」。
+   ============================================================ */
+.pb-read .rd-compare .rd-article[data-note-col] { cursor: pointer; }
+.pb-read .rd-compare .rd-article > * {
+  border-left: 1px solid transparent; padding-left: 10px; margin-left: -11px;
+  transition: background var(--pb-t-hover) ease-out, border-color var(--pb-t-hover) ease-out;
+}
+.pb-read .rd-compare .rd-article > *:hover { background: var(--pb-surface-2); }
+.pb-read .rd-compare .rd-article > *[data-active="true"] {
+  background: var(--pb-surface-2); border-left-color: var(--pb-ink);
+}
