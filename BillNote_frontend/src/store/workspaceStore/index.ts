@@ -129,6 +129,23 @@ interface WorkspaceState {
     videoUrl: string
     platform: string
     transcribe?: TranscribeOptionsValue
+    /**
+     * 读法（生成页抽屉）：留空的项走默认值。
+     * 默认值与 handoff 一致：通用笔记 / 标准深度 / 目录 + 要点总结 / 均衡下载质量 / 视频理解关闭。
+     */
+    note?: {
+      modelName?: string
+      providerId?: string
+      noteStyleType?: string
+      noteDepth?: string
+      format?: string[]
+      quality?: string
+      videoUnderstanding?: boolean
+      videoInterval?: number
+      gridSize?: [number, number]
+      extras?: string
+      noteType?: string | null
+    }
   }) => Promise<string>
   cancelTask: (taskId: string) => Promise<void>
   retryTask: (taskId: string) => Promise<void>
@@ -355,24 +372,29 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     }
   },
 
-  submitToInbox: async ({ videoUrl, platform, transcribe }) => {
+  submitToInbox: async ({ videoUrl, platform, transcribe, note }) => {
     if (useModelStore.getState().modelList.length === 0) {
       await useModelStore.getState().loadEnabledModels()
     }
     const model = resolveDefaultModel()
-    if (!model) {
-      throw new Error('还没有可用的模型，请先到「设置 → AI 模型」添加')
+    if (!model && !note?.modelName) {
+      throw new Error('还没有可用的模型，请先到「设置 → 模型供应商」添加')
     }
     const result: any = await generateNote({
       video_url: videoUrl,
       platform,
-      quality: 'medium',
-      model_name: model.model_name,
-      provider_id: model.provider_id,
-      note_style_type: 'general',
-      note_depth: 'brief',
-      format: ['toc', 'summary'],
-      grid_size: [],
+      quality: note?.quality || 'medium',
+      model_name: note?.modelName || model!.model_name,
+      provider_id: note?.providerId || model!.provider_id,
+      note_style_type: note?.noteStyleType || 'general',
+      // 深度缺省按「标准」：与 handoff 拍板一致，不再由质量档悄悄改写
+      note_depth: note?.noteDepth || 'standard',
+      format: note?.format ?? ['toc', 'summary'],
+      grid_size: note?.gridSize ?? [],
+      video_understand: note?.videoUnderstanding ?? false,
+      video_interval: note?.videoInterval,
+      extras: note?.extras || undefined,
+      note_type: note?.noteType,
       // 与生成页同一套字段：空字符串 / auto 由后端按全局配置处理
       transcriber_type: transcribe?.transcriber_type || undefined,
       whisper_model_size: transcribe?.whisper_model_size || undefined,
