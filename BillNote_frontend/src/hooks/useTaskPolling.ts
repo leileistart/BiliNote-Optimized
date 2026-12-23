@@ -15,6 +15,12 @@ const MAX_CONSECUTIVE_FAILURES = 3
 // 先在 ref 里攒着，每 150ms 统一写一次，看上去依旧是连续流出。
 const STREAM_FLUSH_MS = 150
 
+// SSE 地址必须和 axios / workspace 走同一个基址，否则桌面壳或反代下会打到错误主机。
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api').replace(
+  /\/$/,
+  '',
+)
+
 export const useTaskPolling = (interval = 1500) => {
   const tasks = useTaskStore(state => state.tasks)
   const updateTaskContent = useTaskStore(state => state.updateTaskContent)
@@ -67,7 +73,7 @@ export const useTaskPolling = (interval = 1500) => {
     for (const id of activeIds) {
       if (sseRef.current[id]) continue
 
-      const es = new EventSource(`/api/task_stream/${id}`)
+      const es = new EventSource(`${API_BASE}/task_stream/${id}`)
 
       es.onmessage = ev => {
         try {

@@ -31,6 +31,7 @@ import {
 } from './note-reading/reading'
 import { createMarkdownComponents, remarkOriginTimestamp } from './note-reading/markdown'
 import type { NoteViewTask, VerbatimNote } from '@/types/workspace'
+import { safeFileName } from '@/lib/utils'
 
 interface VersionNote {
   ver_id: string
@@ -294,8 +295,9 @@ const MarkdownViewer: FC<MarkdownViewerProps> = memo(({ status, task, documentId
   }
 
   const handleDownload = () => {
-    const name = currentTask?.audioMeta.title || 'note'
-    const suffix = viewTab === 'verbatim' ? '-原文' : '-总结'
+    // 标题里可能有 / \ : * ? " < > |，直接拼进 a[download] 会被截断或落成非法路径
+    const name = safeFileName(currentTask?.audioMeta.title, 'note')
+    const suffix = viewTab === 'verbatim' ? '-原文' : '-笔记'
     const blob = new Blob([displayContent], { type: 'text/markdown;charset=utf-8' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)

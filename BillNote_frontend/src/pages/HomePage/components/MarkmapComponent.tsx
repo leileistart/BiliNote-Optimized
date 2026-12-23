@@ -4,6 +4,7 @@ import { transformer } from '@/lib/markmap.ts'
 import { Toolbar } from 'markmap-toolbar'
 import 'markmap-toolbar/dist/style.css'
 import JSZip from 'jszip'
+import { safeFileName } from '@/lib/utils'
 
 const MIN_EXPORT_FONT_PX = 256
 const MIN_EXPORT_WIDTH = 12800
@@ -279,7 +280,7 @@ export default function MarkmapEditor({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${title || 'mindmap'}.html`;
+      a.download = `${safeFileName(title, 'mindmap')}.html`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -361,7 +362,7 @@ export default function MarkmapEditor({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${title || 'mindmap'}.svg`;
+      a.download = `${safeFileName(title, 'mindmap')}.svg`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -468,7 +469,7 @@ export default function MarkmapEditor({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${title || 'mindmap'}.xmind`;
+      a.download = `${safeFileName(title, 'mindmap')}.xmind`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -489,7 +490,7 @@ export default function MarkmapEditor({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${title || 'mindmap'}.png`;
+      a.download = `${safeFileName(title, 'mindmap')}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

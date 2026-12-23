@@ -17,12 +17,16 @@ def get_builtin_providers_path():
 
 
 def seed_default_providers():
+    """写入内置供应商。
+
+    - 空库：全部写入。
+    - 已有数据：只补「内置清单里新增、库里还没有」的供应商，**不覆盖**用户改过的
+      任何字段（老库升级后也能拿到新平台）。
+    - 顺带修复历史坏数据：内置 Claude 的 base_url 曾被写成裸 "https://"，
+      只在仍是这个占位值时修正为官方 OpenAI 兼容地址，用户手改过的不动。
+    """
     db = next(get_db())
     try:
-        if db.query(Provider).count() > 0:
-            logger.info("Providers already exist, skipping seed.")
-            return
-
         json_path = get_builtin_providers_path()
         try:
             with open(json_path, 'r', encoding='utf-8') as f:
@@ -31,19 +35,39 @@ def seed_default_providers():
             logger.error(f"Failed to read builtin_providers.json: {e}")
             return
 
+        existing = {p.id: p for p in db.query(Provider).all()}
+        added, repaired = 0, 0
+
         for p in providers:
-            db.add(Provider(
-                id=p['id'],
-                name=p['name'],
-                api_key=p['api_key'],
-                base_url=p['base_url'],
-                logo=p['logo'],
-                type=p['type'],
-                enabled=p.get('enabled', 1)
-            ))
-        db.commit()
-        logger.info("Default providers seeded successfully.")
+            row = existing.get(p['id'])
+            if row is None:
+                db.add(Provider(
+                    id=p['id'],
+                    name=p['name'],
+                    api_key=p['api_key'],
+                    base_url=p['base_url'],
+                    logo=p['logo'],
+                    type=p['type'],
+                    enabled=p.get('enabled', 1)
+                ))
+                added += 1
+                continue
+            # 历史坏数据：只认那个明确的占位值，避免覆盖用户自己填的地址
+            if (row.base_url or '').strip().rstrip('/') == 'https:' and p['base_url'].strip().rstrip('/') != 'https:':
+                logger.warning(
+                    "修复内置供应商 %s 的坏 base_url：%r -> %r",
+                    row.id, row.base_url, p['base_url'],
+                )
+                row.base_url = p['base_url']
+                repaired += 1
+
+        if added or repaired:
+            db.commit()
+            logger.info("Default providers synced: added=%d, repaired=%d", added, repaired)
+        else:
+            logger.info("Providers already up to date, nothing to seed.")
     except Exception as e:
+        db.rollback()
         logger.error(f"Failed to seed default providers: {e}")
     finally:
         db.close()

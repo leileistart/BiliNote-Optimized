@@ -21,12 +21,20 @@ const QueuePage = lazy(() => import('@/pages/Workbench/Queue.tsx'))
 const LibraryPage = lazy(() => import('@/pages/Workbench/Library.tsx'))
 const DocumentDetailPage = lazy(() => import('@/pages/Workbench/DocumentDetail.tsx'))
 
-// 桌面端首启引导守卫：未完成 onboarding 时强制跳到 /onboarding
+// 首启引导标记：与 pages/Onboarding 的 ONBOARD_KEY 保持一致
+const ONBOARD_KEY = 'bilinote-onboarded'
+
+/**
+ * 桌面端首启引导守卫：未完成 onboarding 时强制跳到 /onboarding。
+ *
+ * 必须放在 InitialLanding 之上 —— InitialLanding 在 <Routes> 外层，启动时若停在 `/`
+ * 会直接 return <Navigate to="/inbox" />，那时 Routes 还没渲染，守卫根本不会执行。
+ */
 function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
   // 仅在 Tauri 桌面端拦截；纯 web 端不打扰用户
   if (!isTauri) return <>{children}</>
-  if (localStorage.getItem('bilinote-onboarded') !== '1') return <Navigate to="/onboarding" replace />
+  if (localStorage.getItem(ONBOARD_KEY) !== '1') return <Navigate to="/onboarding" replace />
   return <>{children}</>
 }
 
@@ -44,7 +52,14 @@ function InitialLanding({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     landedThisLaunch = true
   }, [])
-  if (!landedThisLaunch && pathname === '/') return <Navigate to="/inbox" replace />
+  // 首启优先于默认落点：没配好之前不要把人直接丢进收件箱
+  if (!landedThisLaunch && pathname === '/') {
+    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+    if (isTauri && localStorage.getItem(ONBOARD_KEY) !== '1') {
+      return <Navigate to="/onboarding" replace />
+    }
+    return <Navigate to="/inbox" replace />
+  }
   return <>{children}</>
 }
 const Model = lazy(() => import('@/pages/SettingPage/Model.tsx'))
