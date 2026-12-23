@@ -87,9 +87,9 @@ export default function DesktopPage() {
 
   return (
     <ScrollArea className="h-full overflow-y-auto bg-background">
-      <div className="container mx-auto max-w-3xl px-4 py-8">
+      <div className="container">
         <div className="mb-8">
-          <h1 className="text-2xl font-bold">桌面端</h1>
+          <h1>桌面端</h1>
           <p className="text-muted-foreground text-sm">
             常驻托盘、开机自启与本地日志
           </p>

@@ -231,14 +231,14 @@ export default function Knowledge() {
 
   return (
     <ScrollArea className="bg-background text-foreground h-full">
-      <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="container">
         <header className="mb-6">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <h1 className="flex items-center gap-2">
             <Library className="h-5 w-5 text-primary" />
             知识库
           </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            把 Pageboy 生成的笔记自动收进你的 Obsidian 笔记库，并每天整理一篇简报。
+          <p className="pb-meta">
+            把书童生成的笔记自动收进你的 Obsidian 笔记库，并每天整理一篇简报。
           </p>
         </header>
 

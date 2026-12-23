@@ -10,7 +10,7 @@ import { toast } from 'react-hot-toast'
 import { useChatStore } from '@/store/chatStore'
 import { useTaskStore } from '@/store/taskStore'
 import { useIsDark } from '@/hooks/useTheme'
-import { createMarkdownComponents } from '@/pages/HomePage/components/note-reading/markdown'
+import { createMarkdownComponents } from '@/components/note/reading/markdown'
 import { askQuestion, getChatStatus, indexTask, type ChatSource, type IndexStatus } from '@/services/chat'
 
 type ChatMode = 'half' | 'full'
