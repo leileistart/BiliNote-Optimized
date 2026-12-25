@@ -118,8 +118,9 @@ def _forced_cuda_message(precheck: Dict[str, object]) -> str:
         f"已通过 {MODE_ENV}=cuda 强制使用 GPU，但系统能力探测未通过：{detail}。\n"
         "为避免 ctranslate2 在原生层崩溃（0xC0000409，会让整个后端退出），本次转写已中止。\n"
         "修复任选其一：\n"
-        "1) 把 cuDNN 9 与 cuBLAS 12 的 bin 目录（含 cudnn_ops64_9.dll / cublas64_12.dll）"
-        "复制到安装目录的 _internal\\cudnn\\bin 与 _internal\\cublas\\bin，或加入系统 PATH，然后重启后端；\n"
+        "1) 安装与缺失文件名主版本一致的 CUDA 运行库，把对应 bin 文件夹里的 dll 文件"
+        "复制到安装目录的 _internal\\cudnn\\bin 与 _internal\\cublas\\bin（不要把整个 bin 文件夹再复制一层），"
+        "或加入系统 PATH，然后重启后端；\n"
         f"2) 删除 {MODE_ENV}=cuda（或改成 auto），让程序自动回退 CPU 转写；\n"
         "3) 在「设置 → 设备与性能」查看缺失项与检查路径，并点「重新检测」。"
         + (f"\n已检查目录：{'；'.join(dirs)}" if dirs else "")

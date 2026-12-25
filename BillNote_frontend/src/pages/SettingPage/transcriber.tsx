@@ -39,6 +39,8 @@ import {
   setSafeMode,
   SystemCapabilitiesResponse,
 } from '@/services/system'
+import { GpuGuidanceEmbedded } from '@/components/gpu/GpuGuidanceCard'
+import { isDesktop, openInstallDirectory } from '@/services/desktop'
 
 const isWhisperType = (type: string) =>
   type === 'fast-whisper' || type === 'mlx-whisper'
@@ -402,8 +404,6 @@ export default function Transcriber() {
 
   const currentModels = selectedType === 'mlx-whisper' ? mlxModelStatuses : modelStatuses
   // 老版本后端 / 探测失败时字段可能缺省，统一兜底成空数组，避免渲染直接白屏
-  const missingDlls = gpuStatus?.precheck?.missing ?? []
-  const cudaSearchDirs = capabilities?.capabilities?.checked_paths ?? gpuStatus?.precheck?.search_dirs ?? []
   const capsDetail = capabilities?.capabilities
   const safeMode = capabilities?.safe_mode
   const cooldown = capabilities?.cooldown
@@ -534,44 +534,19 @@ export default function Transcriber() {
               设备策略：<span className="font-mono">WHISPER_DEVICE={gpuStatus.mode}</span>（auto = 探测通过才用
               GPU；cpu = 始终 CPU；cuda = 强制 GPU，缺运行库时返回错误而不是让后端崩溃）
             </p>
-            <p className="text-xs leading-relaxed">{gpuStatus.reason}</p>
-
-            {/* 硬件明细：驱动 / 显存 / 探测错误码 */}
-            {capsDetail && (
-              <div className="grid gap-1 text-xs sm:grid-cols-2">
-                <div className="flex justify-between gap-2">
-                  <span className="text-muted-foreground">探测结论</span>
-                  <span className={`font-mono ${capsDetail.ok ? 'text-green-600' : 'text-amber-600'}`}>
-                    {capsDetail.ok ? 'ok' : (capsDetail.reason_code || 'cpu')}
-                  </span>
-                </div>
-                {capsDetail.gpu_name && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">显卡</span>
-                    <span className="truncate text-right">{capsDetail.gpu_name}</span>
-                  </div>
-                )}
-                {capsDetail.vram_mb ? (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">显存</span>
-                    <span className="font-mono">{capsDetail.vram_mb} MB</span>
-                  </div>
-                ) : null}
-                {capsDetail.driver_version && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">显卡驱动</span>
-                    <span className="font-mono">{capsDetail.driver_version}</span>
-                  </div>
-                )}
-                <div className="flex justify-between gap-2">
-                  <span className="text-muted-foreground">探测时间</span>
-                  <span className="font-mono">
-                    {capsDetail.probed_at}
-                    {capsDetail.cached ? '（缓存）' : ''}
-                  </span>
-                </div>
-              </div>
-            )}
+            {/* 核心结论 + 动态引导 + 折叠技术详情（已检查目录/错误码/硬件明细不直接摊开） */}
+            <GpuGuidanceEmbedded
+              capabilities={capsDetail}
+              device={gpuStatus.device}
+              deviceMode={gpuStatus.mode}
+              deviceReason={gpuStatus.reason}
+              reasonCode={capsDetail?.reason_code}
+              safeMode={safeMode}
+              cooldown={cooldown}
+              checkedPaths={capsDetail?.checked_paths ?? gpuStatus.precheck?.search_dirs}
+              onOpenInstallDir={() => openInstallDirectory().catch(() => toast.error('打开安装目录失败'))}
+              canOpenInstallDir={isDesktop}
+            />
 
             {gpuStatus.forced_cuda_failed && (
               <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
@@ -661,43 +636,6 @@ export default function Transcriber() {
                 </div>
                 <p className="text-muted-foreground mt-1">{recommendation.reason}</p>
               </div>
-            )}
-
-            {missingDlls.length > 0 && (
-              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-                <div className="flex items-center gap-1 font-medium">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  缺少 CUDA 运行库（已自动回退 CPU，不会崩溃）
-                </div>
-                <div className="mt-1 break-all font-mono">{missingDlls.join('、')}</div>
-                <p className="mt-1">
-                  把 cuDNN 9 的 <code>bin</code> 目录复制到安装目录{' '}
-                  <code>_internal\cudnn\bin</code>，cuBLAS 12 的复制到{' '}
-                  <code>_internal\cublas\bin</code>（或加入系统 PATH），然后点「重新检测」。
-                </p>
-              </div>
-            )}
-
-            {cudaSearchDirs.length > 0 && (
-              <details className="rounded-md border border-border px-3 py-2 text-xs">
-                <summary className="text-muted-foreground cursor-pointer select-none">
-                  已检查的运行库目录（{cudaSearchDirs.filter(d => d.exists).length}/
-                  {cudaSearchDirs.length} 存在）
-                </summary>
-                <ul className="mt-2 space-y-1">
-                  {cudaSearchDirs.slice(0, 30).map(dir => (
-                    <li key={`${dir.source}-${dir.path}`} className="flex items-start gap-1 break-all">
-                      {dir.exists ? (
-                        <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
-                      ) : (
-                        <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
-                      )}
-                      <span className="font-mono">{dir.path}</span>
-                      <span className="shrink-0 text-neutral-400">[{dir.source}]</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
             )}
 
             {/* GPU 加速包：本期只做检测与入口，不构建安装包、不随主包分发 */}

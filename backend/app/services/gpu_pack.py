@@ -30,9 +30,9 @@ BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__
 _FALLBACK_DLLS = ("cudnn_ops64_9.dll", "cudnn_cnn64_9.dll", "cublas64_12.dll")
 
 NOTE_NO_PACK = (
-    "本期主安装包不包含 GPU 运行库（cuDNN 9 + cuBLAS 12 约 1.2GB，且授权不宜随包分发）。"
-    "需要 GPU 加速可把对应 bin 目录放到安装目录的 _internal\\cudnn\\bin 与 _internal\\cublas\\bin，"
-    "然后点「重新检测」；缺库时程序会自动使用 CPU 转写，不会崩溃。"
+    "本期主安装包不随包分发 NVIDIA GPU 运行库（体积约 1GB 以上，且需遵守 NVIDIA 分发条款）。"
+    "需要 GPU 加速时，请按「设置 → 设备与性能」里根据本机实际缺失项生成的步骤补齐对应主版本的运行库，"
+    "然后点「重新检测」；缺库时程序会自动使用 CPU 转写，不会崩溃，也不影响生成笔记。"
 )
 
 

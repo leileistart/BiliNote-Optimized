@@ -128,6 +128,43 @@ export interface CapabilityPath {
   exists: boolean
 }
 
+/** 与硬件型号无关的运行时画像（后端 app/utils/gpu_profile.py 生成） */
+export interface GpuProfile {
+  scenario: string
+  headline: string
+  impact: string
+  platform: string
+  gpu_vendor: string
+  nvidia_gpu_detected: boolean
+  usable_device: 'cuda' | 'cpu'
+  runtime_families: Record<string, string[]>
+  missing_groups: Record<string, string[]>
+  checked_dir_count: number
+  existing_dir_count: number
+  reason_code: string
+  gpu_name: string | null
+  driver_version: string | null
+  vram_mb: number | null
+}
+
+/** 三层引导：核心结论 → 前置条件 + 编号步骤 + 常见卡点 → 技术诊断 */
+export interface GpuGuidance {
+  scenario: string
+  headline: string
+  impact: string
+  prerequisites: string[]
+  steps: { title: string; action: string; expected: string }[]
+  pitfalls: { symptom: string; cause: string; fix: string }[]
+  success_criteria: string
+  diagnostics?: {
+    reason_code?: string
+    platform?: string
+    runtime_families?: Record<string, string[]>
+    checked_dir_count?: number
+    existing_dir_count?: number
+  }
+}
+
 /** 子进程探测的原始结论（已脱敏：路径里的用户名替换为 ***） */
 export interface SystemCapabilities {
   version: number
@@ -158,6 +195,10 @@ export interface SystemCapabilities {
   cached: boolean
   cache?: { ttl_seconds: number; age_seconds: number; refresh_hint: string }
   platform?: string
+  /** 普适运行时画像 */
+  profile?: GpuProfile
+  /** 按探测事实动态生成的分层引导 */
+  guidance?: GpuGuidance
 }
 
 /** 安全模式：上次异常退出后自动 CPU + tiny，用户可在设置页手动关闭 */

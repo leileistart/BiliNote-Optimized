@@ -4,7 +4,6 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
     Server,
-    Cpu,
     AudioLines,
     Film,
     RefreshCw,
@@ -12,11 +11,11 @@ import {
     XCircle,
     Loader2,
     FolderOpen,
-    ExternalLink,
-    AlertTriangle
+    ExternalLink
 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { getDeployStatus, DeployStatus } from '@/services/system'
+import { GpuGuidanceEmbedded } from '@/components/gpu/GpuGuidanceCard'
 import { getGpuRuntime } from '@/services/transcriber'
 import {
     isDesktop,
@@ -130,8 +129,6 @@ export default function Monitor() {
     const whisperDevice = status?.whisper.device || status?.cuda.device || null
     const deviceMode = status?.whisper.device_mode || status?.cuda.device_mode || 'auto'
     const deviceReason = status?.whisper.device_reason || status?.cuda.device_reason || ''
-    const gpuPrecheck = status?.whisper.gpu_precheck
-    const missingDlls = gpuPrecheck?.missing || []
     // 与「设置 → 设备与性能」同源：错误码 + 安全模式 + 冷却，避免两个页面对同一件事说法不一致
     const reasonCode = status?.whisper.device_reason_code || status?.cuda.device_reason_code || ''
     const safeMode = status?.safe_mode
@@ -210,16 +207,10 @@ export default function Monitor() {
                         </CardContent>
                     </Card>
 
-                    {/* CUDA GPU：重点不是「GPU 能不能被探测到」，而是「这次转写实际用什么设备」 */}
+                    {/* CUDA GPU：核心结论 + 动态分层引导，技术目录与错误码默认折叠 */}
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-lg font-medium">
-                                <Cpu className="mr-2 inline h-5 w-5 text-green-500" />
-                                CUDA GPU
-                            </CardTitle>
-                            {status && (whisperDevice
-                                ? <StatusBadge ok={whisperDevice === 'cuda'} label={whisperDevice === 'cuda' ? 'GPU 加速' : 'CPU 模式'} />
-                                : <StatusBadge ok={status.cuda.available} label={status.cuda.available ? '已检测到' : '未检测到'} />)}
+                            <CardTitle className="text-lg font-medium">CUDA GPU</CardTitle>
                         </CardHeader>
                         <CardContent>
                             {loading && !status ? (
@@ -228,110 +219,21 @@ export default function Monitor() {
                                     加载中...
                                 </div>
                             ) : status ? (
-                                <div className="space-y-2 text-sm">
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground">转写设备:</span>
-                                        <span className={whisperDevice === 'cuda' ? 'font-medium text-green-600' : 'font-medium text-amber-600'}>
-                                            {whisperDevice === 'cuda' ? 'GPU（CUDA）' : 'CPU'}
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground">设备策略:</span>
-                                        <span className="font-mono text-xs">{deviceMode}（WHISPER_DEVICE）</span>
-                                    </div>
-                                    {reasonCode && (
-                                        <div className="flex justify-between gap-4">
-                                            <span className="shrink-0 text-muted-foreground">错误码:</span>
-                                            <span className="break-all text-right font-mono text-xs">{reasonCode}</span>
-                                        </div>
-                                    )}
-                                    {safeMode?.active && (
-                                        <div className="rounded-md border border-red-500/40 bg-red-500/10 p-2 text-xs leading-relaxed text-red-700 dark:text-red-300">
-                                            <div className="flex items-center gap-1 font-medium">
-                                                <AlertTriangle className="h-3.5 w-3.5" />
-                                                安全模式已开启（CPU + {safeMode.model_size || 'tiny'}）
-                                            </div>
-                                            <p className="mt-1">{safeMode.reason}</p>
-                                        </div>
-                                    )}
-                                    {cooldown?.active && (
-                                        <p className="text-xs text-amber-600 dark:text-amber-300">
-                                            GPU 失败冷却中：到 {cooldown.until}（剩 {cooldown.remaining_days} 天）
-                                        </p>
-                                    )}
-                                    {status.cuda.vram_mb ? (
-                                        <div className="flex justify-between gap-4">
-                                            <span className="shrink-0 text-muted-foreground">显存:</span>
-                                            <span className="font-mono text-xs">{status.cuda.vram_mb} MB</span>
-                                        </div>
-                                    ) : null}
-                                    {status.cuda.available && status.cuda.gpu_name && (
-                                        <div className="flex justify-between gap-4">
-                                            <span className="shrink-0 text-muted-foreground">GPU:</span>
-                                            <span className="break-all text-right font-medium">{status.cuda.gpu_name}</span>
-                                        </div>
-                                    )}
-                                    {status.cuda.available && status.cuda.version && (
-                                        <div className="flex justify-between gap-4">
-                                            <span className="shrink-0 text-muted-foreground">CUDA / 驱动:</span>
-                                            <span className="break-all text-right font-mono text-xs">{status.cuda.version}</span>
-                                        </div>
-                                    )}
-                                    {deviceReason && (
-                                        <p className="text-muted-foreground text-xs leading-relaxed">
-                                            {deviceReason}
-                                        </p>
-                                    )}
-                                    {missingDlls.length > 0 && (
-                                        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-                                            <div className="flex items-center gap-1 font-medium">
-                                                <AlertTriangle className="h-3.5 w-3.5" />
-                                                缺少 CUDA 运行库（已自动回退 CPU，不会崩溃）
-                                            </div>
-                                            <div className="mt-1 break-all font-mono">{missingDlls.join('、')}</div>
-                                            <p className="mt-1">
-                                                把 cuDNN 9 的 <code>bin</code> 目录复制到安装目录{' '}
-                                                <code>_internal\cudnn\bin</code>，cuBLAS 12 的复制到{' '}
-                                                <code>_internal\cublas\bin</code>（或加入系统 PATH），然后点「重新检测」。
-                                            </p>
-                                        </div>
-                                    )}
-                                    {gpuPrecheck?.search_dirs && gpuPrecheck.search_dirs.length > 0 && (
-                                        <details className="text-xs text-muted-foreground">
-                                            <summary className="cursor-pointer select-none">
-                                                已检查的 CUDA 库目录（{gpuPrecheck.search_dirs.filter(d => d.exists).length}/{gpuPrecheck.search_dirs.length} 存在）
-                                            </summary>
-                                            <ul className="mt-1 space-y-0.5">
-                                                {gpuPrecheck.search_dirs.slice(0, 30).map(dir => (
-                                                    <li key={`${dir.source}-${dir.path}`} className="flex items-start gap-1 break-all">
-                                                        {dir.exists ? (
-                                                            <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
-                                                        ) : (
-                                                            <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
-                                                        )}
-                                                        <span className="font-mono">{dir.path}</span>
-                                                        <span className="shrink-0 text-neutral-400">[{dir.source}]</span>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </details>
-                                    )}
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 gap-1 px-2 text-xs"
-                                            disabled={recheckingGpu}
-                                            onClick={recheckGpu}
-                                        >
-                                            {recheckingGpu ? (
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            ) : (
-                                                <RefreshCw className="h-3.5 w-3.5" />
-                                            )}
-                                            重新检测 GPU 运行库
-                                        </Button>
-                                    </div>
+                                <div className="space-y-2">
+                                    <GpuGuidanceEmbedded
+                                        capabilities={status.capabilities}
+                                        device={whisperDevice}
+                                        deviceMode={deviceMode}
+                                        deviceReason={deviceReason}
+                                        reasonCode={reasonCode}
+                                        safeMode={safeMode}
+                                        cooldown={cooldown}
+                                        checkedPaths={status.cuda.checked_paths}
+                                        onRecheck={recheckGpu}
+                                        rechecking={recheckingGpu}
+                                        onOpenInstallDir={() => openInstallDirectory().catch(() => setGpuNotice('打开安装目录失败'))}
+                                        canOpenInstallDir={isDesktop}
+                                    />
                                     {gpuNotice && (
                                         <p className="text-muted-foreground text-xs">{gpuNotice}</p>
                                     )}
@@ -390,44 +292,53 @@ export default function Monitor() {
                                             <span className="break-all text-right font-mono text-xs text-green-600">{status.whisper.resolved_path}</span>
                                         </div>
                                     )}
-                                    {status.whisper.search_dirs && status.whisper.search_dirs.length > 0 && (
-                                        <div>
-                                            <div className="text-muted-foreground">检查路径:</div>
-                                            <ul className="mt-1 space-y-1">
-                                                {status.whisper.search_dirs.map(dir => (
-                                                    <li key={dir.path} className="flex items-start gap-1 break-all text-xs">
-                                                        {dir.exists ? (
-                                                            <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
-                                                        ) : (
-                                                            <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
-                                                        )}
-                                                        <span className="font-mono">
-                                                            {dir.path}
-                                                            {!dir.exists && '（不存在）'}
-                                                        </span>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    )}
-                                    {status.whisper.local_models && status.whisper.local_models.length > 0 && (
-                                        <div>
-                                            <div className="text-muted-foreground">检测到的本地模型:</div>
-                                            <ul className="mt-1 space-y-1">
-                                                {status.whisper.local_models.map(model => (
-                                                    <li
-                                                        key={`${model.name}-${model.path}`}
-                                                        className="flex flex-wrap items-center gap-1 break-all text-xs"
-                                                    >
-                                                        <span className="font-medium">{model.name}</span>
-                                                        <span className={model.complete ? 'text-green-600' : 'text-amber-600'}>
-                                                            {model.complete ? '已就绪' : '缺 model.bin'}
-                                                        </span>
-                                                        <span className="font-mono text-neutral-400">{model.path}</span>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
+                                    {((status.whisper.search_dirs?.length ?? 0) > 0 || (status.whisper.local_models?.length ?? 0) > 0) && (
+                                        <details className="text-xs text-muted-foreground">
+                                            <summary className="cursor-pointer select-none">
+                                                模型检查路径与本地模型明细
+                                            </summary>
+                                            <div className="mt-2 space-y-2">
+                                                {status.whisper.search_dirs && status.whisper.search_dirs.length > 0 && (
+                                                    <div>
+                                                        <div className="text-muted-foreground">检查路径:</div>
+                                                        <ul className="mt-1 space-y-1">
+                                                            {status.whisper.search_dirs.map(dir => (
+                                                                <li key={dir.path} className="flex items-start gap-1 break-all">
+                                                                    {dir.exists ? (
+                                                                        <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-green-500" />
+                                                                    ) : (
+                                                                        <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-neutral-400" />
+                                                                    )}
+                                                                    <span className="font-mono">
+                                                                        {dir.path}
+                                                                        {!dir.exists && '（不存在）'}
+                                                                    </span>
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </div>
+                                                )}
+                                                {status.whisper.local_models && status.whisper.local_models.length > 0 && (
+                                                    <div>
+                                                        <div className="text-muted-foreground">检测到的本地模型:</div>
+                                                        <ul className="mt-1 space-y-1">
+                                                            {status.whisper.local_models.map(model => (
+                                                                <li
+                                                                    key={`${model.name}-${model.path}`}
+                                                                    className="flex flex-wrap items-center gap-1 break-all"
+                                                                >
+                                                                    <span className="font-medium">{model.name}</span>
+                                                                    <span className={model.complete ? 'text-green-600' : 'text-amber-600'}>
+                                                                        {model.complete ? '已就绪' : '缺 model.bin'}
+                                                                    </span>
+                                                                    <span className="font-mono text-neutral-400">{model.path}</span>
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </details>
                                     )}
                                 </div>
                             ) : null}

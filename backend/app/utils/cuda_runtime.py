@@ -338,7 +338,7 @@ def _run_precheck(include_ctranslate2: bool = False) -> Dict[str, object]:
             "为避免 ctranslate2 在原生层崩溃（0xC0000409），本次改用 CPU 转写"
         )
     else:
-        result["reason"] = "cuDNN 9 / cuBLAS 12 运行库齐全，使用 GPU 加速"
+        result["reason"] = "CUDA 运行库齐全，使用 GPU 加速"
     return result
 
 

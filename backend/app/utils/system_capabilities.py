@@ -188,6 +188,21 @@ def _dll_group(missing: List[str], keyword: str) -> List[str]:
     return [name for name in missing if keyword in name.lower()]
 
 
+def _library_label(missing_group: List[str], fallback: str) -> str:
+    """从缺失文件名里的主版本后缀推导库标签，避免写死 cuDNN 9 / cuBLAS 12。
+
+    例：cudnn_ops64_9.dll → cuDNN 9；cublas64_12.dll → cuBLAS 12；
+    文件名没有版本后缀时退回通用名称，不误导用户去装某个固定版本。
+    """
+    majors = sorted({
+        match.group(1)
+        for name in missing_group
+        for match in [re.search(r"_(\d+)\.dll$", str(name), re.I)]
+        if match
+    })
+    return f"{fallback} {' / '.join(majors)}" if majors else fallback
+
+
 def _empty_result(reason_code: str, reason: str, meta: Dict[str, object]) -> Dict[str, object]:
     """探测失败时的兜底结果：硬件能力未知 → 一律按 CPU 处理。"""
     return {
@@ -254,13 +269,13 @@ def _evaluate(raw: Dict[str, object], meta: Dict[str, object]) -> Dict[str, obje
         )
     elif cudnn_missing:
         reason_code = "gpu_cudnn_missing"
-        reason = f"缺少 cuDNN 9 运行库：{'、'.join(cudnn_missing)}"
+        reason = f"缺少 {_library_label(cudnn_missing, 'cuDNN')} 运行库：{'、'.join(cudnn_missing)}"
     elif cublas_missing:
         reason_code = "gpu_cublas_missing"
-        reason = f"缺少 cuBLAS 12 运行库：{'、'.join(cublas_missing)}"
+        reason = f"缺少 {_library_label(cublas_missing, 'cuBLAS')} 运行库：{'、'.join(cublas_missing)}"
     elif cudart_missing:
         reason_code = "gpu_cuda_runtime_missing"
-        reason = f"缺少 CUDA 12 运行时：{'、'.join(cudart_missing)}"
+        reason = f"缺少 {_library_label(cudart_missing, 'CUDA')} 运行时：{'、'.join(cudart_missing)}"
     elif not vram_ok:
         reason_code = "gpu_vram_insufficient"
         reason = f"显存只有 {vram_mb}MB（低于 {MIN_VRAM_MB}MB），GPU 转写容易 OOM"
@@ -376,6 +391,13 @@ def probe(force: bool = False) -> Dict[str, object]:
             except Exception as e:
                 logger.warning(f"系统能力判定失败，按 CPU 处理：{e}")
                 result = _empty_result("gpu_probe_failed", f"系统能力判定失败，本次按 CPU 处理：{e}", meta)
+
+    # 普适画像与分层引导：由实际探测结果动态生成，不绑定特定显卡型号或固定环境
+    try:
+        from app.utils import gpu_profile
+        result = gpu_profile.attach(result)
+    except Exception as e:
+        logger.debug(f"生成 GPU 画像/引导失败（不影响探测结论）：{e}")
 
     result["cached"] = False
     result["cache"] = {

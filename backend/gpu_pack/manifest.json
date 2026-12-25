@@ -56,7 +56,7 @@
   ],
   "size_hint_mb": 1200,
   "download": null,
-  "note": "本期（2.5.x）只做检测与入口：主安装包不包含这些运行库，需要 GPU 加速请手动把对应 bin 目录放到 _internal/cudnn/bin 与 _internal/cublas/bin，然后在「设置 → 设备与性能」点「重新检测」。缺库时自动使用 CPU，不会崩溃。",
+  "note": "本期主安装包不随包分发 NVIDIA GPU 运行库（体积大且需遵守 NVIDIA 分发条款）。需要 GPU 加速时，请按「设置 → 设备与性能」里根据本机实际缺失项生成的步骤补齐对应主版本的运行库，再点「重新检测」；缺库时自动使用 CPU，不会崩溃，也不影响生成笔记。",
   "sha256": null,
   "archive": "zip",
   "download_note": "填 download（https 直链）+ sha256 后，设置页的「自动下载」即可用；留空则前端如实显示「暂无下载源」，只给手动步骤。"
