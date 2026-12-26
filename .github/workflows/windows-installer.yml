@@ -287,6 +287,13 @@ jobs:
         working-directory: BillNote_frontend
         shell: pwsh
         run: |
+          # 自定义 NSIS 模板必须存在且已关闭 /SOLID（随包运行库后数据超过 3GB，
+          # solid 压缩触发 32 位 makensis 的 2GB mmap 上限 error #12345）
+          $nsi = 'src-tauri/nsis-installer.nsi'
+          if (-not (Test-Path $nsi)) { throw "找不到自定义 NSIS 模板：$nsi" }
+          if ((Get-Content $nsi -Raw) -match 'SetCompressor\s+/SOLID') {
+            throw '自定义 NSIS 模板仍含 /SOLID，随包 GPU 运行库会导致 makensis 2GB 溢出'
+          }
           pnpm tauri build --bundles nsis *>&1 | Tee-Object -FilePath ../tauri-build-nsis.log
           exit $LASTEXITCODE
 
@@ -461,7 +468,7 @@ jobs:
             '',
             '- 版本：${{ steps.version.outputs.version }}',
             '- FFmpeg 随包：${{ steps.ffmpeg_status.outputs.bundled }}',
-            '- GPU 运行库（cuDNN 9 / cuBLAS 12）随包：${{ steps.gpu_runtime.outcome }}（skipped = 未开启，由设置页引导按需安装）',
+            '- GPU 运行库（cuDNN 9 / cuBLAS 12 / CUDA 12 运行时）随包：${{ steps.gpu_runtime.outcome }}（默认开启，安装 exe 后自动 GPU/CPU）',
             '- Artifact：`Pageboy-${{ steps.version.outputs.version }}-windows-x64`',
             '- 安装包默认安装到 `%LOCALAPPDATA%\Pageboy`（当前用户，不需要管理员）'
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

@@ -66,6 +66,7 @@
         ],
         "displayLanguageSelector": false,
         "compression": "lzma",
+        "template": "src-tauri/nsis-installer.nsi",
         "installerIcon": "icons/icon.ico"
       },
       "wix": {
