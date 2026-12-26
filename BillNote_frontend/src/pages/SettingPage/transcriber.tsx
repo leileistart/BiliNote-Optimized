@@ -493,9 +493,8 @@ export default function Transcriber() {
         </CardContent>
       </Card>
 
-      {/* 设备与性能：本次实际设备 + 硬件探测明细 + 安全模式 + 档位推荐 + GPU 加速包入口。
-          2.5.0 实机就是「日志说用 GPU、第一次转写后端直接退出」，所以这里必须能看到
-          到底用什么设备、为什么、缺什么、查了哪些路径，并且能自助修复。 */}
+      {/* 设备与性能：首屏只显示「用什么设备、能不能用」一句话；
+          设备策略、安全模式、档位推荐、运行库明细收进默认折叠的高级设置，排错时一条不缺。 */}
       {isWhisperType(selectedType) && gpuStatus && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -520,21 +519,9 @@ export default function Transcriber() {
                 </Badge>
               )}
             </CardTitle>
-            <Button size="sm" variant="outline" onClick={handleRecheckGpu} disabled={checkingGpu}>
-              {checkingGpu ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="mr-1 h-4 w-4" />
-              )}
-              重新检测
-            </Button>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              设备策略：<span className="font-mono">WHISPER_DEVICE={gpuStatus.mode}</span>（auto = 探测通过才用
-              GPU；cpu = 始终 CPU；cuda = 强制 GPU，缺运行库时返回错误而不是让后端崩溃）
-            </p>
-            {/* 核心结论 + 动态引导 + 折叠技术详情（已检查目录/错误码/硬件明细不直接摊开） */}
+            {/* 核心结论 + 动态引导 + 折叠技术详情（安装版首屏只显示一句话结论） */}
             <GpuGuidanceEmbedded
               capabilities={capsDetail}
               device={gpuStatus.device}
@@ -577,6 +564,17 @@ export default function Transcriber() {
                 </Button>
               </div>
             )}
+
+            {/* 高级设置与诊断：默认折叠，安装版用户无需接触；排错与源码部署时可展开 */}
+            <details className="rounded-md border border-border px-3 py-2 text-xs">
+              <summary className="text-muted-foreground cursor-pointer select-none">
+                高级设置与诊断（设备策略 / 安全模式 / 硬件推荐 / 运行库明细）
+              </summary>
+              <div className="mt-3 space-y-3">
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  设备策略：<span className="font-mono">WHISPER_DEVICE={gpuStatus.mode}</span>（auto = 探测通过才用
+                  GPU；cpu = 始终 CPU；cuda = 强制 GPU，缺运行库时返回错误而不是让后端崩溃）
+                </p>
 
             {!safeMode?.active && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -638,7 +636,7 @@ export default function Transcriber() {
               </div>
             )}
 
-            {/* GPU 加速包：本期只做检测与入口，不构建安装包、不随主包分发 */}
+            {/* GPU 运行库：安装包已随包内置；此处仅供源码部署 / 排错时核对与补装 */}
             {gpuPack && (
               <div className="rounded-md border border-border p-2 text-xs leading-relaxed">
                 <div className="flex flex-wrap items-center gap-2">
@@ -701,7 +699,7 @@ export default function Transcriber() {
                     </Button>
                   ) : (
                     <span className="text-muted-foreground">
-                      暂无在线下载源（manifest 未配置 download），请按手动步骤安装
+                      安装包已内置运行库；源码部署请按上方手动步骤安装
                     </span>
                   )}
                   {packDl?.source?.url && (
@@ -786,6 +784,8 @@ export default function Transcriber() {
                 )}
               </div>
             )}
+              </div>
+            </details>
           </CardContent>
         </Card>
       )}

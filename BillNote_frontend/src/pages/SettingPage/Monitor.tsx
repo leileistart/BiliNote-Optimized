@@ -207,7 +207,7 @@ export default function Monitor() {
                         </CardContent>
                     </Card>
 
-                    {/* CUDA GPU：核心结论 + 动态分层引导，技术目录与错误码默认折叠 */}
+                    {/* CUDA GPU：首屏一句话结论；补库步骤、技术目录与错误码默认折叠 */}
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-lg font-medium">CUDA GPU</CardTitle>

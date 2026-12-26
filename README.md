@@ -93,7 +93,13 @@
 
 ## 📦 部署方式
 
-### 方式一：Docker 部署（推荐）
+### 方式一：Windows 安装包（推荐普通用户）
+
+到 [GitHub Releases](https://github.com/leileistart/BiliNote-Optimized/releases/latest) 下载 `Pageboy_<版本>_x64-setup.exe`，双击安装即可，无需安装 Python、Node.js、FFmpeg 或 CUDA。
+
+**1.0.4 起安装包默认内置 FFmpeg 与 CUDA 运行库（cuDNN / cuBLAS / CUDA Runtime）**：有 NVIDIA 显卡且驱动较新（≥ 527.41）时自动启用 GPU 加速；没有独立显卡或驱动过旧时自动回退 CPU，生成笔记照常可用。首次生成笔记需联网下载一次 Whisper 转写模型，并在设置中填写一个 AI 模型 API Key。
+
+### 方式二：Docker 部署
 
 ```bash
 docker pull ghcr.io/<your-org>/pageboy:latest
@@ -117,7 +123,7 @@ GPU 加速版（需 NVIDIA 显卡 + Container Toolkit）：
 docker-compose -f docker-compose.gpu.yml up --build -d
 ```
 
-### 方式二：源码部署
+### 方式三：源码部署
 
 ```bash
 git clone https://github.com/leileistart/BiliNote-Optimized.git
@@ -136,7 +142,7 @@ cd BillNote_frontend && pnpm install && pnpm dev   # 没有 pnpm 也可用 npm i
 
 **FFmpeg**：音频提取与转码必需。Docker 部署已内置；源码部署需自行安装（Windows 下载并加入 PATH，Mac `brew install ffmpeg`，Ubuntu `sudo apt install ffmpeg`）。装好后把 ffmpeg.exe 所在目录填入后端 `backend/.env` 的 `FFMPEG_BIN_PATH`（免改系统 PATH）。
 
-**GPU 加速（可选）**：本地 Faster-Whisper 转写支持 NVIDIA GPU。后端自动检测 CUDA，可用则走 GPU、否则回退 CPU，无需手动配置。
+**GPU 加速（可选）**：本地 Faster-Whisper 转写支持 NVIDIA GPU。Windows 安装包已随包内置 CUDA 运行库（1.0.4 起），后端自动检测，有卡走 GPU、无卡回退 CPU，用户无需手动配置；仅源码部署需要自行准备 cuDNN / cuBLAS / CUDA 运行库（可用 `pip install nvidia-cudnn-cu12 nvidia-cublas-cu12 nvidia-cuda-runtime-cu12` 后按设置页提示核对）。
 
 ## 📜 License
 

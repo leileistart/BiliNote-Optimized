@@ -1,11 +1,9 @@
-"""GPU 加速包：检测 + 入口 + manifest 占位（本期**不构建**安装包）。
+"""GPU 加速包：随包检测 + manifest 元数据（Windows 安装包已默认内置运行库）。
 
-为什么需要单独的「加速包」：
-    cuDNN 9 + cuBLAS 12 + CUDA 12 运行库加起来约 1GB 以上，且授权条款不适合默认
-    塞进主安装包。2.5.0 的 P0 结论是「主包不带 GPU 运行库，缺库时自动回退 CPU」，
-    再给一个独立入口让需要 GPU 的用户自行安装：
-      - 本期只做三件事：检测是否已安装、给设置页一个入口、留一份 manifest 占位；
-      - 不构建安装包、不随主包打包、不做在线下载（download 字段为 null）。
+    1.0.4 起 CI（windows-installer.yml 的 09b）默认把 cuDNN 9 + cuBLAS 12 +
+    CUDA 12 运行时打进安装包，用户装完 exe 即打开即用，无需手动补库。
+    本模块负责：核对随包 DLL 是否齐全、给设置页/监控页提供 manifest 元数据；
+    不提供在线下载（download 字段保持 null），仅源码部署用户需要自行准备运行库。
 
 manifest 位置（按优先级）：
     <安装目录>/gpu_pack/manifest.json
@@ -30,9 +28,9 @@ BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__
 _FALLBACK_DLLS = ("cudnn_ops64_9.dll", "cudnn_cnn64_9.dll", "cublas64_12.dll")
 
 NOTE_NO_PACK = (
-    "本期主安装包不随包分发 NVIDIA GPU 运行库（体积约 1GB 以上，且需遵守 NVIDIA 分发条款）。"
-    "需要 GPU 加速时，请按「设置 → 设备与性能」里根据本机实际缺失项生成的步骤补齐对应主版本的运行库，"
-    "然后点「重新检测」；缺库时程序会自动使用 CPU 转写，不会崩溃，也不影响生成笔记。"
+    "本期 Windows 安装包已随包内置 NVIDIA GPU 运行库，安装后无需手动补库；"
+    "无 NVIDIA 显卡或驱动过旧时自动使用 CPU 转写，不会崩溃，也不影响生成笔记。"
+    "仅源码部署用户需按「设置 → 设备与性能」的指引自行安装对应运行库。"
 )
 
 

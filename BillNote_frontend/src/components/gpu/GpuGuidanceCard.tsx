@@ -1,10 +1,12 @@
 /**
- * GPU 能力与分层引导（普适版）。
+ * GPU 能力与分层引导（「安装即用」口径）。
  *
- * 信息分三层，避免把 18 条脱敏路径和错误码直接压给零基础用户：
- *   1) 核心层（直接可见）：状态徽章、一句话结论与影响、重新检测 / 打开安装目录
- *   2) 引导层（仅在未就绪时出现）：前置条件、编号步骤（动作 + 预期结果）、常见卡点折叠
- *   3) 详情层（默认折叠）：硬件明细、错误码、探测时间、检查目录清单
+ * Windows 安装包已默认随包内置 CUDA 运行库（cuDNN / cuBLAS / CUDA Runtime），
+ * 因此正常用户首屏只看到一句话结论：GPU 已就绪，或无 NVIDIA 显卡时 CPU 照常用。
+ * 信息分三层，避免把补库教程、18 条路径和错误码压给零基础用户：
+ *   1) 核心层（直接可见）：状态徽章、一句话结论与影响
+ *   2) 引导层（默认折叠）：仅源码部署 / 自定义精简包缺库时才需要，含前置条件与编号步骤
+ *   3) 详情层（默认折叠）：重新检测 / 打开安装目录、硬件明细、错误码、检查目录清单
  *
  * 文案由后端 /system_capabilities 的 guidance 字段根据本机实际探测结果动态生成，
  * 这里只负责渲染，不写死显卡型号、盘符、固定版本或安装路径。
@@ -105,90 +107,64 @@ function GpuGuidanceBlock({
         </p>
       )}
 
-      {/* 引导层：仅当未就绪且有可执行步骤时出现 */}
+      {/* 引导层：默认折叠。安装包已随包内置运行库，只有源码部署 / 自定义精简包才需要展开 */}
       {guidance && guidance.steps.length > 0 && (
-        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-          <div className="flex items-center gap-1 font-medium">
+        <details className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+          <summary className="flex cursor-pointer select-none items-center gap-1 font-medium">
             <Info className="h-3.5 w-3.5 shrink-0" />
-            想启用 GPU 加速？按下面步骤补齐即可（不装也能正常用）
-          </div>
-
-          {guidance.prerequisites.length > 0 && (
-            <div className="mt-2">
-              <div className="font-medium">开始之前</div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                {guidance.prerequisites.map((item, index) => (
-                  <li key={index}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <ol className="mt-2 space-y-2">
-            {guidance.steps.map((step, index) => (
-              <li key={index} className="rounded border border-amber-500/25 bg-background/60 p-2">
-                <div className="font-medium">第 {index + 1} 步｜{step.title}</div>
-                <p className="mt-1">动作：{step.action}</p>
-                <p className="mt-0.5 opacity-80">预期结果：{step.expected}</p>
-              </li>
-            ))}
-          </ol>
-
-          {guidance.pitfalls.length > 0 && (
-            <div className="mt-2">
-              <button
-                type="button"
-                className="flex items-center gap-1 font-medium underline-offset-2 hover:underline"
-                onClick={() => setShowPitfalls((v) => !v)}
-              >
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showPitfalls ? 'rotate-180' : ''}`} />
-                卡住了？看常见处理方式（{guidance.pitfalls.length}）
-              </button>
-              {showPitfalls && (
-                <ul className="mt-1 space-y-1.5 pl-3">
-                  {guidance.pitfalls.map((item, index) => (
-                    <li key={index} className="rounded bg-background/60 p-2">
-                      <div className="font-medium">现象：{item.symptom}</div>
-                      <div className="opacity-80">原因：{item.cause}</div>
-                      <div>怎么办：{item.fix}</div>
-                    </li>
+            手动补库步骤（仅源码部署 / 自定义精简包需要，安装版可忽略）
+          </summary>
+          <div className="mt-2 space-y-2">
+            {guidance.prerequisites.length > 0 && (
+              <div>
+                <div className="font-medium">开始之前</div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {guidance.prerequisites.map((item, index) => (
+                    <li key={index}>{item}</li>
                   ))}
                 </ul>
-              )}
-            </div>
-          )}
-          <p className="mt-2 opacity-80">完成判据：{guidance.success_criteria}</p>
-        </div>
+              </div>
+            )}
+
+            <ol className="space-y-2">
+              {guidance.steps.map((step, index) => (
+                <li key={index} className="rounded border border-amber-500/25 bg-background/60 p-2">
+                  <div className="font-medium">第 {index + 1} 步｜{step.title}</div>
+                  <p className="mt-1">动作：{step.action}</p>
+                  <p className="mt-0.5 opacity-80">预期结果：{step.expected}</p>
+                </li>
+              ))}
+            </ol>
+
+            {guidance.pitfalls.length > 0 && (
+              <div>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 font-medium underline-offset-2 hover:underline"
+                  onClick={() => setShowPitfalls((v) => !v)}
+                >
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showPitfalls ? 'rotate-180' : ''}`} />
+                  卡住了？看常见处理方式（{guidance.pitfalls.length}）
+                </button>
+                {showPitfalls && (
+                  <ul className="mt-1 space-y-1.5 pl-3">
+                    {guidance.pitfalls.map((item, index) => (
+                      <li key={index} className="rounded bg-background/60 p-2">
+                        <div className="font-medium">现象：{item.symptom}</div>
+                        <div className="opacity-80">原因：{item.cause}</div>
+                        <div>怎么办：{item.fix}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <p className="opacity-80">完成判据：{guidance.success_criteria}</p>
+          </div>
+        </details>
       )}
 
-      {/* 操作条：主操作 + 一键打开安装目录（桌面端） */}
-      <div className="flex flex-wrap items-center gap-2">
-        {onRecheck && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1 px-2 text-xs"
-            disabled={rechecking}
-            onClick={onRecheck}
-          >
-            {rechecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            重新检测 GPU 运行库
-          </Button>
-        )}
-        {canOpenInstallDir && onOpenInstallDir && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 gap-1 px-2 text-xs"
-            onClick={onOpenInstallDir}
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            打开安装目录
-          </Button>
-        )}
-      </div>
-
-      {/* 详情层：技术诊断默认折叠，不打扰新手；排错时一条不缺 */}
+      {/* 详情层：诊断与操作入口默认折叠，不打扰新手；排错时一条不缺 */}
       <details
         className="rounded-md border border-border px-3 py-2 text-xs"
         open={showDetails}
@@ -198,6 +174,31 @@ function GpuGuidanceBlock({
           技术详情（硬件 / 错误码 / 已检查目录 {existingCount}/{dirs.length}）
         </summary>
         <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onRecheck && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2 text-xs"
+                disabled={rechecking}
+                onClick={onRecheck}
+              >
+                {rechecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                重新检测 GPU 运行库
+              </Button>
+            )}
+            {canOpenInstallDir && onOpenInstallDir && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={onOpenInstallDir}
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                打开安装目录
+              </Button>
+            )}
+          </div>
           <div className="grid gap-1 text-xs sm:grid-cols-2">
             {capabilities?.gpu_name && (
               <div className="flex justify-between gap-2">

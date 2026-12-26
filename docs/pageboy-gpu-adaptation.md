@@ -69,7 +69,7 @@
 | 后端 Python 依赖 | `backend/requirements.txt` 134 项（FastAPI/SQLAlchemy/httpx/ctranslate2/faster-whisper/yt-dlp 等） | PyInstaller 打包进 `PageboyBackend` sidecar（`backend/build.bat`） | 低：安装包已带；源码运行需自行安装 |
 | 前端与桌面壳 | pnpm 依赖、Tauri 运行时、WebView2 | 打进安装包 | 低：Win10/11 自带 WebView2；旧系统需补装 |
 | 媒体工具 | FFmpeg / ffprobe | GitHub Actions 从 gyan.dev 下载并随包（约 +40MB） | 低：安装包已带；源码运行需 PATH 或 `FFMPEG_BIN_PATH` |
-| **GPU 运行库** | cuDNN 9 / cuBLAS 12 / CUDA 12 运行库 DLL，约 1.0–1.4 GB | **不随包**；`gpu_pack/manifest.json` 的 `download: null` | **高**：有 NVIDIA 显卡的用户首次启用 GPU 必缺 |
+| **GPU 运行库** | cuDNN 9 / cuBLAS 12 / CUDA 12 运行库 DLL，约 1.0–1.4 GB | 原为**不随包**；**1.0.4 起已改为随包内置**（见 §6），`download: null` 保留 | 原为**高**；随包后对安装包用户降为**低**，仅源码部署需自行准备 |
 | 系统运行库 | VC++ 2015–2022 Redistributable、NVIDIA 驱动 | 依赖用户系统 / 用户自行安装 | 中：全新 Windows 可能缺 VC++ 运行库 |
 | Whisper 模型权重 | tiny/base/small/medium/large-v3-turbo | 首次使用时在线下载 | 中：离线环境需手动放模型目录 |
 
@@ -120,3 +120,21 @@
 - 改造 `Monitor.tsx` 与 `transcriber.tsx`：统一核心结论 + 动态引导 + 折叠详情
 
 验证：后端 GPU 相关测试 55 passed；前端 vitest 18/18、生产构建通过；mock 数据下 CDP 实测两个页面无控制台异常。
+
+## 6. A 方案落地：随包内置运行库，回归「打开即用」（1.0.4 起）
+
+对照原项目 BiliNote 的做法（源码环境靠 `torch` 传递依赖装 `nvidia-cudnn-cu12` 等 wheel，`whisper.py` 顶部注册 `site-packages/nvidia/*/bin`，找不到静默回退 CPU，用户侧零教程），本项目此前分叉的根因是 **PyInstaller 不收集动态加载的 DLL**，而 CI 的 `09b` 步骤默认关闭。1.0.4 起按 A 方案收敛：
+
+| 改动 | 文件 | 内容 |
+|---|---|---|
+| 打包默认随包 | `.github/workflows/windows-installer.yml` | `09b` 默认开启（push tag 与手动构建均执行）；补 `nvidia-cuda-runtime-cu12`，复制 `cudart64_12.dll`；递归收集 DLL 并校验 5 个必需文件非空 |
+| 失败即阻断 | 同上 `11b` / `16` | 必需 DLL 未落盘直接让构建失败，杜绝再发布缺库安装包 |
+| manifest 对齐 | `backend/gpu_pack/manifest.json`、`app/services/gpu_pack.py`、`tests/test_gpu_pack.py` | `status: bundled`，`files` 纳入 `cublasLt64_12.dll` / `cudart64_12.dll`，note 改为「已随包，无需手动补库」 |
+| 界面回归一句话 | `GpuGuidanceCard.tsx`、`Monitor.tsx`、`transcriber.tsx` | 首屏只显示「GPU 加速已就绪」或「CPU 转写，不影响使用」；补库步骤、重新检测、打开安装目录、设备策略、安全模式开关、硬件推荐、GPU 加速包块全部收进默认折叠的高级设置 |
+| 文档与脚本 | `README.md`、`.workbuddy/scripts/fix-cudnn.*` | README 新增 Windows 安装包入口与「1.0.4 起随包内置」说明；补库脚本标注「仅源码部署适用」 |
+
+**保留的兜底**：`cuda_runtime` 预检、`whisper_device.resolve_device`、安全模式与 7 天冷却不变。无独显 / 驱动 < 527.41 / 原生层异常仍自动 CPU，功能不中断。
+
+**用户侧边界**：安装包用户零操作；首次生成笔记需联网下载一次 Whisper 模型并填写 AI 模型 API Key；极少数全新 Windows 若缺 VC++ 2015–2022 运行库需另行补装（本次未纳入 NSIS 静默安装）。
+
+**代价**：安装包体积由约 200 MB 增至约 1 GB+，换取零基础用户不再接触 cuDNN。

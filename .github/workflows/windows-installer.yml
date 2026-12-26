@@ -18,9 +18,9 @@ on:
         type: boolean
         default: true
       bundle_gpu_runtime:
-        description: '随包 GPU 运行库 cuDNN 9 + cuBLAS 12（约 +1.2GB，仅离线机房等特殊分发需要；默认关闭，由设置页引导用户按需安装）'
+        description: '随包 GPU 运行库 cuDNN 9 + cuBLAS 12 + CUDA 12 运行时（默认开启；装完 exe 即自动 GPU/CPU，无需用户手动补库）'
         type: boolean
-        default: false
+        default: true
       build_msi:
         description: '额外构建 MSI（机器级安装，需要管理员；默认只出 NSIS 每用户安装包）'
         type: boolean
@@ -107,26 +107,27 @@ jobs:
         shell: cmd
         run: backend\build.bat
 
-      # GPU 运行库（cuDNN 9 + cuBLAS 12）随包：默认关闭，因为这两套 DLL 解压后约 1.2GB，
-      # 会把安装包从 ~200MB 推到 800MB+，对绝大多数用户不划算。
-      # 打开后落到 sidecar 的 _internal/cudnn/bin、_internal/cublas/bin（resources 会把
-      # 整个 _internal 映射到安装目录），后端 cuda_runtime 会自动把这些目录加入 DLL
-      # 搜索路径，做到「解压即用」；缺任何一个 DLL 直接让构建失败，不再静默降级。
-      - name: 09b 随包 GPU 运行库（可选：cuDNN 9 + cuBLAS 12）
+      # GPU 运行库（cuDNN 9 + cuBLAS 12 + CUDA 12 运行时）默认随包：
+      # 目标是「装完 exe 即打开即用」，不再让小白去 NVIDIA 官网下载/解压/复制 DLL。
+      # DLL 落到 sidecar 的 _internal/{cudnn,cublas,cuda}/bin（resources 会把整个
+      # _internal 映射到安装目录），后端 cuda_runtime 自动加入 DLL 搜索路径。
+      # 代价：安装包增大约 1GB+；缺任何一个必需 DLL 直接让构建失败，不再静默降级。
+      - name: 09b 随包 GPU 运行库（cuDNN 9 + cuBLAS 12 + CUDA 12 运行时）
         id: gpu_runtime
-        if: github.event_name == 'workflow_dispatch' && inputs.bundle_gpu_runtime == true
+        if: github.event_name == 'push' || inputs.bundle_gpu_runtime == true
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $internal = 'BillNote_frontend/src-tauri/bin/PageboyBackend/_internal'
-          $cudnnDest = Join-Path $internal 'cudnn/bin'
-          $cublasDest = Join-Path $internal 'cublas/bin'
-          New-Item -ItemType Directory -Force -Path $cudnnDest, $cublasDest | Out-Null
+          $cudnnDest = Join-Path $internal 'cudnn\bin'
+          $cublasDest = Join-Path $internal 'cublas\bin'
+          $cudaDest = Join-Path $internal 'cuda\bin'
+          New-Item -ItemType Directory -Force -Path $cudnnDest, $cublasDest, $cudaDest | Out-Null
 
           $tmp = Join-Path $env:RUNNER_TEMP 'gpu-runtime'
           New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          python -m pip download --no-deps --dest $tmp 'nvidia-cudnn-cu12==9.*' 'nvidia-cublas-cu12==12.*'
-          if ($LASTEXITCODE -ne 0) { throw '下载 nvidia-cudnn-cu12 / nvidia-cublas-cu12 失败' }
+          python -m pip download --no-deps --dest $tmp 'nvidia-cudnn-cu12==9.*' 'nvidia-cublas-cu12==12.*' 'nvidia-cuda-runtime-cu12==12.*'
+          if ($LASTEXITCODE -ne 0) { throw '下载 nvidia CUDA 运行库 wheel 失败' }
 
           foreach ($whl in Get-ChildItem $tmp -Filter '*.whl') {
             # Expand-Archive 只认 .zip 扩展名，先改名再解压
@@ -135,26 +136,34 @@ jobs:
             Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp $whl.BaseName) -Force
           }
 
+          # 递归收集 DLL，兼容 wheel 内部多一层 archive/bin 的布局
           Get-ChildItem -Path $tmp -Recurse -Filter 'cudnn*64_9.dll' -File |
             ForEach-Object { Copy-Item $_.FullName $cudnnDest -Force }
           Get-ChildItem -Path $tmp -Recurse -Filter 'cublas*64_12.dll' -File |
             ForEach-Object { Copy-Item $_.FullName $cublasDest -Force }
+          Get-ChildItem -Path $tmp -Recurse -Filter 'cudart64_12.dll' -File |
+            ForEach-Object { Copy-Item $_.FullName $cudaDest -Force }
 
-          # 硬校验：后端预检要求的三个 DLL 必须全部就位，否则构建失败
+          # 硬校验：后端预检要求的 DLL + CUDA 运行时必须全部就位，否则构建失败
           $required = @(
             (Join-Path $cudnnDest 'cudnn_ops64_9.dll'),
             (Join-Path $cudnnDest 'cudnn_cnn64_9.dll'),
             (Join-Path $cublasDest 'cublas64_12.dll'),
-            (Join-Path $cublasDest 'cublasLt64_12.dll')
+            (Join-Path $cublasDest 'cublasLt64_12.dll'),
+            (Join-Path $cudaDest 'cudart64_12.dll')
           )
           $missing = @($required | Where-Object { -not (Test-Path $_) })
           if ($missing.Count -gt 0) {
             throw "GPU 运行库随包失败，缺少：$($missing -join ', ')"
           }
+          foreach ($f in $required) {
+            if ((Get-Item $f).Length -lt 1KB) { throw "GPU 运行库文件体积异常：$f" }
+          }
 
-          $sizeMb = [math]::Round((($required | ForEach-Object { (Get-Item $_).Length }) | Measure-Object -Sum).Sum / 1MB, 1)
-          Write-Host "GPU 运行库已随包：$($required.Count) 个 DLL，共 $sizeMb MB"
-          "GPU 运行库随包：$sizeMb MB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $allBundled = @(Get-ChildItem -Path $cudnnDest, $cublasDest, $cudaDest -Filter '*.dll' -File)
+          $sizeMb = [math]::Round((($allBundled | Measure-Object -Sum Length).Sum) / 1MB, 1)
+          Write-Host "GPU 运行库已随包：$($allBundled.Count) 个 DLL，共 $sizeMb MB"
+          "GPU 运行库随包：$($allBundled.Count) 个 DLL，共 $sizeMb MB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       # 把 FFmpeg 塞进 sidecar 的 _internal/ffmpeg：该目录已被 tauri.conf.json 的
       # resources 映射到安装目录，安装后即 <安装目录>\_internal\ffmpeg\ffmpeg.exe，
@@ -224,6 +233,29 @@ jobs:
           $sizeMb = if ($exists) { [math]::Round((Get-Item $exe).Length / 1MB, 1) } else { 0 }
           "bundled=$($bundled.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "FFmpeg 随包：$bundled（$sizeMb MB，路径 $exe）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: 11b 校验 GPU 运行库是否随包（缺了就失败）
+        id: gpu_runtime_status
+        if: github.event_name == 'push' || inputs.bundle_gpu_runtime == true
+        shell: pwsh
+        run: |
+          $wanted = "${{ github.event_name }}" -eq 'push' -or "${{ inputs.bundle_gpu_runtime }}" -eq 'true'
+          if (-not $wanted) { exit 0 }
+          $internal = 'BillNote_frontend/src-tauri/bin/PageboyBackend/_internal'
+          $required = @(
+            (Join-Path $internal 'cudnn\bin\cudnn_ops64_9.dll'),
+            (Join-Path $internal 'cudnn\bin\cudnn_cnn64_9.dll'),
+            (Join-Path $internal 'cublas\bin\cublas64_12.dll'),
+            (Join-Path $internal 'cublas\bin\cublasLt64_12.dll'),
+            (Join-Path $internal 'cuda\bin\cudart64_12.dll')
+          )
+          $missing = @($required | Where-Object { -not (Test-Path $_) })
+          if ($missing.Count -gt 0) {
+            Write-Host "::error::本次要求随包 GPU 运行库，但缺少：$($missing -join ', ')。构建终止，避免发布缺库安装包。"
+            throw "GPU 运行库未随包：$($missing -join ', ')"
+          }
+          "bundled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "GPU 运行库门禁通过（$($required.Count) 个必需 DLL）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
       # tag 前缀是 installer-v，版本取前三段数字：installer-v2.4.4 -> 2.4.4，installer-v2.4.4-r2 -> 2.4.4
@@ -315,13 +347,27 @@ jobs:
             Write-Host "::warning::sidecar 源目录不存在：$sidecarDir"
           }
 
-          # 最终门禁：随包 FFmpeg 必须真的在 sidecar 资源目录里，否则安装后监控会显示未安装
+          # 最终门禁：随包 FFmpeg 与 GPU 运行库必须真的在 sidecar 资源目录里
           $bundledFfmpeg = Join-Path $sidecarDir '_internal/ffmpeg/ffmpeg.exe'
           if ("${{ steps.ffmpeg_status.outputs.bundled }}" -eq 'true') {
             if (-not (Test-Path $bundledFfmpeg)) {
               throw "要求随包 FFmpeg，但打包前找不到 $bundledFfmpeg"
             }
             Write-Host "随包 FFmpeg 校验通过：$bundledFfmpeg ($([math]::Round((Get-Item $bundledFfmpeg).Length/1MB,1)) MB)"
+          }
+          if ("${{ steps.gpu_runtime_status.outputs.bundled }}" -eq 'true') {
+            $gpuRequired = @(
+              '_internal\cudnn\bin\cudnn_ops64_9.dll',
+              '_internal\cudnn\bin\cudnn_cnn64_9.dll',
+              '_internal\cublas\bin\cublas64_12.dll',
+              '_internal\cublas\bin\cublasLt64_12.dll',
+              '_internal\cuda\bin\cudart64_12.dll'
+            )
+            foreach ($rel in $gpuRequired) {
+              $full = Join-Path $sidecarDir $rel
+              if (-not (Test-Path $full)) { throw "要求随包 GPU 运行库，但打包前找不到 $full" }
+            }
+            Write-Host "随包 GPU 运行库校验通过（$($gpuRequired.Count) 个必需 DLL）"
           }
           Get-Content $diag | ForEach-Object { Write-Host $_ }
 

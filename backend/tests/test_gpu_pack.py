@@ -125,14 +125,16 @@ class GpuPackTest(unittest.TestCase):
         self.assertIn("missing", status)
 
     def test_default_manifest_ships_with_backend(self):
-        """仓库里的占位 manifest 必须能被真实路径读到（/system_capabilities 会展示它）。"""
+        """仓库里的随包 manifest 必须能被真实路径读到（/system_capabilities 会展示它）。"""
         self.mod.BACKEND_DIR = str(ROOT)
         self.mod.install_base = lambda: str(ROOT)
         # install_base 指向 backend/ 时优先读 backend/gpu_pack/manifest.json
         status = self.mod.status()
         self.assertTrue(status["manifest_found"])
-        self.assertEqual(status["status"], "placeholder")
+        self.assertEqual(status["status"], "bundled")
         self.assertEqual(status["id"], "pageboy-gpu-runtime")
+        self.assertIn("cudart64_12.dll", status["missing"])
+        self.assertIn("cudnn_ops64_9.dll", status["missing"])
 
 
 if __name__ == "__main__":

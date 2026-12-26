@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "pageboy-gpu-runtime",
-  "version": "0.0.0-placeholder",
-  "status": "placeholder",
-  "description": "可选 GPU 加速包：cuDNN 9 + cuBLAS 12 + CUDA 12 运行时。本期只提供检测与入口，不构建安装包，也不随主包分发。",
+  "version": "1.0.4-bundled",
+  "status": "bundled",
+  "description": "Windows 安装包内置 GPU 运行库：cuDNN 9 + cuBLAS 12 + CUDA 12 运行时；有 NVIDIA 显卡自动启用 GPU，无显卡或驱动过旧自动 CPU 模式。",
   "requires": {
     "os": "windows-x64",
     "cuda": "12.x",
@@ -30,6 +30,14 @@
     {
       "name": "cublas64_12.dll",
       "target": "cublas"
+    },
+    {
+      "name": "cublasLt64_12.dll",
+      "target": "cublas"
+    },
+    {
+      "name": "cudart64_12.dll",
+      "target": "cuda"
     }
   ],
   "optional_files": [
@@ -44,20 +52,12 @@
     {
       "name": "cudnn_graph64_9.dll",
       "target": "cudnn"
-    },
-    {
-      "name": "cublasLt64_12.dll",
-      "target": "cublas"
-    },
-    {
-      "name": "cudart64_12.dll",
-      "target": "cuda"
     }
   ],
   "size_hint_mb": 1200,
   "download": null,
-  "note": "本期主安装包不随包分发 NVIDIA GPU 运行库（体积大且需遵守 NVIDIA 分发条款）。需要 GPU 加速时，请按「设置 → 设备与性能」里根据本机实际缺失项生成的步骤补齐对应主版本的运行库，再点「重新检测」；缺库时自动使用 CPU，不会崩溃，也不影响生成笔记。",
+  "note": "本期 Windows 安装包已随包内置 cuDNN / cuBLAS / CUDA 运行时，安装后无需手动补库；无 NVIDIA 显卡或驱动过旧时自动使用 CPU 转写，不影响生成笔记。仅源码部署用户需自行安装上述运行库。",
   "sha256": null,
   "archive": "zip",
-  "download_note": "填 download（https 直链）+ sha256 后，设置页的「自动下载」即可用；留空则前端如实显示「暂无下载源」，只给手动步骤。"
+  "download_note": "运行库随安装包分发，download 保留为 null：设置页不再向用户展示在线下载入口。"
 }
