@@ -294,6 +294,9 @@ jobs:
           if ((Get-Content $nsi -Raw) -match 'SetCompressor\s+/SOLID') {
             throw '自定义 NSIS 模板仍含 /SOLID，随包 GPU 运行库会导致 makensis 2GB 溢出'
           }
+          # 固化绝对路径，避免 bundler 工作目录与前端根目录不一致导致 os error 3
+          $nsiAbs = (Resolve-Path $nsi).Path
+          node -e "const f='src-tauri/tauri.conf.json'; const fs=require('fs'); const j=JSON.parse(fs.readFileSync(f,'utf8')); j.bundle.windows.nsis.template=process.argv[1]; fs.writeFileSync(f, JSON.stringify(j,null,2)+'\n');" $nsiAbs
           pnpm tauri build --bundles nsis *>&1 | Tee-Object -FilePath ../tauri-build-nsis.log
           exit $LASTEXITCODE
 
