@@ -1041,6 +1041,24 @@ body {
 .pb-gen .task-step[data-state="now"] { color: var(--pb-fg); }
 .pb-gen .task-step[data-state="now"] .dot { background: var(--pb-accent); }
 .pb-gen .task-foot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.pb-gen .task-now-line {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  margin-top: 10px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .task-now-line .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-gen .task-now-line .wait { flex: 0 0 auto; font: 400 12px/18px var(--pb-mono); color: var(--pb-muted); }
+.pb-gen .task-chap {
+  margin-top: 12px; padding: 10px 12px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2);
+}
+.pb-gen .task-chap .lb { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .task-chap .vl { margin-left: 12px; font: 400 12px/18px var(--pb-mono); color: var(--pb-fg-2); }
+.pb-gen .task-chap .ct { margin-top: 4px; font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-gen .task-stall {
+  margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--pb-warn-soft);
+  border-radius: var(--pb-r-sm); background: var(--pb-warn-soft);
+  font: 400 12px/20px var(--pb-sans); color: var(--pb-warn);
+}
 
 .pb-gen .log {
   margin-top: 16px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
@@ -1220,6 +1238,72 @@ body {
 }
 .pb-taskbar .pb-btn { margin-left: auto; }
 .pb-main { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+/* ============================================================
+   书童 · 全局任务坞（右下角悬浮，找回旧版 TaskDock 的执行期信息）
+   ============================================================ */
+.pb-dock {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60;
+  width: min(340px, calc(100vw - 40px));
+  font: 400 13px/20px var(--pb-sans);
+}
+.pb-dock-pill {
+  display: flex; align-items: center; gap: 10px; margin-left: auto;
+  padding: 8px 14px; border: 1px solid var(--pb-line); border-radius: 999px;
+  background: var(--pb-surface); color: var(--pb-fg);
+  box-shadow: var(--pb-shadow-float); cursor: pointer;
+}
+.pb-dock-pill:hover { border-color: var(--pb-line-2); }
+.pb-dock-pill .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--pb-accent); }
+.pb-dock-pill .pb-caption { margin-left: auto; }
+.pb-dock-panel {
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md);
+  background: var(--pb-surface); box-shadow: var(--pb-shadow-dialog); overflow: hidden;
+}
+.pb-dock-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-bottom: 1px solid var(--pb-line);
+  background: var(--pb-surface-2); color: var(--pb-fg);
+  font: 500 13px/20px var(--pb-sans);
+}
+.pb-dock-head .acts { display: flex; gap: 6px; }
+.pb-dock-body { max-height: min(56vh, 380px); overflow-y: auto; padding: 10px; }
+.pb-dock-item {
+  padding: 12px 14px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-bg); border-left: 1px solid var(--pb-accent);
+}
+.pb-dock-item + .pb-dock-item { margin-top: 8px; }
+.pb-dock-item.is-failed { border-left: 2px solid var(--pb-danger); }
+.pb-dock-item .hd { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.pb-dock-item .tt {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 13px/20px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-dock-item .stages { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pb-dock-item .stage {
+  padding: 1px 6px; border-radius: var(--pb-r-xs);
+  font: 400 11px/16px var(--pb-sans); color: var(--pb-muted); background: var(--pb-surface-2);
+}
+.pb-dock-item .stage[data-state="done"] { color: var(--pb-fg-2); background: var(--pb-ok-soft); }
+.pb-dock-item .stage[data-state="now"] { color: var(--pb-ink-fg); background: var(--pb-ink); }
+.pb-dock-item .now {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  margin-top: 8px; font: 400 12px/18px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-dock-item .now .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-dock-item .now .pb-num { flex: 0 0 auto; color: var(--pb-muted); }
+.pb-dock-item .stall, .pb-dock-item .chap, .pb-dock-item .err, .pb-dock-item .last-log {
+  margin: 6px 0 0; font: 400 12px/18px var(--pb-sans);
+}
+.pb-dock-item .stall { color: var(--pb-warn); }
+.pb-dock-item .chap { color: var(--pb-fg-2); }
+.pb-dock-item .err { color: var(--pb-danger); }
+.pb-dock-item .last-log {
+  padding-top: 6px; border-top: 1px solid var(--pb-line);
+  font: 400 11px/17px var(--pb-mono); color: var(--pb-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pb-dock-item .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 @media (max-width: 900px) {
   .pb-topbar { padding: 0 24px; gap: 20px; }

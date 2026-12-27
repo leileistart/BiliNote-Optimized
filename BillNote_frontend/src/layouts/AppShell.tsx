@@ -2,6 +2,7 @@ import { FC } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import TaskDock from '@/components/TaskDock'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { isActiveGroup } from '@/lib/workspace'
 
@@ -92,6 +93,7 @@ const AppShell: FC = () => {
       <main className="pb-main">
         <Outlet />
       </main>
+      <TaskDock />
     </div>
   )
 }

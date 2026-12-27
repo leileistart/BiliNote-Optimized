@@ -220,7 +220,7 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
             {isEditMode ? '编辑模型供应商' : '新增模型供应商'}
           </div>
           {!isBuiltIn && (
-            <div className="text-sm text-red-500 italic">
+            <div className="text-sm text-[var(--pb-danger)] italic">
               自定义模型供应商需要确保兼容 OpenAI SDK
             </div>
           )}
@@ -291,8 +291,8 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
       <div className="flex max-w-xl flex-col gap-4">
         <div className="flex flex-col gap-2">
           <span className="font-bold">模型列表</span>
-          <div className={'flex flex-col gap-2 rounded bg-[#FEF0F0] p-2.5'}>
-            <h2 className={'font-bold'}>注意!</h2>
+          <div className="flex flex-col gap-2 rounded bg-[var(--pb-danger-soft)] p-3 text-[var(--pb-danger)]">
+            <h2 className="font-bold">注意!</h2>
             <span>请确保已经保存供应商信息,以及通过测试连通性.</span>
           </div>
           <ModelSelector providerId={id!} />
@@ -309,9 +309,9 @@ const ProviderForm = ({ isCreate = false }: { isCreate?: boolean }) => {
             {
               models && models.map(model => {
                 return (
-                  <span key={model.id} className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-0.5 text-sm text-blue-700">
+                  <span key={model.id} className="inline-flex items-center gap-1 rounded-md bg-[var(--pb-info-soft)] px-2 py-0.5 text-sm text-[var(--pb-info)]">
                     {model.model_name}
-                    <button type="button" onClick={() => handelDelete(model.id)} className="hover:text-blue-900">
+                    <button type="button" onClick={() => handelDelete(model.id)} className="hover:text-[var(--pb-accent)]">
                       <X className="h-3 w-3" />
                     </button>
                   </span>

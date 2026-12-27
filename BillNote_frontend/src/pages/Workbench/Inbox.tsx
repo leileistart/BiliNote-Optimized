@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { STAGE_FLOW, STAGE_LABEL, stageOfPhase } from '@/lib/taskPhases'
+import { STALL_THRESHOLD_SECONDS } from '@/lib/taskFailure'
 import { videoPlatforms } from '@/constant/note'
 import { STORAGE_KEYS } from '@/lib/brand'
 import {
@@ -50,6 +51,14 @@ const cardStat = (doc: WorkspaceDocument) => {
   return formatDateTime(doc.createdAt)
 }
 
+/** 已等待秒数 → 人话（旧版 TaskProgress 的「已等待」口径） */
+const fmtElapsed = (sec: number) => {
+  if (sec < 60) return `${sec} 秒`
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return s > 0 ? `${m} 分 ${s} 秒` : `${m} 分钟`
+}
+
 const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, onOpenQueue }) => {
   const stage = stageOfPhase(task.status)
   const stageIdx = stage ? STAGE_FLOW.indexOf(stage) : -1
@@ -58,6 +67,26 @@ const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, 
     typeof task.progress === 'number' && Number.isFinite(task.progress)
       ? Math.max(0, Math.min(100, Math.round(task.progress)))
       : null
+
+  // 执行期详细信息：当前动作 / 已等待时长 / 卡住提示 / 章节进度 / 折叠执行日志
+  // 这些在书童 v2 改版时被省略，现按旧版 TaskProgress 口径找回，沿用纸墨样式。
+  const [showLog, setShowLog] = useState(true)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const createdMs = new Date(task.createdAt).getTime()
+  const heartbeatMs = new Date(task.updatedAt || task.createdAt).getTime()
+  const elapsed = Number.isFinite(createdMs) ? Math.max(0, Math.floor((now - createdMs) / 1000)) : 0
+  const silent = Number.isFinite(heartbeatMs) ? Math.max(0, Math.floor((now - heartbeatMs) / 1000)) : 0
+  const threshold = STALL_THRESHOLD_SECONDS[stage || 'unknown'] ?? 120
+  const stalled = silent > threshold
+  const events = task.events || []
+  const chapters = task.chapters || []
+  const currentChapter = chapters.length > 0 ? chapters[chapters.length - 1] : null
+  const currentText = task.message || task.stage || stageText
 
   return (
     <div className="task-card">
@@ -71,6 +100,10 @@ const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, 
           {stageText}
         </span>
       </div>
+      <div className="task-now-line">
+        <span className="msg">{currentText}</span>
+        <span className="pb-num wait">已等待 {fmtElapsed(elapsed)}</span>
+      </div>
       <div className="task-steps">
         {STAGE_FLOW.map((key, index) => (
           <span
@@ -83,8 +116,46 @@ const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, 
           </span>
         ))}
       </div>
+      {currentChapter && (
+        <div className="task-chap">
+          <span className="lb">章节进度</span>
+          <span className="vl pb-num">
+            第 {currentChapter.index}/{currentChapter.total || chapters.length} 章
+            {typeof currentChapter.progress === 'number' ? ` · ${currentChapter.progress}%` : ''}
+          </span>
+          {currentChapter.title && <p className="ct">{currentChapter.title}</p>}
+        </div>
+      )}
+      {stalled && (
+        <p className="task-stall">
+          卡在「{stageText}」，已 {fmtElapsed(silent)} 无新进展（阈值 {threshold} 秒）；可能仍在慢慢处理，可继续等或到处理队列重试。
+        </p>
+      )}
+      <div className="log">
+        <button type="button" className="hd" onClick={() => setShowLog(v => !v)}>
+          <span>执行日志{events.length > 0 ? `（${events.length}）` : ''}</span>
+          <span className="pb-caption">{showLog ? '收起 ▴' : '展开 ▾'}</span>
+        </button>
+        {showLog && (
+          <div className="bd">
+            {events.length === 0 ? (
+              <div>暂无日志，等待后端推送…</div>
+            ) : (
+              events.map((ev, index) => (
+                <div key={`${ev.ts}-${index}`}>
+                  <span className="pb-num">
+                    {ev.ts ? formatDateTime(ev.ts).split(' ').pop() : '--:--:--'}
+                  </span>
+                  {'  '}
+                  {ev.message}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
       <div className="task-foot">
-        <span className="pb-caption">进度只看左侧朱线；完整阶段与日志在处理队列里</span>
+        <span className="pb-caption">完整阶段与日志也可在处理队列查看</span>
         <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={onOpenQueue}>
           打开队列
         </button>
