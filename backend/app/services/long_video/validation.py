@@ -220,9 +220,9 @@ def validate_chapter_card(
         if title_overlaps_opening(card.title, chapter_text):
             issues.append(f"标题与本章首句前 {_TITLE_OVERLAP_WINDOW} 个字重合，需改写成主题名词短语：{card.title}")
 
-    # 逐字直引：每章至少 1 条，必须能在转写里定位，时间码取该句起始分段
-    if not card.quotes:
-        issues.append("缺少带时间码的逐字直引")
+    # 逐字直引：允许模型留空（由程序从本章转写补齐），但给出的每条必须逐字可定位、
+    # 时间码取该句起始分段；这样既不会因为「凑不出一句原话」反复重跑整章，
+    # 又不会放宽真实性要求。
     for quote in card.quotes:
         quote_text = (quote.get("text") or "").strip()
         quote_ts = (quote.get("ts") or "").strip()
@@ -244,4 +244,34 @@ def validate_chapter_card(
             )
 
     return issues
+
+
+def suggest_chapter_quote(
+    chapter_text: str,
+    segments: Optional[list[Any]],
+    chapter: ChapterOutline,
+) -> Optional[dict[str, str]]:
+    """从本章转写里挑一句可逐字定位的原文，供程序补齐逐字直引。
+
+    模型输出 quotes 为空时调用；时间码取该句所在分段的起始时间，绝不估算或编造。
+    优先选含关键实体、长度适中的句子。
+    """
+    if not segments or not chapter_text:
+        return None
+    entities = key_entities(chapter_text, limit=20)
+    candidates: list[tuple[int, int, dict[str, str]]] = []
+    for sentence in split_sentences(chapter_text):
+        text = sentence.strip()
+        if not (12 <= len(text) <= 90):
+            continue
+        ts = resolve_quote_timecode(text, segments, chapter)
+        if not ts:
+            continue
+        folded = text.casefold()
+        score = sum(1 for entity in entities if entity.casefold() in folded)
+        candidates.append((score, -abs(len(text) - 45), {"ts": ts, "text": text}))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return candidates[0][2]
 

@@ -52,6 +52,7 @@ MODEL_CONTEXT_WINDOWS = {
     # DeepSeek
     "deepseek-chat": 65_536,
     "deepseek-reasoner": 65_536,
+    "deepseek-flash": 65_536,
     # 通义千问
     "qwen-long": 1_000_000,
     "qwen-plus": 131_072,

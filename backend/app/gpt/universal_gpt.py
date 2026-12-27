@@ -23,6 +23,10 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+class CompletionTruncatedError(RuntimeError):
+    """模型输出撞到 max_tokens 上限，内容不完整，不能当成功继续下游流程。"""
+
+
 @dataclass
 class CompletionResult:
     text: str
@@ -55,6 +59,11 @@ class UniversalGPT(GPT):
         # o1/o3/gpt-5 等推理模型只接受 max_completion_tokens
         self._use_max_completion_tokens = False
         self._merge_truncated = False
+        # DeepSeek 默认可能开启思考模式，reasoning_content 计入输出 token；
+        # 摘要类任务显式关闭，需要时可用 DEEPSEEK_THINKING_DISABLED=0 打开。
+        self._thinking_disabled = os.getenv(
+            "DEEPSEEK_THINKING_DISABLED", "1"
+        ).strip().lower() not in {"0", "false", "no"}
 
     def _format_time(self, seconds: float) -> str:
         return str(timedelta(seconds=int(seconds)))[2:]
@@ -251,6 +260,33 @@ class UniversalGPT(GPT):
             or "unrecognized" in raw
         )
 
+    def _is_deepseek_model(self) -> bool:
+        """只按模型名识别 DeepSeek：thinking 是模型专属参数，不能按供应商名误加。"""
+        return (self.model or "").lower().startswith("deepseek-")
+
+    @staticmethod
+    def _is_thinking_unsupported_error(exc: Exception) -> bool:
+        """兼容网关不认 extra_body.thinking 时，去掉该参数重试，不影响主流程。"""
+        raw = str(exc).lower()
+        if (
+            "thinking" not in raw
+            and "extra_body" not in raw
+            and "unexpected keyword argument" not in raw
+        ):
+            return False
+        return any(
+            token in raw
+            for token in (
+                "not supported",
+                "unsupported",
+                "unrecognized",
+                "unknown",
+                "invalid",
+                "unexpected",
+                "400",
+            )
+        )
+
     @staticmethod
     def _finish_reason(response) -> Optional[str]:
         try:
@@ -270,6 +306,8 @@ class UniversalGPT(GPT):
             kwargs["max_tokens"] = self.max_output_tokens
         if with_temperature:
             kwargs["temperature"] = self.temperature
+        if self._thinking_disabled and self._is_deepseek_model():
+            kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
         return kwargs
 
     def _do_create(self, messages: list, stream: bool = False):
@@ -286,6 +324,12 @@ class UniversalGPT(GPT):
         try:
             return self.client.chat.completions.create(**self._request_kwargs(messages, stream, True))
         except Exception as exc:
+            if self._thinking_disabled and self._is_thinking_unsupported_error(exc):
+                logger.warning(
+                    f"[universal_gpt] 模型 {self.model} 不接受 thinking 参数，改用默认模式重试"
+                )
+                self._thinking_disabled = False
+                return self._do_create(messages, stream=stream)
             if self._is_max_tokens_unsupported_error(exc) and not self._use_max_completion_tokens:
                 logger.warning(
                     f"[universal_gpt] 模型 {self.model} 不接受 max_tokens，改用 max_completion_tokens"
@@ -413,6 +457,11 @@ class UniversalGPT(GPT):
             if temperature is not None:
                 self.temperature = temperature
             response = self._chat_completion_create(messages)
+            if self._finish_reason(response) == "length":
+                raise CompletionTruncatedError(
+                    f"模型 {self.model} 输出达到 max_tokens={self.max_output_tokens} 上限，"
+                    "本次结果不完整，已终止以避免把截断内容当成功"
+                )
             return response.choices[0].message.content.strip()
         finally:
             self.model = original_model

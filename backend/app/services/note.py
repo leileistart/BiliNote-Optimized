@@ -120,6 +120,15 @@ def should_fail_for_degradation(degradation: Optional[dict]) -> bool:
     return float(degradation.get("failed_ratio") or 0.0) > LONG_VIDEO_FAILED_CHAPTER_RATIO
 
 
+def first_failure_reason(warnings: Optional[list[str]], limit: int = 160) -> str:
+    """从降级 warnings 里挑出首条具体失败原因，供任务状态 message 直接透出。"""
+    for warning in warnings or []:
+        text = str(warning or "").strip()
+        if "摘要生成失败" in text or "章未生成完整" in text:
+            return text[:limit] + ("…" if len(text) > limit else "")
+    return ""
+
+
 def _supports_skip_download(downloader) -> bool:
     """判断下载器是否支持 skip_download（只取元信息不下载）。
 
@@ -751,11 +760,13 @@ class NoteGenerator:
                 warnings.append("书面原文生成失败，可在阅读页点「重试」单独补生成")
             failed_ratio = float(degradation.get("failed_ratio") or 0.0)
             if should_fail_for_degradation(degradation):
+                reason = first_failure_reason(warnings)
                 message = (
                     f"{len(degradation.get('failed_chapters') or [])}/"
                     f"{degradation.get('total_chapters')} 章摘要未生成完整"
                     f"（{failed_ratio:.0%}，阈值 {LONG_VIDEO_FAILED_CHAPTER_RATIO:.0%}），"
                     "笔记不完整，已判为失败；章节卡已保留，可只重跑失败章节"
+                    + (f"；首个失败原因：{reason}" if reason else "")
                 )
                 logger.error(f"长视频摘要缺口超阈值 (task_id={task_id})：{message}")
                 self._update_status(
@@ -2064,10 +2075,12 @@ class NoteGenerator:
             for warning in result.warnings:
                 logger.warning(f"[long_video] {warning}")
             if result.failed_chapters:
+                reason = first_failure_reason(result.warnings)
                 message = (
                     f"本篇有 {len(result.failed_chapters)} 章未生成完整"
                     f"（第 {'、'.join(str(index) for index in result.failed_chapters)} 章），"
                     "正文对应位置已标注「本章摘要生成失败」，可回看原片或只重跑失败章节"
+                    + (f"；首个失败原因：{reason}" if reason else "")
                 )
                 sub = "CHAPTERS_INCOMPLETE"
             else:

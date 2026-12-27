@@ -36,13 +36,21 @@ class UniversalGPTTextAdapter:
         messages: list[dict[str, Any]],
         model: Optional[str] = None,
         temperature: Optional[float] = None,
+        max_retries: Optional[int] = None,
     ) -> str:
         complete_text = getattr(self.gpt, "complete_text", None)
         if callable(complete_text):
             kwargs = self._supported_kwargs(
                 complete_text, model=model, temperature=temperature
             )
-            return str(complete_text(messages, **kwargs)).strip()
+            original_retries = getattr(self.gpt, "_max_retry_attempts", None)
+            if max_retries is not None and original_retries is not None:
+                self.gpt._max_retry_attempts = max(1, int(max_retries))
+            try:
+                return str(complete_text(messages, **kwargs)).strip()
+            finally:
+                if max_retries is not None and original_retries is not None:
+                    self.gpt._max_retry_attempts = original_retries
 
         client = getattr(self.gpt, "client", None)
         completions = getattr(getattr(client, "chat", None), "completions", None)

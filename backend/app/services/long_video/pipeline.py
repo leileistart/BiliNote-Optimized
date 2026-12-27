@@ -59,6 +59,7 @@ from app.services.long_video.structured import (
     parse_threads,
 )
 from app.services.long_video.text_utils import format_range, sanitize_model_timestamps
+from app.services.long_video.validation import suggest_chapter_quote
 from app.services.long_video.types import (
     STAGE_ASSEMBLE,
     STAGE_BODY,
@@ -369,6 +370,12 @@ class LongVideoNotePipeline:
         for attempt in range(1, attempts + 1):
             try:
                 card = self._generate_card_once(chapter, chapter_text, chapter_segments, prev_title)
+                # 模型没给直引时由程序从本章转写补一条真实原话，时间码取分段起点；
+                # 避免为了「凑一句原话」把整章反复重跑，同时不降低真实性要求。
+                if not card.quotes:
+                    quote = suggest_chapter_quote(chapter_text, chapter_segments, chapter)
+                    if quote:
+                        card.quotes.append(quote)
                 issues = validate_chapter_card(
                     card, chapter, chapter_text, segments=chapter_segments
                 )
@@ -424,7 +431,11 @@ class LongVideoNotePipeline:
                 prev_title=prev_title,
                 screenshot_quota=self.screenshot_quota,
             )
-            raw = self._call(messages, kind=f"card:{chapter.index}", temperature=0.25)
+            # 卡片阶段外层已有章节级重试，这里把单次 HTTP 重试压到 1，
+            # 避免「网络重试 × 校验重试」连乘把请求数与费用放大。
+            raw = self._call(
+                messages, kind=f"card:{chapter.index}", temperature=0.25, max_retries=1
+            )
             partials.append(parse_chapter_card(raw, chapter))
         card = merge_cards(partials, chapter)
         self._clamp_visuals(card, chapter)
@@ -738,7 +749,13 @@ class LongVideoNotePipeline:
 
     # ---------------- LLM 调用 / 推送 ----------------
 
-    def _call(self, messages: list[dict[str, Any]], kind: str, temperature: float = 0.3) -> str:
+    def _call(
+        self,
+        messages: list[dict[str, Any]],
+        kind: str,
+        temperature: float = 0.3,
+        max_retries: Optional[int] = None,
+    ) -> str:
         self.llm_calls += 1
         self.call_log.append(kind)
         model = self.profile.resolve_model(getattr(self.llm, "model_name", None))
@@ -753,6 +770,8 @@ class LongVideoNotePipeline:
                 kwargs["model"] = model
             if accepts_any or "temperature" in parameters:
                 kwargs["temperature"] = temperature
+            if max_retries is not None and (accepts_any or "max_retries" in parameters):
+                kwargs["max_retries"] = max_retries
         except (TypeError, ValueError):
             pass
 
