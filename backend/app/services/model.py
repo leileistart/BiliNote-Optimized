@@ -24,18 +24,50 @@ class ModelService:
         )
 
     @staticmethod
+    def _list_provider_models(provider: dict, verbose: bool = False):
+        """拉取供应商在线模型列表；失败时抛出原异常，由调用方决定如何降级。"""
+        config = ModelService._build_model_config(provider)
+        gpt = GPTFactory().from_config(config)
+        models = gpt.list_models()
+        if verbose:
+            logger.info(f"[{provider['name']}] 模型列表: {models}")
+        return models
+
+    @staticmethod
+    def _serialize_models(models) -> list:
+        """兼容 OpenAI SDK SyncPage(.data)、普通 list、dict 包装三种返回形态。
+
+        历史上 get_model_list() 异常时吞掉错误返回 []，而 get_all_models_by_id()
+        又直接取 models.data，导致二次异常 "'list' object has no attribute 'data'"
+        把真实失败原因盖掉，前端只拿到空模型列表。
+        """
+        if isinstance(models, dict):
+            items = models.get("data")
+        elif hasattr(models, "data"):
+            items = models.data
+        else:
+            items = models
+        if not isinstance(items, (list, tuple)):
+            return []
+
+        serialized = []
+        for m in items:
+            if hasattr(m, "dict"):
+                serialized.append(m.dict())
+            elif isinstance(m, dict):
+                serialized.append(m)
+            else:
+                serialized.append({"id": str(m)})
+        return serialized
+
+    @staticmethod
     def get_model_list(provider_id: int, verbose: bool = False):
         provider = ProviderService.get_provider_by_id(provider_id)
         if not provider:
             return []
 
         try:
-            config = ModelService._build_model_config(provider)
-            gpt = GPTFactory().from_config(config)
-            models = gpt.list_models()
-            if verbose:
-                logger.info(f"[{provider['name']}] 模型列表: {models}")
-            return models
+            return ModelService._list_provider_models(provider, verbose=verbose)
         except Exception as e:
             logger.error(f"[{provider['name']}] 获取模型失败: {e}")
             return []
@@ -85,20 +117,17 @@ class ModelService:
     def get_all_models_by_id(provider_id: str, verbose: bool = False):
         try:
             provider = ProviderService.get_provider_by_id(provider_id)
+            if not provider:
+                logger.error(f"[{provider_id}] 供应商不存在，无法获取模型列表")
+                return {"models": []}
 
-            models = ModelService.get_model_list(provider["id"], verbose=verbose)
-            logger.debug(f"models type: {type(models)}")
-            serializable_models = [m.dict() for m in models.data]
-            model_list = {
-                "models": serializable_models
-            }
-
-            logger.info(f"[{provider['name']}] 获取模型成功")
-            return model_list
+            models = ModelService._list_provider_models(provider, verbose=verbose)
+            serializable_models = ModelService._serialize_models(models)
+            logger.info(f"[{provider['name']}] 获取模型成功，共 {len(serializable_models)} 个")
+            return {"models": serializable_models}
         except Exception as e:
-            # print(f"[{provider_id}] 获取模型失败: {e}")
             logger.error(f"[{provider_id}] 获取模型失败: {e}")
-            return []
+            return {"models": []}
     @staticmethod
     def connect_test(id: str, model: str | None = None) -> bool:
         """连通性测试：发一条最小化 chat completion。
