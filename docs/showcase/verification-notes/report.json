@@ -1,0 +1,267 @@
+[
+  {
+    "aid": "116476140853916",
+    "label": "科普·黄金价值逻辑",
+    "title": "一口气讲透黄金的价值逻辑｜为什么没有资产能够替代黄金｜如何更好的参与黄金市场｜黄金的价格为何能不断上涨",
+    "duration": 1184,
+    "segments": 388,
+    "source_chars": 4792,
+    "blocks": 1,
+    "verbatim_prompt_chars": 9574,
+    "unified_prompt_chars": 8633,
+    "fallback_qa": {
+      "passed": true,
+      "warnings": [],
+      "metrics": {
+        "source_chars": 4753,
+        "output_chars": 4744,
+        "ratio": 0.9981,
+        "eight_gram": 0.9428,
+        "filler_rate": 0.42,
+        "third_person": [],
+        "dropped_segments": [],
+        "speaker_labels": 0,
+        "speaker_label_ratio": 0.0
+      }
+    },
+    "summary_segments": 388,
+    "note_chars": 2224,
+    "note_headings": [
+      "黄金为何没有被替代：从存量流量比到定价逻辑",
+      "货币史的演进：共识如何落到金银",
+      "存量流量比：黄金共识难以被稀释的原因",
+      "去货币化之后：强约束与低效率的互补",
+      "参与黄金市场的三种方式与利弊取舍",
+      "定价逻辑：持有成本与风险溢价"
+    ],
+    "note_heading_count": 6,
+    "numbered_steps": 0,
+    "speaker_attributions": 0,
+    "note_has_table": true,
+    "note_ratio": 0.464,
+    "budget": {
+      "model": "deepseek-flash",
+      "provider": null,
+      "context_window": 65536,
+      "input_tokens": 47185,
+      "max_output_tokens": 13107,
+      "reserve_tokens": 5242,
+      "input_ratio": 0.72,
+      "output_ratio": 0.2,
+      "reserve_ratio": 0.08
+    }
+  },
+  {
+    "aid": "116595242307520",
+    "label": "网课·Git核心概念",
+    "title": "Git+Github核心概念大串讲，从零到一全攻略，详细实战教程",
+    "duration": 2570,
+    "segments": 1228,
+    "source_chars": 16342,
+    "blocks": 1,
+    "verbatim_prompt_chars": 28665,
+    "unified_prompt_chars": 27704,
+    "fallback_qa": {
+      "passed": true,
+      "warnings": [],
+      "metrics": {
+        "source_chars": 15918,
+        "output_chars": 15877,
+        "ratio": 0.9974,
+        "eight_gram": 0.9864,
+        "filler_rate": 7.51,
+        "third_person": [],
+        "dropped_segments": [],
+        "speaker_labels": 0,
+        "speaker_label_ratio": 0.0
+      }
+    },
+    "summary_segments": 1228,
+    "note_chars": 3698,
+    "note_headings": [
+      "Git 与 GitHub 核心概念：在 AI 时代理解「本意」而非背命令",
+      "Git 与 GitHub 分别是什么",
+      "准备工作与 Git/GitHub 绑定",
+      "四个分区与文件流转",
+      "三个核心概念：init、.gitignore、commit",
+      "三种「后悔药」与 diff",
+      "分支、合并与协作"
+    ],
+    "note_heading_count": 7,
+    "numbered_steps": 0,
+    "speaker_attributions": 0,
+    "note_has_table": true,
+    "note_ratio": 0.226,
+    "budget": {
+      "model": "deepseek-flash",
+      "provider": null,
+      "context_window": 65536,
+      "input_tokens": 47185,
+      "max_output_tokens": 13107,
+      "reserve_tokens": 5242,
+      "input_ratio": 0.72,
+      "output_ratio": 0.2,
+      "reserve_ratio": 0.08
+    }
+  },
+  {
+    "aid": "117835128899521",
+    "label": "教程·Claude注册订阅",
+    "title": "Claude 注册到订阅全流程：全程无风控",
+    "duration": 841,
+    "segments": 507,
+    "source_chars": 5880,
+    "blocks": 1,
+    "verbatim_prompt_chars": 11703,
+    "unified_prompt_chars": 10741,
+    "fallback_qa": {
+      "passed": true,
+      "warnings": [],
+      "metrics": {
+        "source_chars": 5774,
+        "output_chars": 5756,
+        "ratio": 0.9969,
+        "eight_gram": 0.9648,
+        "filler_rate": 7.72,
+        "third_person": [],
+        "dropped_segments": [],
+        "speaker_labels": 0,
+        "speaker_label_ratio": 0.0
+      }
+    },
+    "summary_segments": 507,
+    "note_chars": 2232,
+    "note_headings": [
+      "Claude 注册到订阅：视频给出的环境逻辑与全流程",
+      "先排除三条会导致封号的路",
+      "三个必须全部凑齐的条件",
+      "支付链路的三个硬性条件",
+      "IP 环境的两个谣言与筛选方式",
+      "实操流程（视频演示顺序）",
+      "判断标准"
+    ],
+    "note_heading_count": 7,
+    "numbered_steps": 7,
+    "speaker_attributions": 0,
+    "note_has_table": true,
+    "note_ratio": 0.38,
+    "budget": {
+      "model": "deepseek-flash",
+      "provider": null,
+      "context_window": 65536,
+      "input_tokens": 47185,
+      "max_output_tokens": 13107,
+      "reserve_tokens": 5242,
+      "input_ratio": 0.72,
+      "output_ratio": 0.2,
+      "reserve_ratio": 0.08
+    }
+  },
+  {
+    "aid": "116493153083094",
+    "label": "访谈·超级个体",
+    "title": "【超级个体访谈】大厂工程师用 AI 重构工作流",
+    "duration": 1064,
+    "segments": 529,
+    "source_chars": 6227,
+    "blocks": 1,
+    "verbatim_prompt_chars": 12250,
+    "unified_prompt_chars": 11182,
+    "fallback_qa": {
+      "passed": true,
+      "warnings": [],
+      "metrics": {
+        "source_chars": 5921,
+        "output_chars": 5897,
+        "ratio": 0.9959,
+        "eight_gram": 0.9002,
+        "filler_rate": 19.34,
+        "third_person": [],
+        "dropped_segments": [],
+        "speaker_labels": 0,
+        "speaker_label_ratio": 0.0
+      }
+    },
+    "summary_segments": 527,
+    "note_chars": 2592,
+    "note_headings": [
+      "「超级个体」访谈：从安排工作到安排注意力",
+      "概念从哪来：不是自封，而是一种期待",
+      "工作状态：安排的不是事项，是注意力",
+      "效率为何非线性：信任半径与翻译层",
+      "具体产出与「比打游戏有意思」",
+      "超级个体与超级产品：所有人都能成为",
+      "与组织的摩擦：权责对等",
+      "终局：全体福利增长与更简单的工具"
+    ],
+    "note_heading_count": 8,
+    "numbered_steps": 3,
+    "speaker_attributions": 23,
+    "note_has_table": false,
+    "note_ratio": 0.416,
+    "budget": {
+      "model": "deepseek-flash",
+      "provider": null,
+      "context_window": 65536,
+      "input_tokens": 47185,
+      "max_output_tokens": 13107,
+      "reserve_tokens": 5242,
+      "input_ratio": 0.72,
+      "output_ratio": 0.2,
+      "reserve_ratio": 0.08
+    }
+  },
+  {
+    "aid": "116571569656175",
+    "label": "播客·提钱退休",
+    "title": "【提钱退休视频播客】不上班怎么活？自媒体创业+被动收入=两条自由之路",
+    "duration": 3534,
+    "segments": 1594,
+    "source_chars": 18927,
+    "blocks": 1,
+    "verbatim_prompt_chars": 34546,
+    "unified_prompt_chars": 33383,
+    "fallback_qa": {
+      "passed": true,
+      "warnings": [],
+      "metrics": {
+        "source_chars": 18198,
+        "output_chars": 18136,
+        "ratio": 0.9966,
+        "eight_gram": 0.9298,
+        "filler_rate": 16.06,
+        "third_person": [],
+        "dropped_segments": [],
+        "speaker_labels": 0,
+        "speaker_label_ratio": 0.0
+      }
+    },
+    "summary_segments": 1593,
+    "note_chars": 3161,
+    "note_headings": [
+      "「提钱退休」串台：投资与自媒体，两条不上班的自由之路",
+      "串台缘起：两条路径，同一个目的地",
+      "实盘是手段还是目的：FIRE 与「养成系」",
+      "原始积累与消费观：极简、体感与「投资回忆」",
+      "主业与副业如何取舍",
+      "内容创业的第一桶金与 INTJ 群体画像",
+      "收尾：三个感悟与当下市场判断"
+    ],
+    "note_heading_count": 7,
+    "numbered_steps": 3,
+    "speaker_attributions": 18,
+    "note_has_table": false,
+    "note_ratio": 0.167,
+    "budget": {
+      "model": "deepseek-flash",
+      "provider": null,
+      "context_window": 65536,
+      "input_tokens": 47185,
+      "max_output_tokens": 13107,
+      "reserve_tokens": 5242,
+      "input_ratio": 0.72,
+      "output_ratio": 0.2,
+      "reserve_ratio": 0.08
+    }
+  }
+]
