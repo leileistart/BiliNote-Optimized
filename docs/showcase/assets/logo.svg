@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="书童 Pageboy">
+  <title>书童 Pageboy</title>
+  <!-- 墨底：深浅桌面/标签页都能立住 -->
+  <rect width="512" height="512" rx="116" fill="#26251F"/>
+  <!-- 一页纸 -->
+  <rect x="140" y="96" width="232" height="320" rx="22" fill="#FAF8F2"/>
+  <!-- 朱砂书签：夹在书页里，略微探出纸顶 -->
+  <path d="M182 64h56v180l-28-26-28 26z" fill="#A8442A"/>
+  <!-- 墨线：末行短一截，表示还在读 -->
+  <rect x="182" y="286" width="148" height="22" rx="11" fill="#26251F"/>
+  <rect x="182" y="330" width="148" height="22" rx="11" fill="#26251F"/>
+  <rect x="182" y="374" width="92" height="22" rx="11" fill="#26251F"/>
+</svg>
