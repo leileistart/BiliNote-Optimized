@@ -49,6 +49,7 @@ from app.services.task_event_bus import TaskEventBus
 from app.services.task_run_registry import task_run_registry
 from app.services.task_storage import atomic_write_json, write_note_result
 from app.services.verbatim import VerbatimGenerator
+from app.services.verbatim.prompts import PROMPT_VERSION as VERBATIM_PROMPT_VERSION
 from app.services.verbatim.store import (
     write_block_artifacts,
     write_verbatim_file,
@@ -1844,7 +1845,7 @@ class NoteGenerator:
                 "degraded_blocks": [],
                 "dropped": {},
                 "model": getattr(gpt, "model", None) or "",
-                "prompt_version": "verbatim-v1",
+                "prompt_version": VERBATIM_PROMPT_VERSION,
                 "duration_ms": 0,
                 "qa": {"warnings": [str(exc)]},
                 "error": str(exc),
@@ -1868,7 +1869,7 @@ class NoteGenerator:
             "degraded_blocks": [],
             "dropped": {},
             "model": "",
-            "prompt_version": "verbatim-v1",
+            "prompt_version": VERBATIM_PROMPT_VERSION,
             "duration_ms": 0,
             "qa": {"warnings": [message]},
             "error": None,

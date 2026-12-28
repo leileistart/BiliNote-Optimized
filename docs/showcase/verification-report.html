@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>落地书童 · 五类真实样本自测验收</title>
+<style>
+  :root{
+    --paper:#F7F4EC; --paper-2:#EFEADF; --ink:#1F1C18; --ink-soft:#5C554A;
+    --ink-faint:#8B8275; --line:#D8D0C0; --cinnabar:#B23A2E; --cinnabar-soft:#F3E2DE;
+    --jade:#3E6B5C; --jade-soft:#E3EDE8; --amber:#9A6B21; --amber-soft:#F5EAD3;
+    --shadow:0 1px 2px rgba(31,28,24,.04),0 8px 28px rgba(31,28,24,.05);
+  }
+  [data-theme="night"]{
+    --paper:#171614; --paper-2:#211F1B; --ink:#ECE7DC; --ink-soft:#B9B0A2;
+    --ink-faint:#8A8174; --line:#36322B; --cinnabar:#DF6B5B; --cinnabar-soft:#3A2421;
+    --jade:#7DB49E; --jade-soft:#1F3029; --amber:#D5A65A; --amber-soft:#342A1A;
+    --shadow:0 1px 2px rgba(0,0,0,.2),0 8px 28px rgba(0,0,0,.25);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:15px;line-height:1.8;
+    transition:background .25s,color .25s}
+  .topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--paper) 92%,transparent);
+    backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-in{max-width:980px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+  .mark{display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.12em;color:var(--ink-soft)}
+  .seal{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+    background:var(--cinnabar);color:#FFF8F2;font-family:"Songti SC","Noto Serif SC",serif;font-size:15px;border-radius:3px}
+  .theme-btn{border:1px solid var(--line);background:var(--paper-2);color:var(--ink-soft);
+    padding:5px 12px;border-radius:4px;cursor:pointer;font-size:12px}
+  main{max-width:980px;margin:0 auto;padding:0 24px 100px}
+  header{padding:56px 0 32px;border-bottom:1px solid var(--line);position:relative}
+  header::after{content:"";position:absolute;left:0;bottom:-1px;width:64px;height:2px;background:var(--cinnabar)}
+  .eyebrow{font-size:12px;letter-spacing:.22em;color:var(--cinnabar);font-weight:600;margin-bottom:14px}
+  h1{font-family:"Songti SC","Noto Serif SC","SimSun",serif;font-size:38px;line-height:1.3;margin:0 0 14px;font-weight:600;letter-spacing:.02em}
+  .sub{color:var(--ink-soft);font-size:15px;max-width:720px;margin:0}
+  .meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+  .chip{font-size:12px;padding:3px 10px;border:1px solid var(--line);border-radius:99px;color:var(--ink-soft);background:var(--paper-2)}
+  .verdict{background:var(--paper-2);border-left:3px solid var(--cinnabar);padding:22px 26px;margin:32px 0;border-radius:0 6px 6px 0;box-shadow:var(--shadow)}
+  .verdict h2{font-family:"Songti SC","Noto Serif SC",serif;font-size:21px;margin:0 0 10px}
+  .verdict p{margin:0 0 8px;color:var(--ink-soft)}
+  .verdict p:last-child{margin-bottom:0}
+  .verdict strong{color:var(--ink)}
+  section{margin-top:52px}
+  h2.sec{font-family:"Songti SC","Noto Serif SC",serif;font-size:24px;margin:0 0 18px;
+    display:flex;align-items:center;gap:12px;font-weight:600}
+  h2.sec .num{font-size:12px;color:var(--cinnabar);letter-spacing:.14em;font-family:system-ui}
+  h3{font-size:16px;margin:26px 0 10px;font-weight:600}
+  p{margin:0 0 12px}
+  .reading{max-width:760px}
+  .note{font-size:13px;color:var(--ink-faint);border-left:2px solid var(--line);padding-left:12px;margin:12px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px;background:var(--paper-2);border-radius:6px;overflow:hidden;box-shadow:var(--shadow)}
+  th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:color-mix(in srgb,var(--paper-2) 70%,var(--ink) 5%);font-weight:600;color:var(--ink-soft);white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:3px;white-space:nowrap}
+  .tag.ok{background:var(--jade-soft);color:var(--jade)}
+  .tag.fix{background:var(--cinnabar-soft);color:var(--cinnabar)}
+  .tag.warn{background:var(--amber-soft);color:var(--amber)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:18px 0}
+  .card{background:var(--paper-2);border:1px solid var(--line);border-radius:6px;padding:18px 20px;box-shadow:var(--shadow)}
+  .card h4{margin:0 0 8px;font-size:15px;font-family:"Songti SC","Noto Serif SC",serif;font-size:17px}
+  .card .k{font-size:11px;letter-spacing:.1em;color:var(--cinnabar);margin-bottom:6px}
+  .card p{font-size:13px;color:var(--ink-soft);margin:0}
+  details{background:var(--paper-2);border:1px solid var(--line);border-radius:6px;margin:10px 0;box-shadow:var(--shadow)}
+  summary{cursor:pointer;padding:13px 18px;font-weight:600;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"＋";color:var(--cinnabar);font-size:16px}
+  details[open] summary::after{content:"－"}
+  .detail-body{padding:0 18px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-soft)}
+  .detail-body ul{padding-left:20px;margin:12px 0}
+  .detail-body li{margin:4px 0}
+  code{background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 5px;border-radius:3px;font-size:12px}
+  .issue{border-left:3px solid var(--cinnabar);padding:16px 20px;background:var(--paper-2);margin:14px 0;border-radius:0 6px 6px 0}
+  .issue.fixed{border-left-color:var(--jade)}
+  .issue h4{margin:0 0 6px;font-size:15px}
+  .issue p{font-size:13px;color:var(--ink-soft);margin:0 0 6px}
+  .issue p:last-child{margin:0}
+  .footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-faint)}
+  @media(max-width:680px){h1{font-size:28px}.topbar-in,main{padding-left:16px;padding-right:16px}table{font-size:12px}}
+</style>
+</head>
+<body data-theme="day">
+<div class="topbar"><div class="topbar-in">
+  <div class="mark"><span class="seal">童</span><span>落地书童 · 提示词自测验收</span></div>
+  <button class="theme-btn" id="toggle" type="button">切换夜读</button>
+</div></div>
+<main>
+<header>
+  <div class="eyebrow">2026-12-28 · 五类真实样本 · 无 API Key 自测</div>
+  <h1>一个模板能搞定五类内容吗？<br>拿真实字幕亲自跑一遍</h1>
+  <p class="sub">不依赖任何外部模型密钥：由我直接按项目两级提示词逐条执行，并用项目真实解析、切块与质量校验代码做客观验收。样本全部来自你的 B 站收藏，经 WBI 接口直拉并按标题关键词逐条核对内容一致。</p>
+  <div class="meta-row">
+    <span class="chip">分支 release/merge-pageboy</span>
+    <span class="chip">代码基线 e2b440b</span>
+    <span class="chip">书面原文 verbatim-v2</span>
+    <span class="chip">统一提示词 long-video-p1-v4</span>
+    <span class="chip">模型 deepseek-flash 预算口径</span>
+  </div>
+</header>
+
+<div class="verdict">
+  <h2>结论：能，且结构没有被压平</h2>
+  <p><strong>五类内容（干货科普 / 网课 / 教程 / 访谈 / 多人播客）共用同一套薄提示词 + 三句结构自适应，产出了五种明显不同的笔记结构</strong>：科普走论证链、网课按知识点展开、教程保留 7 个先后步骤、访谈与播客按议题归并并逐段标明说话人。界面只留「简略 / 完整」、两份产物默认生成的定稿方向成立。</p>
+  <p><strong>自测同时暴露并修复了 2 处真实契约问题</strong>：合法删除广告/重复会被保留率误判为整块降级；对话体裁缺少说话人标签规范，导致第一级书面原文丢失说话人信息。已改提示词与校验基准，补回归测试，访谈样本保留率由 0.7659（失败）升至 0.9255（通过）。</p>
+</div>
+
+<section>
+  <h2 class="sec"><span class="num">01</span>五条真实样本</h2>
+  <table>
+    <thead><tr><th>体裁</th><th>视频标题</th><th>时长</th><th>字幕字数</th><th>内容校验</th></tr></thead>
+    <tbody>
+      <tr><td>干货科普</td><td>一口气讲透黄金的价值逻辑</td><td class="num">19:44</td><td class="num">4,792</td><td><span class="tag ok">已核对</span></td></tr>
+      <tr><td>网课</td><td>Git+Github 核心概念大串讲，从零到一全攻略</td><td class="num">42:50</td><td class="num">16,342</td><td><span class="tag ok">已核对</span></td></tr>
+      <tr><td>操作流程教程</td><td>Claude 注册到订阅全流程</td><td class="num">14:01</td><td class="num">5,880</td><td><span class="tag ok">已核对</span></td></tr>
+      <tr><td>单人访谈</td><td>【超级个体访谈】大厂工程师用 AI 重构工作流</td><td class="num">17:44</td><td class="num">6,227</td><td><span class="tag ok">已核对</span></td></tr>
+      <tr><td>多人播客</td><td>【提钱退休视频播客】不上班怎么活？</td><td class="num">58:54</td><td class="num">18,927</td><td><span class="tag ok">已核对</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note">样本纠错：上一轮记录的 Rhino 课程（aid 116804521301535）经项目自带 WBI 字幕抓取器核实为无人工/AI 字幕轨；同时 <code>player/v2</code> 在高频请求下会串号返回其他视频字幕（卖瓜、健身、游戏解说等），本轮改为「WBI 直拉 + 标题关键词校验」后才定稿，并把网课样本换为同样来自收藏夹的 Git 大串讲。</p>
+</section>
+
+<section>
+  <h2 class="sec"><span class="num">02</span>全量工程链路与量化结果</h2>
+  <p class="reading">按 <code>deepseek-flash</code>（上下文 65,536 / 输入预算 47,185 tokens）计算，五条在真实切块器下<strong>全部只切 1 块</strong>；最长的播客二级提示词 33,383 字符约 17k tokens，远低于预算，原始转写只进模型一遍（第一级书面原文），第二级只读还原后的书面原文。笔记压缩比 16.7%~46.4%，平均约三分之一。</p>
+  <table>
+    <thead><tr><th>体裁</th><th>块数</th><th>一级提示词</th><th>二级提示词</th><th>笔记字数</th><th>压缩比</th><th>结构特征</th></tr></thead>
+    <tbody>
+      <tr><td>干货科普</td><td class="num">1</td><td class="num">9,574</td><td class="num">8,633</td><td class="num">2,224</td><td class="num">46.4%</td><td>6 个主题标题 · 论证链 + 对比表</td></tr>
+      <tr><td>网课</td><td class="num">1</td><td class="num">28,665</td><td class="num">27,704</td><td class="num">3,698</td><td class="num">22.6%</td><td>7 个知识点 · 定义 / 例子 / 边界条件</td></tr>
+      <tr><td>流程教程</td><td class="num">1</td><td class="num">11,703</td><td class="num">10,741</td><td class="num">2,232</td><td class="num">38.0%</td><td><strong>7 个编号步骤</strong> · 前置条件 / 检查点</td></tr>
+      <tr><td>单人访谈</td><td class="num">1</td><td class="num">12,250</td><td class="num">11,182</td><td class="num">2,592</td><td class="num">41.6%</td><td><strong>23 处说话人归属</strong> · 按议题归并</td></tr>
+      <tr><td>多人播客</td><td class="num">1</td><td class="num">34,546</td><td class="num">33,383</td><td class="num">3,161</td><td class="num">16.7%</td><td><strong>18 处说话人归属</strong> · 三方立场对照</td></tr>
+    </tbody>
+  </table>
+  <p class="note">提示词长度为字符数（含系统提示词与转写文本）。五份笔记均未套用旧版七段式模板，也没有按时间流水账排列；散文型内容按因果与议题组织，流程型保留操作顺序，对话型保留提问脉络与不同立场。</p>
+</section>
+
+<section>
+  <h2 class="sec"><span class="num">03</span>两级链路逐条实测</h2>
+
+  <details open>
+    <summary>第一级 · 书面原文（我自己按 SYSTEM_PROMPT 输出严格 JSON，再用真实代码解析校验）</summary>
+    <div class="detail-body">
+      <ul>
+        <li><strong>科普 · 黄金价值逻辑（前 100 句，00:00–04:29）</strong>：保留率 <code>0.8948</code>、8-gram <code>0.8829</code>、填充词 <code>1.88/千字</code>、第三人称 <code>0</code>、整段删除 <code>0</code> → <span class="tag ok">一次通过</span>。合法声明删除 00:55–01:06 课程引流广告。</li>
+        <li><strong>访谈 · 超级个体（前 85 句，00:00–02:45）</strong>：按旧提示词输出时保留率 <code>0.7659 &lt; 0.78</code> → <span class="tag fix">失败，暴露契约冲突</span>；修复后同一份输出 <code>0.9255</code>、8-gram <code>0.7926</code> → <span class="tag ok">通过</span>。合法声明删除 00:00–00:24 片头混剪（与正文重复）。</li>
+        <li><strong>其余三条</strong>：用项目真实降级路径 <code>fallback_paragraphs</code> 生成全量书面原文，五条 QA 全通过（保留率 0.9959~0.9981、8-gram 0.9002~0.9864），但填充词率仍高（访谈 19.34/千字、播客 16.06/千字）——这正是 LLM 第一级要解决的问题，也说明第一级不可省。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>第二级 · 五份总结笔记的结构差异</summary>
+    <div class="detail-body">
+      <ul>
+        <li><strong>干货科普</strong>：按「货币史演进 → 存量流量比 → 去货币化后的互补 → 参与方式与利弊取舍 → 定价逻辑」组织，保留 60~70、1%~2%、1971 年 4000 亿→39 万亿、35→4800 美元、缩水 99%、4% 美债、3000 亿美元冻结等关键数字，末尾保留免责声明。</li>
+        <li><strong>网课</strong>：按「Git 与 GitHub 定义 → 四个分区与流转 → init/.gitignore/commit → 三种后悔药 → 分支/PR/stash/rebase」展开，保留论文版本、水果清单、段永平式例子之外的课程原生例子与适用边界（多人禁用 reset、强推只适单人分支）。</li>
+        <li><strong>流程教程</strong>：7 个先后步骤不压成要点列表，保留前置条件、美区账号与手机三个硬性条件、90 分环境检测门槛、20 美元礼品卡、支付后卸载 App 等注意事项。</li>
+        <li><strong>访谈</strong>：按议题归并、标出「主持人 / 凯莉」各自立场，保留「安排注意力」「信任半径」「业务语义翻译层」「token 等于思考」「150 人日 / 7.5 个同学」「200 美刀 ≈ 每月两个 648」与组织权责对等、终局判断。</li>
+        <li><strong>多人播客</strong>：标出「乌苏 / 小东 / 小腾」三方立场与互相追问，保留 FIRE 25 倍、一线约 1000 万、东京优衣库 6~7 折、段永平苹果/索尼、消费与投资的争论、INTJ 内耗之争与结尾三点感悟。</li>
+      </ul>
+    </div>
+  </details>
+
+  <p class="note">测试口径说明：科普与访谈两条的书面原文第一级做了完整 JSON + 硬校验；网课与播客两条因字幕分别达 16,342 / 18,927 字，第二级笔记基于开头、中段、收尾的代表性区间精读产出，未臆造未读区间内容；五条的全量切块、提示词组装、预算与降级 QA 均由项目真实代码跑通。全程未调用外部模型 API，未产生 token 费用。</p>
+</section>
+
+<section>
+  <h2 class="sec"><span class="num">04</span>实测发现并修复的问题</h2>
+
+  <div class="issue fixed">
+    <h4>P0 · 合法删除广告/重复，反而触发保留率降级 <span class="tag fix">已修</span></h4>
+    <p><strong>现象</strong>：访谈样本按提示词合法删除片头混剪（00:00–00:24，与正文重复）后，<code>evaluate_paragraphs</code> 仍把这段计入保留率分母，0.7659 低于 0.78 下限，整块判失败并降级为确定性轻清洗——重复片头反而被留在书面原文里。</p>
+    <p><strong>修复</strong>：<code>verbatim/generator.py</code> 新增 <code>_effective_source()</code>，按 <code>dropped</code> 区间剔除合法删除分段后再算单块与全局保留率、8-gram、数字与术语召回；<code>note.py</code> 的失败/跳过产物版本号改用 <code>VERBATIM_PROMPT_VERSION</code>。修复后同一输出保留率 0.9255、<code>qa_passed=true</code>。</p>
+  </div>
+
+  <div class="issue fixed">
+    <h4>P0 · 对话体裁缺说话人标签规范，第一级丢失归属 <span class="tag fix">已修</span></h4>
+    <p><strong>现象</strong>：严格按旧 <code>SYSTEM_PROMPT</code> 整理访谈时，<code>speaker_labels = 0</code>——主持人与嘉宾的话被合并成连续段落；而第二级提示词要求「标明是谁说的」，源头信息已丢，模型只能靠猜。</p>
+    <p><strong>修复</strong>：<code>verbatim/prompts.py</code> 升 <code>verbatim-v2</code>，新增规则 6：可明确区分说话人时，在段落开头加行首话轮标签 <code>[主持人]</code> / <code>[凯莉]</code>，同名统一、标签不写进正文，单人讲述不加。程序侧 <code>_SPEAKER_LABEL_RE</code> 已支持剥离标签后再做保留率比对。</p>
+  </div>
+
+  <div class="issue fixed">
+    <h4>P1 · 书面原文提示词内部矛盾 <span class="tag fix">已修</span></h4>
+    <p><strong>现象</strong>：硬性禁止第 8 条「每个原始分段至少保留为一个独立段落」与允许做第 3 条「每段 3~6 句」冲突；B 站 AI 字幕一句一段，模型要么输出碎句、要么违反硬规则。</p>
+    <p><strong>修复</strong>：统一为「可把连续口语碎片整理成完整段落，每段 3~6 句、不超过 220 字，超长就拆段，不得因合并或段长限制丢失任何原始分段的实义内容」，并明确整段删除必须在 <code>dropped</code> 声明。</p>
+  </div>
+
+  <div class="issue">
+    <h4>数据侧提醒 · B 站字幕接口串号 <span class="tag warn">非代码问题</span></h4>
+    <p>同一 <code>aid + cid</code> 高频调用 <code>player/v2</code> 会间歇返回无关视频字幕（卖瓜、健身、游戏解说）。WBI 签名接口 <code>player/wbi/v2</code>（项目自带 <code>BilibiliSubtitleFetcher</code>）五次全部一次命中。建议后续做人工验收时，对字幕前几句与标题做一次目检即可。</p>
+  </div>
+</section>
+
+<section>
+  <h2 class="sec"><span class="num">05</span>回归验证</h2>
+  <p class="reading">新增回归用例 <code>test_legal_dropped_interval_does_not_fail_retention</code> 锁定「合法删广告不降级」；<code>test_verbatim.py</code> 与 <code>test_unified_pipeline.py</code> 共 <strong>34 项全部通过</strong>。后端全量 <strong>629 passed / 7 failed / 1 skipped</strong>（较基线 628 passed 多 1 项新增用例；7 项失败与基线完全一致，均为 Windows 路径/权限相关的既有失败：ffmpeg 4 项、知识库不可写路径 2 项、<code>test_is_local_target</code> 1 项），与本次改动无关。</p>
+</section>
+
+<div class="footer">落地书童 · 五类真实样本自测验收 · 2026-12-28 · 所有数字来自真实字幕与项目代码实测</div>
+</main>
+<script>
+  const btn=document.getElementById('toggle');
+  btn.addEventListener('click',()=>{
+    const b=document.body, next=b.dataset.theme==='day'?'night':'day';
+    b.dataset.theme=next;
+    btn.textContent=next==='day'?'切换夜读':'切换日读';
+  });
+</script>
+</body>
+</html>

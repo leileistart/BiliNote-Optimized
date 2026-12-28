@@ -207,6 +207,37 @@ def _normalize_dropped(raw: Any, block: VerbatimBlock) -> tuple[list[dict], list
     return result, warnings
 
 
+def _effective_source(
+    block: VerbatimBlock, dropped: list[dict]
+) -> tuple[str, list[TranscriptSegment]]:
+    """排除在 dropped 中合法声明删除的分段，避免删广告 / 重复触发保留率误判。
+
+    dropped 区间已由 _normalize_dropped 校验过格式与块边界；这里按分段中点
+    判断是否被覆盖，只影响校验基准，不改变原始转写与落盘内容。
+    """
+    if not dropped:
+        return block.source_text, list(block.segments)
+    intervals = []
+    for item in dropped:
+        start = parse_timestamp(item.get("start"))
+        end = parse_timestamp(item.get("end"))
+        if start is not None and end is not None and end >= start:
+            intervals.append((start, end))
+    if not intervals:
+        return block.source_text, list(block.segments)
+    kept = []
+    for seg in block.segments:
+        start = float(getattr(seg, "start", 0) or 0)
+        end = float(getattr(seg, "end", start) or start)
+        mid = (start + end) / 2 if end > start else start
+        if any(lo <= mid <= hi for lo, hi in intervals):
+            continue
+        kept.append(seg)
+    if not kept:
+        return block.source_text, list(block.segments)
+    return "\n".join(str(seg.text or "").strip() for seg in kept if str(seg.text or "").strip()), kept
+
+
 class VerbatimGenerator:
     """按块调用模型并做程序侧硬校验；失败块降级为确定性轻清洗。"""
 
@@ -274,11 +305,17 @@ class VerbatimGenerator:
             raise StructuredOutputError("书面原文块没有任何段落")
         return paragraphs, dropped, heading, warnings
 
-    def _validate(self, block: VerbatimBlock, paragraphs: list[VerbatimParagraph]) -> dict:
+    def _validate(
+        self,
+        block: VerbatimBlock,
+        paragraphs: list[VerbatimParagraph],
+        dropped: Optional[list[dict]] = None,
+    ) -> dict:
+        source_text, segments = _effective_source(block, dropped or [])
         return evaluate_paragraphs(
-            source_text=block.source_text,
+            source_text=source_text,
             paragraphs=[paragraph.text for paragraph in paragraphs],
-            segments=block.segments,
+            segments=segments,
         )
 
     def _fallback(self, block: VerbatimBlock, warnings: list[str]) -> VerbatimBlockResult:
@@ -308,7 +345,7 @@ class VerbatimGenerator:
             try:
                 raw = self.llm.complete(self._messages(block, previous_tail, warnings), temperature=0.2)
                 paragraphs, dropped, heading, parse_warnings = self._parse_block(raw, block)
-                qa = self._validate(block, paragraphs)
+                qa = self._validate(block, paragraphs, dropped)
                 warnings.extend(parse_warnings)
                 if qa["passed"]:
                     return VerbatimBlockResult(
@@ -360,7 +397,11 @@ class VerbatimGenerator:
             previous_tail = " ".join(paragraph.text for paragraph in result.paragraphs[-2:])
 
         markdown = self._render(results)
-        source_text = "\n".join(block.source_text for block in blocks)
+        # 全局保留率 / 8-gram 同样排除合法声明删除的区间，避免「删广告反而降级」
+        source_text = "\n".join(
+            _effective_source(block, result.dropped)[0]
+            for block, result in zip(blocks, results)
+        )
         raw_output_text = "\n".join(result.text for result in results)
         output_text, label_count, label_ratio = analyze_speaker_labels(raw_output_text)
         ratio = retention_ratio(source_text, output_text)

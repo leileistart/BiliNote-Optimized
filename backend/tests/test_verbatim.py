@@ -916,3 +916,55 @@ def test_obsidian_export_without_verbatim_only_writes_summary(tmp_path, db):
     assert len(files) == 1
     assert result["verbatim_file_path"] == ""
     assert "书面原文未生成，仅导出总结" in result["message"]
+
+
+def test_legal_dropped_interval_does_not_fail_retention():
+    """合法声明删除的广告 / 重复区间不得计入保留率分母导致整块降级。"""
+    from app.services.verbatim.blocks import VerbatimBlock
+    from app.services.verbatim.generator import _effective_source
+    from app.services.verbatim.prompts import PROMPT_VERSION
+
+    ad = "点击主页链接购买系统课程，私信领取优惠券，名额有限先到先得，";
+    ad = ad * 4 + "更多详情请看频道主页置顶。"
+    sentences = list(SENTENCES)
+    segments = [
+        TranscriptSegment(start=0, end=10, text=sentences[0]),
+        TranscriptSegment(start=10, end=20, text=sentences[1]),
+        TranscriptSegment(start=20, end=30, text=ad),
+        TranscriptSegment(start=30, end=40, text=sentences[2]),
+        TranscriptSegment(start=40, end=50, text=sentences[3]),
+        TranscriptSegment(start=50, end=60, text=sentences[4]),
+    ]
+    block = VerbatimBlock(index=0, start=0, end=60, segments=segments)
+    dropped = [{"start": "00:20", "end": "00:30", "category": "ad", "note": "广告"}]
+
+    source, kept = _effective_source(block, dropped)
+    assert len(kept) == 5
+    assert ad not in source
+    assert retention_ratio(block.source_text, "\n".join(sentences)) < 0.78
+    assert retention_ratio(source, "\n".join(sentences)) >= 0.78
+
+    payload = {
+        "heading": "Docker 部署要点",
+        "paragraphs": [
+            {"ts": "00:00", "text": sentences[0]},
+            {"ts": "00:10", "text": sentences[1]},
+            {"ts": "00:30", "text": sentences[2]},
+            {"ts": "00:40", "text": sentences[3]},
+            {"ts": "00:50", "text": sentences[4]},
+        ],
+        "dropped": dropped,
+        "uncertain": [],
+    }
+    full_transcript = TranscriptResult(
+        language="zh",
+        full_text="\n".join(seg.text for seg in segments),
+        segments=segments,
+    )
+    generator = VerbatimGenerator(llm=FakeLLM([json.dumps(payload, ensure_ascii=False)]),
+                                  transcript=full_transcript)
+    result = generator.run()
+    assert result.status == "ok"
+    assert result.degraded_blocks == []
+    assert result.prompt_version == PROMPT_VERSION
+
