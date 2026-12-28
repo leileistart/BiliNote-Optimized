@@ -16,7 +16,7 @@ from app.services.long_video.text_utils import (
     sanitize_model_timestamps,
     truncate,
 )
-from app.services.verbatim.blocks import VerbatimBlock, split_into_blocks
+from app.services.verbatim.blocks import VerbatimBlock, block_max_chars, split_into_blocks
 from app.services.verbatim.cleaner import fallback_heading, fallback_paragraphs
 from app.services.verbatim.prompts import (
     PROMPT_VERSION,
@@ -303,7 +303,8 @@ class VerbatimGenerator:
     def _run_block(self, block: VerbatimBlock, previous_tail: str) -> VerbatimBlockResult:
         warnings: list[str] = []
         last_error = ""
-        for attempt in range(2):
+        # 单次尝试：宁可保真降级为确定性轻清洗，也不为格式重烧一次 token
+        for attempt in range(1):
             try:
                 raw = self.llm.complete(self._messages(block, previous_tail, warnings), temperature=0.2)
                 paragraphs, dropped, heading, parse_warnings = self._parse_block(raw, block)
@@ -339,7 +340,10 @@ class VerbatimGenerator:
 
     def run(self) -> VerbatimResult:
         started = time.monotonic()
-        blocks = split_into_blocks(self.transcript.segments or [], self.chapters)
+        blocks = split_into_blocks(
+            self.transcript.segments or [], self.chapters,
+            max_chars=block_max_chars(self.model_name),
+        )
         if not blocks:
             raise ValueError("转写为空，无法生成书面原文")
 

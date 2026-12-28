@@ -10,14 +10,7 @@ import { STAGE_FLOW, STAGE_LABEL, stageOfPhase } from '@/lib/taskPhases'
 import { STALL_THRESHOLD_SECONDS } from '@/lib/taskFailure'
 import { videoPlatforms } from '@/constant/note'
 import { STORAGE_KEYS } from '@/lib/brand'
-import {
-  noteDepths,
-  noteFormats,
-  noteStyleTypeLabel,
-  noteStyleTypes,
-  type NoteDepth,
-  type NoteStyleType,
-} from '@/constant/note'
+import { type NoteDepth, type NoteStyleType } from '@/constant/note'
 import type { WorkspaceDocument, WorkspaceTask } from '@/types/workspace'
 import TranscribeOptions, {
   DEFAULT_TRANSCRIBE_OPTIONS,
@@ -492,21 +485,13 @@ const InboxPage: FC = () => {
         {/* 读法一行：参数不铺开，点胶囊或「改」进抽屉 */}
         <div className="dufa-row">
           <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            风格 <b>{noteStyleTypeLabel(noteStyleType) || '通用笔记'}</b>
+            详略 <b>{noteDepth === 'brief' ? '简略' : '完整'}</b>
           </button>
           <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
             模型 <b>{modelName || defaultModel?.model_name || '未配置'}</b>
           </button>
           <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            格式{' '}
-            <b>
-              {formats.length
-                ? noteFormats
-                    .filter(f => formats.includes(f.value))
-                    .map(f => (f.value === 'summary' ? '要点总结' : f.label))
-                    .join(' + ')
-                : '仅正文'}
-            </b>
+            产物 <b>总结笔记 + 书面原文</b>
           </button>
           <button
             type="button"
@@ -634,25 +619,12 @@ const InboxPage: FC = () => {
                 </select>
               </div>
 
-              <div className="sub-head">笔记类型</div>
-              <div className="choice-grid">
-                {noteStyleTypes.map(item => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    className="choice"
-                    aria-pressed={noteStyleType === item.value}
-                    onClick={() => setNoteStyleType(item.value)}
-                  >
-                    <div className="k">{item.label}</div>
-                    <div className="d">{item.desc}</div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="sub-head">笔记深度</div>
+              <div className="sub-head">笔记详略</div>
               <div className="choice-grid one">
-                {noteDepths.map(item => (
+                {[
+                  { value: 'brief' as NoteDepth, label: '简略', desc: '只留核心结论与关键步骤' },
+                  { value: 'standard' as NoteDepth, label: '完整', desc: '保留论证、例子与操作步骤' },
+                ].map(item => (
                   <button
                     key={item.value}
                     type="button"
@@ -661,108 +633,32 @@ const InboxPage: FC = () => {
                     onClick={() => setNoteDepth(item.value)}
                   >
                     <div className="k">{item.label}</div>
-                    <div className="d">{item.range}</div>
-                  </button>
-                ))}
-              </div>
-              <p className="pb-caption" style={{ marginTop: 8 }}>
-                深度只管写多细，缺省按「标准」，不受长视频质量档影响。
-              </p>
-
-              <div className="sub-head">笔记内容</div>
-              <div className="opt-row">
-                {noteFormats.map(item => {
-                  const on = formats.includes(item.value)
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className="choice"
-                      aria-pressed={on}
-                      onClick={() =>
-                        setFormats(prev =>
-                          on ? prev.filter(v => v !== item.value) : [...prev, item.value],
-                        )
-                      }
-                    >
-                      <div className="k">{item.value === 'summary' ? '要点总结' : item.label}</div>
-                    </button>
-                  )
-                })}
-              </div>
-              <p className="pb-caption" style={{ marginTop: 8 }}>
-                「原片截图」的张数随深度自动控制：精简 0 张 / 标准 6 张 / 详细 12 张。
-              </p>
-
-              <div className="sub-head">长视频质量档</div>
-              <div className="choice-grid one">
-                {[
-                  { value: 'fast', label: '快速', desc: '章节卡切得粗' },
-                  { value: 'medium', label: '均衡', desc: '默认' },
-                  { value: 'slow', label: '精细', desc: '多调一次模型' },
-                ].map(item => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    className="choice"
-                    aria-pressed={quality === item.value}
-                    onClick={() => setQuality(item.value as 'fast' | 'medium' | 'slow')}
-                  >
-                    <div className="k">{item.label}</div>
                     <div className="d">{item.desc}</div>
                   </button>
                 ))}
               </div>
               <p className="pb-caption" style={{ marginTop: 8 }}>
-                只决定长视频章节卡怎么切、要不要多调一次模型；不会改变笔记深度。
+                每次都默认生成并保存两份产物：总结笔记 + 书面原文（去口水、补标点、断句分段，信息不增删）。
+                内容形态由模型按原文自适应，不用选类型、也不用管长短。
               </p>
-
-              <div className="sub-head">视频理解</div>
-              <div className="opt-row">
-                <button
-                  type="button"
-                  className="choice"
-                  aria-pressed={videoUnderstand}
-                  onClick={() => setVideoUnderstand(v => !v)}
-                >
-                  <div className="k">让模型看关键帧</div>
-                  <div className="d">截取关键帧交给多模态模型，会增加耗时与费用</div>
-                </button>
-              </div>
 
               <div className="sub-head">转写策略</div>
               <p className="pb-caption" style={{ margin: '0 0 10px' }}>
-                只影响本次任务；留空则跟随「设置 → 音频转写配置」的全局值。改引擎不会改笔记风格。
+                只影响本次任务；留空则跟随「设置 → 音频转写配置」的全局值。
               </p>
               <TranscribeOptions value={transcribe} onChange={setTranscribe} />
 
-              <div className="sub-head">备注</div>
-              <div className="field">
-                <input
-                  type="text"
-                  value={extras}
-                  onChange={e => setExtras(e.target.value)}
-                  placeholder="会追加到提示词末尾"
-                  aria-label="备注"
-                />
-              </div>
-
               <div className="sheet-foot">
                 <span className="pb-caption">
-                  默认值：通用笔记 · 标准 · 目录 + 要点总结 · 均衡 · 视频理解关闭。
+                  默认：完整 · 总结笔记与书面原文都生成并保存。
                 </span>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
                     className="pb-btn pb-btn-outline pb-btn-sm"
                     onClick={() => {
-                      setNoteStyleType('general')
                       setNoteDepth('standard')
-                      setFormats(['toc', 'summary'])
                       setModelName('')
-                      setQuality('medium')
-                      setVideoUnderstand(false)
-                      setExtras('')
                       setTranscribe(DEFAULT_TRANSCRIBE_OPTIONS)
                     }}
                   >

@@ -136,15 +136,15 @@ def test_generator_qa_reports_speaker_labels_without_penalizing_metrics():
     assert "[主持人] " in result.markdown
 
 
-def test_low_retention_output_is_rejected_then_degraded_to_faithful_cleanup():
+def test_low_retention_output_is_rejected_without_retry_and_degraded_to_faithful_cleanup():
     transcript = make_transcript()
     summary_like = block_payload(["我们做了测试，效果不错。"])
-    llm = FakeLLM([summary_like, summary_like])
+    llm = FakeLLM([summary_like])
 
     result = VerbatimGenerator(llm=llm, transcript=transcript, duration=120).run()
 
-    # 两次都不满足保留率 → 降级为确定性轻清洗，信息不能丢
-    assert llm.calls == 2
+    # 单次尝试失败即降级为确定性轻清洗：不为格式重试烧 token，信息也不能丢
+    assert llm.calls == 1
     assert result.status == "partial"
     assert result.degraded_blocks == [0]
     assert result.ratio >= 0.78

@@ -632,19 +632,24 @@ class NoteGenerator:
                         duration=float(audio_meta.duration or 0),
                     )
 
-            # 3. GPT 总结
-            use_long_pipeline = self._should_use_long_pipeline(
-                transcript, audio_meta, quality_tier
+            # 3. 第一级：书面原文（保守清洗、完整落盘）。原始转写只进模型这一遍。
+            verbatim = self._generate_verbatim(
+                task_id=task_id,
+                transcript=transcript,
+                audio_meta=audio_meta,
+                gpt=gpt,
             )
-            # 长视频按章节配额累加后再受整篇上限约束；短视频按单章配额执行
+
+            # 4. 第二级：基于书面原文生成总结笔记，保留时间码映射
+            summary_transcript = self._build_summary_transcript(transcript, verbatim)
             screenshot_limit = screenshot_total_limit(
                 resolved_style_type,
                 resolved_style_depth,
-                chapter_count=99 if use_long_pipeline else 1,
+                chapter_count=1,
             )
             markdown = self._summarize_text(
                 audio_meta=audio_meta,
-                transcript=transcript,
+                transcript=summary_transcript,
                 gpt=gpt,
                 markdown_cache_file=markdown_cache_file,
                 link=link,
@@ -694,15 +699,6 @@ class NoteGenerator:
                 transcript=transcript,
                 audio_meta=audio_meta,
                 note_depth=resolved_style_depth,
-            )
-
-            # 4.6 书面原文：默认每次生成；失败不阻断任务，只标记 status=failed 供单独重试
-            verbatim = self._generate_verbatim(
-                task_id=task_id,
-                transcript=transcript,
-                audio_meta=audio_meta,
-                gpt=gpt,
-                summary_markdown=markdown,
             )
 
             # 4.7 采集阶段的跳过说明前置到正文最前；放在密度校验与书面原文之后，
@@ -1671,6 +1667,64 @@ class NoteGenerator:
             logger.warning(f"密度校验执行失败（忽略，不影响笔记）(task_id={task_id})：{exc}")
             return None
 
+    @staticmethod
+    def _build_summary_transcript(
+        transcript: TranscriptResult,
+        verbatim: Optional[dict],
+    ) -> TranscriptResult:
+        """把书面原文还原成带时间码的转写对象，供第 2 级总结使用。
+
+        书面原文是流水线第一级；笔记只读这一份干净文本，不再重复消费原始转写。
+        原文缺失 / 失败时回退原始转写，保证任务不中断。
+        """
+        if not verbatim or verbatim.get("status") not in ("ok", "partial"):
+            return transcript
+        markdown = verbatim.get("markdown")
+        if not markdown:
+            file_path = verbatim.get("file")
+            if not file_path:
+                return transcript
+            try:
+                markdown = Path(file_path).read_text(encoding="utf-8")
+            except OSError:
+                return transcript
+        if not markdown or not markdown.strip():
+            return transcript
+
+        ts_re = re.compile(r"^\*Content-\[(\d{1,2}:\d{2}(?::\d{2})?)\]\*$")
+        heading_re = re.compile(r"^(#{1,6}\s|\*\*.+\*\*$)")
+        items: list[tuple[float, str]] = []
+        current_ts = 0.0
+        for raw_line in markdown.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            match = ts_re.match(line)
+            if match:
+                parts = [int(part) for part in match.group(1).split(":")]
+                if len(parts) == 2:
+                    current_ts = parts[0] * 60 + parts[1]
+                else:
+                    current_ts = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                continue
+            if heading_re.match(line):
+                continue
+            items.append((current_ts, line))
+        if not items:
+            return transcript
+
+        segments: list[TranscriptSegment] = []
+        for index, (start, text) in enumerate(items):
+            next_start = items[index + 1][0] if index + 1 < len(items) else start
+            end = next_start if next_start > start else start + max(1.0, len(text) / 4.0)
+            segments.append(TranscriptSegment(start=start, end=end, text=text))
+        return TranscriptResult(
+            language=transcript.language,
+            full_text="\n".join(seg.text for seg in segments),
+            segments=segments,
+            raw=transcript.raw,
+        )
+
     def _generate_verbatim(
         self,
         *,
@@ -1678,7 +1732,7 @@ class NoteGenerator:
         transcript: TranscriptResult,
         audio_meta: AudioDownloadResult,
         gpt: GPT,
-        summary_markdown: str,
+        summary_markdown: str = "",
     ) -> dict:
         """生成书面原文。任何异常都收敛为 status=failed，绝不向上抛。"""
         enabled = os.getenv("NOTE_VERBATIM_ENABLED", "true").strip().lower()
@@ -1710,7 +1764,7 @@ class NoteGenerator:
 
             self._update_status(
                 task_id, TaskStatus.SUMMARIZING, sub="VERBATIM_CLEANING",
-                message="总结完成，正在整理书面原文",
+                message="第一步：正在整理书面原文（去口水、补标点、断句分段）",
             )
             self._emit_event(
                 task_id, "progress", TaskStatus.SUMMARIZING.value, sub="VERBATIM_CLEANING",
@@ -1723,7 +1777,7 @@ class NoteGenerator:
                 media_type=getattr(audio_meta, "media_type", "video") or "video",
                 duration=float(getattr(audio_meta, "duration", 0) or 0),
                 chapters=self._long_video_chapters,
-                glossary=extract_terms(summary_markdown, limit=30),
+                glossary=None,
                 task_id=task_id,
                 on_stage=lambda current, total: self._emit_event(
                     task_id, "progress", TaskStatus.SUMMARIZING.value,
@@ -1885,7 +1939,13 @@ class NoteGenerator:
             pass
         on_chunk, flush_stream = _create_stream_sink(task_id, stream_file)
 
-        use_long_video = self._should_use_long_pipeline(transcript, audio_meta, quality_tier)
+        # 统一两级串行链路：不再按 25 分钟 / 12000 字硬切两套产品。
+        # 旧长视频分层代码冻结保留，仅显式开启 PAGEBOY_LEGACY_LONG_VIDEO=1 时回滚。
+        legacy = os.getenv("PAGEBOY_LEGACY_LONG_VIDEO", "0").strip().lower() in ("1", "true", "yes")
+        use_long_video = (
+            self._should_use_long_pipeline(transcript, audio_meta, quality_tier)
+            if legacy else False
+        )
 
         try:
             if use_long_video:
@@ -1935,6 +1995,7 @@ class NoteGenerator:
                     extras=extras,
                     checkpoint_key=task_id,
                     images=images or [],
+                    unified=True,
                 )
                 stream_enabled = _supports_stream(gpt)
                 if stream_enabled:

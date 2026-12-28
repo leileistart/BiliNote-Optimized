@@ -26,4 +26,6 @@ class GPTSource:
     note_type: Optional[str] = None
     # 图文笔记的配图地址（与 video_img_urls 区分：后者是视频网格缩略图）
     images: Optional[List[str]] = None
+    # 统一链路：走薄提示词 + 结构自适应，跳过 7 类型 × 3 深度的旧拼装
+    unified: bool = False
 

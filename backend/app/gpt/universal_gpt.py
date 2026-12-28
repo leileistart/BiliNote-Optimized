@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 from app.gpt.base import GPT
-from app.gpt.prompt_builder import generate_base_prompt
+from app.gpt import prompt as _prompt
+from app.gpt import prompt_builder as _prompt_builder
+
+generate_base_prompt = _prompt_builder.generate_base_prompt
+MERGE_PROMPT = _prompt.MERGE_PROMPT
 from app.models.gpt_model import GPTSource
 import os
 import hashlib
@@ -79,17 +83,28 @@ class UniversalGPT(GPT):
 
     def create_messages(self, segments: List[TranscriptSegment], **kwargs):
 
-        content_text = generate_base_prompt(
-            title=kwargs.get('title'),
-            segment_text=self._build_segment_text(segments),
-            tags=kwargs.get('tags'),
-            _format=kwargs.get('_format'),
-            style=kwargs.get('style'),
-            extras=kwargs.get('extras'),
-            note_type=kwargs.get('note_type'),
-            note_style_type=kwargs.get('note_style_type'),
-            note_depth=kwargs.get('note_depth'),
-        )
+        unified_prompt = getattr(_prompt_builder, "generate_unified_prompt", None)
+        if kwargs.get('unified') and unified_prompt is not None:
+            content_text = unified_prompt(
+                title=kwargs.get('title'),
+                segment_text=self._build_segment_text(segments),
+                tags=kwargs.get('tags'),
+                _format=kwargs.get('_format'),
+                note_depth=kwargs.get('note_depth'),
+                note_type=kwargs.get('note_type'),
+            )
+        else:
+            content_text = generate_base_prompt(
+                title=kwargs.get('title'),
+                segment_text=self._build_segment_text(segments),
+                tags=kwargs.get('tags'),
+                _format=kwargs.get('_format'),
+                style=kwargs.get('style'),
+                extras=kwargs.get('extras'),
+                note_type=kwargs.get('note_type'),
+                note_style_type=kwargs.get('note_style_type'),
+                note_depth=kwargs.get('note_depth'),
+            )
 
         video_img_urls = kwargs.get('video_img_urls', [])
 
@@ -121,8 +136,12 @@ class UniversalGPT(GPT):
     def list_models(self):
         return self.client.models.list()
 
-    def _build_merge_messages(self, partials: list) -> list:
-        merge_text = MERGE_PROMPT + "\n\n" + "\n\n---\n\n".join(partials)
+    def _build_merge_messages(self, partials: list, unified: bool = False) -> list:
+        merge_prompt = (
+            getattr(_prompt, "UNIFIED_MERGE_PROMPT", MERGE_PROMPT)
+            if unified else MERGE_PROMPT
+        )
+        merge_text = merge_prompt + "\n\n" + "\n\n---\n\n".join(partials)
         # 合并阶段没有图片，直接用 string content 兼容非多模态模型（issue #282）
         return [{
             "role": "user",
@@ -147,6 +166,7 @@ class UniversalGPT(GPT):
             "note_depth": source.note_depth,
             "extras": source.extras,
             "note_type": source.note_type,
+            "unified": getattr(source, "unified", False),
             "images": source.images or [],
             "video_img_urls": source.video_img_urls or [],
             "segments": [
@@ -467,11 +487,17 @@ class UniversalGPT(GPT):
             self.model = original_model
             self.temperature = original_temperature
 
-    def _merge_partials(self, partials: list, checkpoint_key: str | None, source_signature: str | None) -> str:
+    def _merge_partials(
+        self,
+        partials: list,
+        checkpoint_key: str | None,
+        source_signature: str | None,
+        unified: bool = False,
+    ) -> str:
         self._merge_truncated = False
 
         def build_messages(texts, *_args, **_kwargs):
-            return self._build_merge_messages(texts)
+            return self._build_merge_messages(texts, unified=unified)
 
         merge_chunker = RequestChunker(
             lambda *_args, **_kwargs: [],
@@ -601,6 +627,7 @@ class UniversalGPT(GPT):
                 note_type=source.note_type,
                 note_style_type=source.note_style_type,
                 note_depth=source.note_depth,
+                unified=getattr(source, "unified", False),
             )
             try:
                 if on_chunk:
@@ -621,7 +648,9 @@ class UniversalGPT(GPT):
 
             coverage = self.coverage.check_chunk(chunk.segments, response_text, expect_timestamps)
             retries = 0
-            while self.coverage.should_retry(coverage) and retries < self.coverage.max_retries:
+            # 统一链路不做覆盖率补写重跑：宁可标注缺口，也不为补漏再烧一次整块输入
+            max_coverage_retries = 0 if getattr(source, "unified", False) else self.coverage.max_retries
+            while self.coverage.should_retry(coverage) and retries < max_coverage_retries:
                 retries += 1
                 retry_result = self._retry_chunk_for_coverage(messages, response_text, coverage)
                 if retry_result is None:
@@ -644,7 +673,10 @@ class UniversalGPT(GPT):
         if len(partials) == 1:
             markdown = partials[0]
         else:
-            markdown = self._merge_partials(partials, checkpoint_key, source_signature)
+            markdown = self._merge_partials(
+                partials, checkpoint_key, source_signature,
+                unified=getattr(source, "unified", False),
+            )
             if self._merge_truncated:
                 problems.append(
                     f"合并阶段输出达到 max_tokens={self.max_output_tokens} 上限，最终笔记可能不完整"

@@ -14,8 +14,20 @@ from app.models.transcriber_model import TranscriptSegment
 from app.services.long_video.text_utils import format_timestamp
 
 
-def block_max_chars() -> int:
-    return int(os.getenv("VERBATIM_BLOCK_CHARS", "3000"))
+def block_max_chars(model: Optional[str] = None) -> int:
+    """按模型输入预算换算单块可容纳的中文字符数。
+
+    旧实现固定 3000 字，3 万字转写要切 10 块、每块一次模型调用；
+    现在按上下文窗口切尽量少的大块，可用 VERBATIM_BLOCK_CHARS 覆盖。
+    """
+    override = os.getenv("VERBATIM_BLOCK_CHARS")
+    if override:
+        return max(200, int(override))
+    from app.gpt.token_budget import TokenBudget
+
+    budget = TokenBudget.resolve(model or "")
+    # 中文约 4/3 token/字，留 15% 给提示词、时间码与上文尾巴
+    return max(3000, int(budget.input_tokens * 0.85 * 0.75))
 
 
 def block_min_chars() -> int:

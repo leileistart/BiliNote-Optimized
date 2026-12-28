@@ -1,4 +1,9 @@
-from app.gpt.prompt import BASE_PROMPT, NOTE_DEPTH_MODIFIERS, NOTE_TYPE_SKELETONS
+from app.gpt.prompt import (
+    BASE_PROMPT,
+    NOTE_DEPTH_MODIFIERS,
+    NOTE_TYPE_SKELETONS,
+    UNIFIED_NOTE_PROMPT,
+)
 from app.gpt.note_style import DEFAULT_NOTE_TYPE, default_depth_for, resolve_note_style
 from app.gpt.screenshot_policy import screenshot_total_limit
 
@@ -35,6 +40,42 @@ CONTENT_TYPE_HINTS = {
         '- 不要生成截图标记。'
     ),
 }
+
+
+def generate_unified_prompt(
+    title,
+    segment_text,
+    tags,
+    _format=None,
+    note_depth=None,
+    note_type=None,
+):
+    """统一链路的薄提示词：只给不变量与结构自适应，不拼类型骨架与家规。"""
+    depth_hint = "篇幅从简，只留核心结论与关键步骤。\n" if note_depth == "brief" else ""
+    if note_type == "audio":
+        depth_hint += "这是播客音频，没有画面：用「这一期节目」「主播」，不要生成截图标记。\n"
+    elif note_type == "images":
+        depth_hint += "这是图文内容，不是视频：不要写「本视频」，不要输出时间戳或截图标记。\n"
+
+    formats = _format or []
+    format_parts = []
+    if "link" in formats:
+        format_parts.append(
+            "可在主题标题后附 `*Content-[mm:ss]*` 标记，时间取原文分段起点，不估算。"
+        )
+    if "screenshot" in formats:
+        format_parts.append(
+            "仅在画面本身承载信息处插入 `*Screenshot-[mm:ss]*`，宁缺勿凑。"
+        )
+    format_hint = ("\n".join(format_parts) + "\n") if format_parts else ""
+
+    return UNIFIED_NOTE_PROMPT.format(
+        video_title=title or "",
+        tags=tags or [],
+        segment_text=segment_text or "",
+        depth_hint=depth_hint,
+        format_hint=format_hint,
+    )
 
 
 # 生成 BASE_PROMPT 函数
