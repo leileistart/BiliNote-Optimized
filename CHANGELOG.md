@@ -2,6 +2,24 @@
 
 本项目所有重要变更记录于此。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.5] - 2026-12-28
+
+### Changed
+
+- **两级串行双产物链路**：`原始转写 → 保守清洗得书面原文（落盘①）→ 基于书面原文生成总结笔记（落盘②）`。原始转写只进模型一遍，不再重复计费；两份产物都保存进数据库与 Obsidian 导出，阅读页「笔记 / 原文 / 对照」三态可直接查看。
+- **提示词体系改为薄规则 + 结构自适应**：不再按收藏内容分类型、不再给用户一堆选项，流程保步骤、课程保知识点、对话保提问与多方立场；界面只留「简略 / 完整」与转写策略，默认生成并保存两份产物。
+- **按模型上下文窗口动态切块**：`block_max_chars(model_name)` 取代固定 3000 字上限；每块单次尝试，失败回退确定性轻清洗，避免重复调用放大 token 消耗。
+
+### Fixed
+
+- **五类真实样本自测暴露的两处契约问题**：① 合法删除广告/重复区间被保留率误判为整块降级，新增 `_effective_source()` 按 `dropped` 声明剔除后再算保留率与 8-gram；② 对话体裁第一级缺说话人标签规范，升级 `verbatim-v2` 加入行首 `[主持人]` / `[嘉宾]` 标签（程序侧已支持剥离），并消除「每段独立」与「每段 3~6 句」的提示词矛盾。
+- **Windows 环境 7 个基线测试失败**：FFmpeg 假二进制探针跨平台替身、管理员权限下只读目录写入探针、Windows 绝对路径判定。后端全量 **636 passed / 0 failed / 1 skipped**；前端 `tsc` 0 错、vitest 18/18、vite build 通过。
+- 承接 1.0.4-r4：随包 CUDA 运行库（安装 exe 打开即用）、NSIS `/SOLID` 溢出、模型列表空 `list` 解析、DeepSeek flash 截断检测、任务执行期详细信息与暗夜模式提示框配色。
+
+### Documentation
+
+- 五条真实视频（干货科普 / 网课 / 教程 / 访谈 / 多人播客）的总结笔记全文、书面原文与量化验收报告归档至 `docs/showcase/verification-notes.html` 与 `docs/showcase/verification-report.html`。
+
 ## [Unreleased]
 
 ### Changed

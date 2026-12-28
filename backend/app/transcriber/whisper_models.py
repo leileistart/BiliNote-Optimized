@@ -51,7 +51,13 @@ def is_local_target(target: str) -> bool:
     """
     if not target:
         return False
-    if os.path.isabs(target) or target.startswith(".") or target.startswith("~"):
+    # Windows 下 os.path.isabs("/abs/path") 为 False，但以 / 或 \ 开头仍是本地绝对路径
+    if (
+        os.path.isabs(target)
+        or target.startswith(("/", "\\"))
+        or target.startswith(".")
+        or target.startswith("~")
+    ):
         return True
     return os.path.isdir(target)
 

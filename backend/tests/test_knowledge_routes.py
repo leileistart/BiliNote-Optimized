@@ -118,10 +118,30 @@ def test_put_config_rejects_missing_vault_path(client):
     assert "不存在" in body["msg"]
 
 
-def test_put_config_rejects_unwritable_vault_path(client, tmp_path):
+@pytest.fixture()
+def deny_write_on(monkeypatch):
+    """Windows 管理员下 chmod 0o500 仍可写，用探针模拟只读目录。"""
+    import tempfile
+    from app.services import knowledge_config_manager
+
+    real_named_temporary_file = tempfile.NamedTemporaryFile
+
+    def _apply(readonly_dir: Path):
+        def _fake_named_temporary_file(*args, **kwargs):
+            if Path(kwargs.get("dir", "")).resolve() == readonly_dir.resolve():
+                raise PermissionError(13, "Permission denied", str(readonly_dir))
+            return real_named_temporary_file(*args, **kwargs)
+
+        monkeypatch.setattr(knowledge_config_manager.tempfile, "NamedTemporaryFile", _fake_named_temporary_file)
+
+    return _apply
+
+
+def test_put_config_rejects_unwritable_vault_path(client, tmp_path, deny_write_on):
     readonly = tmp_path / "readonly"
     readonly.mkdir()
     readonly.chmod(0o500)
+    deny_write_on(readonly)
     try:
         response = client.put("/api/knowledge/config", json={"vault_path": str(readonly)})
         body = response.json()
@@ -169,10 +189,11 @@ def test_config_test_endpoint_missing_path(client, tmp_path):
     assert "不存在" in body["data"]["message"]
 
 
-def test_config_test_endpoint_unwritable_path(client, tmp_path):
+def test_config_test_endpoint_unwritable_path(client, tmp_path, deny_write_on):
     readonly = tmp_path / "readonly-test"
     readonly.mkdir()
     readonly.chmod(0o500)
+    deny_write_on(readonly)
     try:
         body = client.post(
             "/api/knowledge/config/test",

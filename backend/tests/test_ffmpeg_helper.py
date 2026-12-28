@@ -69,8 +69,20 @@ class FfmpegHelperTest(unittest.TestCase):
         os.environ.pop("FFMPEG_BIN_PATH", None)
         self.helper._exe_base_dir = lambda: str(self.tmp / "install")
         self.helper._common_install_dirs = lambda: []
+        # Windows 下写出的 #!/bin/sh 脚本无法被 CreateProcess 执行，
+        # 这里按假脚本里的 exit code 替身 _probe，保留「坏文件不算可用」的断言。
+        self._real_probe = self.helper._probe
+        self.helper._probe = self._probe_fake_binary
+
+    def _probe_fake_binary(self, path: str) -> bool:
+        try:
+            content = Path(path).read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return "exit 0" in content
 
     def tearDown(self):
+        self.helper._probe = self._real_probe
         if self._old_env is None:
             os.environ.pop("FFMPEG_BIN_PATH", None)
         else:
