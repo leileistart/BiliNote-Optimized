@@ -259,6 +259,52 @@ jobs:
           "bundled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "GPU 运行库门禁通过（$($required.Count) 个必需 DLL）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
+      # 打包产物冒烟测试：直接启动 sidecar，验证全部启动期 import + 健康接口。
+      # 1.0.6 首次构建的教训：pip install 成功 + PyInstaller 打包成功都证明不了产物能跑
+      # （numpy 漂版本导致缺 numpy._core._exceptions，实机启动即崩）。这类坏包必须在 CI 拦下。
+      - name: 11c 后端 sidecar 冒烟测试（启动 + 健康检查）
+        id: sidecar_smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'BillNote_frontend/src-tauri/bin/PageboyBackend'
+          $exe = Join-Path $dir 'PageboyBackend.exe'
+          if (-not (Test-Path $exe)) { throw "sidecar 不存在：$exe" }
+
+          # 启动预检会读 FFMPEG_BIN_PATH：指向刚随包落盘的 ffmpeg
+          $env:FFMPEG_BIN_PATH = Join-Path $dir '_internal/ffmpeg'
+          $env:BACKEND_PORT = '18483'
+          $env:BACKEND_HOST = '127.0.0.1'
+          $env:PAGEBOY_LAN_GUARD = '0'
+
+          $port = 18483
+          $proc = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru `
+            -RedirectStandardOutput "$env:RUNNER_TEMP/smoke-stdout.log" `
+            -RedirectStandardError "$env:RUNNER_TEMP/smoke-stderr.log"
+          $ok = $false
+          try {
+            foreach ($i in 1..60) {
+              Start-Sleep -Seconds 2
+              if ($proc.HasExited) { break }
+              try {
+                $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/sys_health" -UseBasicParsing -TimeoutSec 3
+                if ($resp.StatusCode -eq 200) { $ok = $true; break }
+              } catch { }
+            }
+            if (-not $ok) {
+              Write-Host '--- stdout 末 40 行 ---'
+              Get-Content "$env:RUNNER_TEMP/smoke-stdout.log" -Tail 40 -ErrorAction SilentlyContinue
+              Write-Host '--- stderr 末 40 行 ---'
+              Get-Content "$env:RUNNER_TEMP/smoke-stderr.log" -Tail 40 -ErrorAction SilentlyContinue
+              $code = if ($proc.HasExited) { $proc.ExitCode } else { '仍在运行但无响应' }
+              throw "sidecar 冒烟测试失败：120 秒内 /api/sys_health 未通过（进程状态：$code）。缺模块类坏包必须在 CI 拦截。"
+            }
+            "sidecar 冒烟测试通过（第 $i 次探测命中 /api/sys_health）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            Write-Host "sidecar 冒烟测试通过（第 $i 次探测命中 /api/sys_health）"
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+          }
+
       # 从 tag 注入版本号（与 main.yml 相同的做法）：Tauri 用 tauri.conf.json 里的静态 version 作为产物版本
       # tag 前缀是 installer-v，版本取前三段数字：installer-v2.4.4 -> 2.4.4，installer-v2.4.4-r2 -> 2.4.4
       - name: 12 tag 构建时同步版本号
@@ -453,6 +499,7 @@ jobs:
             '| 09b 随包 GPU 运行库（可选） | ${{ steps.gpu_runtime.outcome }} |',
             '| 10 随包 FFmpeg（必需） | ${{ steps.ffmpeg.outcome }} |',
             '| 11 校验 FFmpeg | ${{ steps.ffmpeg_status.outcome }} |',
+            '| 11c sidecar 冒烟测试 | ${{ steps.sidecar_smoke.outcome }} |',
             '| 12 版本号同步 | ${{ steps.version_sync.outcome }} |',
             '| 13 读取版本号 | ${{ steps.version.outcome }} |',
             '| 14 构建 NSIS | ${{ steps.build_nsis.outcome }} |',
