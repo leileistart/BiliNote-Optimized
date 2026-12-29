@@ -24,6 +24,8 @@ markdown_pdf==1.7            # 笔记导出 PDF
 openai==1.70.0               # LLM 调用（OpenAI 协议通用客户端）
 pillow==11.0.0
 pydantic==2.11.2
+python-dotenv==1.1.0         # main.py 直接 import load_dotenv（1.0.6-r2 裁剪时漏列，之前靠传递依赖碰巧装上）
+python-multipart==0.0.20     # 本地上传接口 UploadFile/File(...) 的必需依赖（1.0.6-r2 教训：裁剪时漏判，缺它后端启动即崩）
 PyYAML==6.0.2                # 知识库简报 / 导出配置
 requests==2.32.3
 SQLAlchemy==2.0.41
