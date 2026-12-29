@@ -13,8 +13,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.gpt.prompt import BASE_PROMPT, AI_SUM, SCREENSHOT, LINK, MERGE_PROMPT, COVERAGE_RETRY_PROMPT
-from app.gpt.utils import fix_markdown
+from app.gpt.prompt import MERGE_PROMPT, COVERAGE_RETRY_PROMPT
 from app.gpt.request_chunker import RequestChunker
 from app.gpt.token_budget import TokenBudget, estimate_messages_tokens
 from app.gpt.coverage import CoverageChecker, describe_span, segment_span, summarize_missing_terms

@@ -22,7 +22,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from app.services.gpu_pack import install_base, load_manifest, status as pack_status
 from app.utils.logger import get_logger

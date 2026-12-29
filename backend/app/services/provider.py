@@ -1,5 +1,8 @@
 from fastapi.encoders import jsonable_encoder
-from kombu import uuid
+# 供应商 ID 生成：标准库 uuid 即可。
+# 历史上这里用 `from kombu import uuid`，为一个 ID 拉进了整个 celery 依赖家族
+# （v1.0.6 依赖体检移除 kombu / celery），行为一致（同为小写 UUID 字符串）。
+import uuid as _uuid
 
 from app.db.models.providers import Provider
 from app.db.provider_dao import (
@@ -8,10 +11,8 @@ from app.db.provider_dao import (
     get_provider_by_name,
     get_provider_by_id,
     update_provider,
-    delete_provider, get_enabled_providers,
+    delete_provider,
 )
-from app.gpt.gpt_factory import GPTFactory
-from app.models.model_config import ModelConfig
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -81,7 +82,7 @@ class ProviderService:
             existing = get_provider_by_name(name)
             if existing is not None:
                 raise ValueError(f'供应商名称已存在: {name}')
-            id = uuid().lower()
+            id = str(_uuid.uuid4()).lower()
             logo = 'custom'
             return insert_provider(id, name, api_key, base_url, logo, type_, enabled)
         except Exception as  e:

@@ -10,9 +10,8 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, UploadFile, File
-from pydantic import BaseModel, validator, field_validator
+from pydantic import BaseModel, field_validator
 
-from app.db.video_task_dao import get_task_by_video
 from app.db import task_dao
 from app.db.document_dao import upsert_document_from_note
 from app.enmus.exception import NoteErrorEnum

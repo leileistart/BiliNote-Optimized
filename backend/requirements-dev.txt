@@ -1,0 +1,10 @@
+# 测试与打包专用依赖（不进入生产安装包）。
+#   测试：  pip install -r requirements.txt -r requirements-dev.txt
+#   打包：  build.bat / build.sh 需要 pyinstaller；CI 工作流两个文件都装。
+pytest==9.2.0
+anyio==4.9.0                 # pytest anyio 插件（异步测试用）
+ruff==0.17.8                 # lint（配置见 ruff.toml）
+
+# PyInstaller 打包（build.bat / build.sh 调用 pyinstaller 命令）
+pyinstaller==6.13.0
+pyinstaller-hooks-contrib==2025.2

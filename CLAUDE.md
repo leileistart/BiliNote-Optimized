@@ -12,9 +12,10 @@ Pageboy (书童) is an AI video note generation tool. It extracts content from v
 ```bash
 cd backend
 pip install -r requirements.txt
-python main.py                    # Starts on 0.0.0.0:8483
-pytest                            # Run tests in backend/tests/
-pytest tests/test_request_chunker.py::test_name   # Run a single test
+python main.py                    # Starts on 0.0.0.0:8483 (binds 127.0.0.1 when 手机投递 is disabled)
+pytest                            # Run tests in backend/tests/ (needs dev deps too)
+pip install -r requirements-dev.txt   # pytest / ruff / pyinstaller
+ruff check app main.py events cli integrations   # lint (config in ruff.toml)
 ```
 
 ### Frontend (React 19 + Vite + TypeScript)

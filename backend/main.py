@@ -29,7 +29,6 @@ from app import create_app
 from app.services.task_recovery import mark_interrupted_tasks
 from app.services.transcriber_config_manager import TranscriberConfigManager
 from events import register_handler
-from ffmpeg_helper import ensure_ffmpeg_or_raise
 
 logger = get_logger(__name__)
 load_dotenv()
@@ -188,8 +187,35 @@ app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 
 
 
+def _default_host() -> str:
+    """监听地址：BACKEND_HOST 显式指定时以它为准（Docker / 安装包都走这条路）。
+
+    未指定时按手机投递开关决定：
+      - 开启（或从未设置过，默认开启）→ 0.0.0.0，配合 LAN_GUARD 中间件
+        把非本机来源限制在手机投递链路白名单内；
+      - 明确关闭过投递（app_meta capture_enabled=0）→ 127.0.0.1，不向局域网开口。
+    首次启动 DB 还没建好时读不到配置，按开启处理，行为与历史版本一致。
+    """
+    env_host = os.getenv("BACKEND_HOST", "").strip()
+    if env_host:
+        return env_host
+    try:
+        from app.db.migrations import get_meta
+        from app.services.capture_service import ENABLED_KEY
+
+        raw = str(get_meta(ENABLED_KEY) or "").strip().lower()
+        return "127.0.0.1" if raw in ("0", "false", "off", "no") else "0.0.0.0"
+    except Exception:
+        return "0.0.0.0"
+
+
 if __name__ == "__main__":
     port = int(os.getenv("BACKEND_PORT", 8483))
-    host = os.getenv("BACKEND_HOST", "0.0.0.0")
-    logger.info(f"Starting server on {host}:{port}")
+    host = _default_host()
+    if host == "127.0.0.1":
+        logger.info("监听 127.0.0.1（手机投递已关闭；需要手机投递请开启后再重启）")
+    elif not os.getenv("BACKEND_HOST"):
+        logger.info("监听 0.0.0.0（手机投递需要局域网访问；LAN_GUARD 已限制非本机来源）")
+    else:
+        logger.info(f"监听 {host}（BACKEND_HOST 显式指定）")
     uvicorn.run(app, host=host, port=port, reload=False)

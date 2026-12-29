@@ -117,4 +117,4 @@ class MLXWhisperTranscriber(Transcriber):
         logger.info("MLX Whisper 转写完成")
         transcription_finished.send({
             "file_path": video_path,
-        }) 
+        })

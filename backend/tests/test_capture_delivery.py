@@ -190,7 +190,9 @@ def test_recent_lists_capture_tasks_only(client, enqueued, issue):
         params={"source": "web"},
     )
 
-    body = client.get("/api/capture/recent").json()
+    body = client.get(
+        "/api/capture/recent", headers={"Authorization": f"Bearer {token}"}
+    ).json()
     assert body["code"] == 0
     items = body["data"]["items"]
     assert len(items) == 2

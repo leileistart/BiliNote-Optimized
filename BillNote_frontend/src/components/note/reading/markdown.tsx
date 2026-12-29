@@ -1,5 +1,30 @@
 import { Copy, ExternalLink, Play } from 'lucide-react'
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
+import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter'
+import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash'
+import c from 'react-syntax-highlighter/dist/esm/languages/prism/c'
+import cpp from 'react-syntax-highlighter/dist/esm/languages/prism/cpp'
+import csharp from 'react-syntax-highlighter/dist/esm/languages/prism/csharp'
+import css from 'react-syntax-highlighter/dist/esm/languages/prism/css'
+import clike from 'react-syntax-highlighter/dist/esm/languages/prism/clike'
+import diff from 'react-syntax-highlighter/dist/esm/languages/prism/diff'
+import docker from 'react-syntax-highlighter/dist/esm/languages/prism/docker'
+import go from 'react-syntax-highlighter/dist/esm/languages/prism/go'
+import java from 'react-syntax-highlighter/dist/esm/languages/prism/java'
+import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javascript'
+import json from 'react-syntax-highlighter/dist/esm/languages/prism/json'
+import kotlin from 'react-syntax-highlighter/dist/esm/languages/prism/kotlin'
+import latex from 'react-syntax-highlighter/dist/esm/languages/prism/latex'
+import lua from 'react-syntax-highlighter/dist/esm/languages/prism/lua'
+import markdown from 'react-syntax-highlighter/dist/esm/languages/prism/markdown'
+import markup from 'react-syntax-highlighter/dist/esm/languages/prism/markup'
+import php from 'react-syntax-highlighter/dist/esm/languages/prism/php'
+import python from 'react-syntax-highlighter/dist/esm/languages/prism/python'
+import rust from 'react-syntax-highlighter/dist/esm/languages/prism/rust'
+import sql from 'react-syntax-highlighter/dist/esm/languages/prism/sql'
+import swift from 'react-syntax-highlighter/dist/esm/languages/prism/swift'
+import tsx from 'react-syntax-highlighter/dist/esm/languages/prism/tsx'
+import typescript from 'react-syntax-highlighter/dist/esm/languages/prism/typescript'
+import yaml from 'react-syntax-highlighter/dist/esm/languages/prism/yaml'
 import {
   atomDark,
   oneLight,
@@ -18,6 +43,42 @@ interface MarkdownOptions {
 }
 
 const ORIGIN_TEXT_RE = /^原片\s*@\s*(\d{1,2}):(\d{2})/
+
+// 按需注册常用语言：`Prism` 全量包约 3.4MB，`PrismLight` + 白名单只需几十 KB。
+// 未注册的语言（PrismLight 会静默回退为无高亮的等宽文本）与别名不在列表时不会崩。
+const PRISM_LANGS: Record<string, unknown> = {
+  bash,
+  c,
+  cpp,
+  csharp,
+  css,
+  clike,
+  diff,
+  docker,
+  go,
+  java,
+  javascript,
+  json,
+  kotlin,
+  latex,
+  lua,
+  markdown,
+  markup,
+  php,
+  python,
+  rust,
+  sql,
+  swift,
+  tsx,
+  typescript,
+  yaml,
+  // xml / html 是 markup 的别名：Prism 里没有独立的 xml 模块，用同一个组件注册
+  html: markup,
+  xml: markup,
+}
+Object.entries(PRISM_LANGS).forEach(([name, lang]) => {
+  SyntaxHighlighter.registerLanguage(name, lang as any)
+})
 
 /** 给图片挂上「前一个原片时间戳」，灯箱和图片脚注据此跳回原视频。 */
 export const remarkOriginTimestamp = () => (tree: any) => {

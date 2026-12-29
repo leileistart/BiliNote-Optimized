@@ -5,20 +5,15 @@ import re
 import threading
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Tuple, Union, Any, Callable
+from typing import List, Optional, Tuple, Union
 from urllib.parse import quote
 
-from fastapi import HTTPException
 from pydantic import HttpUrl
 from dotenv import load_dotenv
 
 from app.downloaders.base import Downloader
-from app.downloaders.bilibili_downloader import BilibiliDownloader
-from app.downloaders.douyin_downloader import DouyinDownloader
-from app.downloaders.local_downloader import LocalDownloader
-from app.downloaders.youtube_downloader import YoutubeDownloader
 from app.db.video_task_dao import delete_task_by_video, insert_video_task
 from app.db.task_dao import sync_task_status
 from app.enmus.exception import NoteErrorEnum, ProviderErrorEnum
@@ -58,7 +53,6 @@ from app.transcriber.base import Transcriber
 from app.transcriber.transcriber_provider import get_transcriber, _transcribers
 from app.utils.note_helper import replace_content_markers, prepend_source_link
 from app.utils.screenshot_marker import extract_screenshot_timestamps
-from app.utils.status_code import StatusCode
 from app.utils.video_helper import generate_screenshot
 from app.utils.video_reader import VideoReader
 
@@ -1761,7 +1755,6 @@ class NoteGenerator:
 
         try:
             from app.services.long_video.llm import UniversalGPTTextAdapter
-            from app.services.long_video.text_utils import extract_terms
 
             self._update_status(
                 task_id, TaskStatus.SUMMARIZING, sub="VERBATIM_CLEANING",

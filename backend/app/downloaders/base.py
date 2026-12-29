@@ -1,7 +1,6 @@
-import enum
 
 from abc import ABC, abstractmethod
-from typing import Optional, Union
+from typing import Optional
 
 from app.enmus.note_enums import DownloadQuality
 from app.models.notes_model import AudioDownloadResult

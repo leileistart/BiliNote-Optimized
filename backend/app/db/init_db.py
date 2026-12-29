@@ -1,6 +1,3 @@
-from app.db.models.models import Model
-from app.db.models.providers import Provider
-from app.db.models.video_tasks import VideoTask
 # 新增表必须在这里 import，create_all 才能感知到
 from app.db.models.tasks import Task  # noqa: F401
 # 笔记库地基表（documents / tags / collections 及关联表）

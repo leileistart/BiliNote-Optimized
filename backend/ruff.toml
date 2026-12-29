@@ -1,0 +1,27 @@
+# 后端 Python lint 配置（v1.0.6 体检补齐：此前后端无任何 linter）。
+# 用法：pip install -r requirements-dev.txt 后执行  ruff check app main.py events cli integrations
+# 只做质量红线检查，不自动重构代码风格；渐进收紧。
+
+target-version = "py311"
+line-length = 120
+
+exclude = [
+    "__pycache__",
+    "build",
+    "dist",
+    "models",
+    "gpu_pack",
+    "samples",
+]
+
+[lint]
+select = [
+    "E9",   # 语法/缩进级错误（跑不了的代码）
+    "F",    # pyflakes：未用 import / 未定义名 / f-string 占位缺失
+    "W291", # 尾随空白
+    "W292", # 缺文件末尾换行
+]
+
+[lint.per-file-ignores]
+# 测试文件里长行较多（URL / fixture 数据），不作为红线
+"tests/*" = ["E722"]

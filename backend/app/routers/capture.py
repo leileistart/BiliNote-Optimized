@@ -29,6 +29,7 @@ from app.db.engine import get_db
 from app.services import capture_service
 from app.services.capture_service import CaptureError
 from app.services.capture_token import issue_token, revoke_token, token_state, verify_token
+from app.utils import lan_guard
 from app.utils import lan_address
 from app.utils.logger import get_logger
 from app.utils.response import ResponseWrapper as R
@@ -203,11 +204,27 @@ def capture_info(request: Request, db: Session = Depends(get_db), refresh: bool 
         logger.error(f"读取手机投递令牌状态失败：{e}", exc_info=True)
         token = {"exists": False, "expired": False}
 
-    try:
-        recent = capture_service.list_recent(limit=8)
-    except Exception as e:
-        logger.warning(f"读取最近投递记录失败：{e}")
-        recent = []
+    # recent（最近投递，含标题与链接）是隐私数据：
+    #   - 本机回环（桌面设置页）→ 直接返回；
+    #   - 局域网来源（手机投递页）→ 必须携带有效令牌，否则不带 recent。
+    # 手机页本就在无令牌时只展示空列表，因此对它没有 UX 影响。
+    client_host = getattr(getattr(request, "client", None), "host", None)
+    recent: list = []
+    if lan_guard.is_loopback_host(client_host):
+        try:
+            recent = capture_service.list_recent(limit=8)
+        except Exception as e:
+            logger.warning(f"读取最近投递记录失败：{e}")
+            recent = []
+    else:
+        candidate_token = _extract_token(request)
+        if candidate_token:
+            try:
+                if verify_token(candidate_token, db=db, touch=False):
+                    recent = capture_service.list_recent(limit=8)
+            except Exception as e:
+                logger.warning(f"读取最近投递记录失败（令牌校验异常）：{e}")
+                recent = []
 
     options = capture_service.note_style_options()
     return R.success(
@@ -243,16 +260,18 @@ def capture_recent(
     """最近投递记录。
 
     手机端会带上自己的令牌：令牌已失效时返回 401，页面据此提示重新扫码，
-    而不是让用户提交后才发现。
+    而不是让用户提交后才发现。无令牌一律 401：投递记录含标题与链接，
+    属于用户隐私，不能对局域网内的任意设备可见（LAN_GUARD 之外的第二道锁）。
     """
     token = _extract_token(request)
-    if token:
-        try:
-            if not verify_token(token, db=db, touch=False):
-                return _error(401, "投递令牌无效或已过期")
-        except Exception as e:
-            logger.error(f"校验手机投递令牌失败：{e}", exc_info=True)
-            return _error(500, "校验投递令牌失败")
+    if not token:
+        return _error(401, "缺少投递令牌，请重新扫码或检查手机端令牌")
+    try:
+        if not verify_token(token, db=db, touch=False):
+            return _error(401, "投递令牌无效或已过期")
+    except Exception as e:
+        logger.error(f"校验手机投递令牌失败：{e}", exc_info=True)
+        return _error(500, "校验投递令牌失败")
     try:
         items = capture_service.list_recent(limit=limit)
     except Exception as e:

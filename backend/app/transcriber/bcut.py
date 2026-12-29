@@ -1,7 +1,6 @@
 import json
-import logging
 import time
-from typing import Optional, List, Dict, Union
+from typing import Optional, List
 
 import requests
 
@@ -153,8 +152,8 @@ class BcutTranscriber(Transcriber):
     def _query_result(self) -> dict:
         """查询转换结果"""
         resp = self.session.get(
-            API_QUERY_RESULT, 
-            params={"model_id": 7, "task_id": self.task_id}, 
+            API_QUERY_RESULT,
+            params={"model_id": 7, "task_id": self.task_id},
             headers=self.headers
         )
         resp.raise_for_status()

@@ -6,6 +6,7 @@ def create_app(lifespan) -> FastAPI:
     # 不会因为导入 app 包而被迫加载 yt-dlp / faster-whisper 等重依赖。
     from .routers import note, provider, model, config, chat, tasks, library, knowledge
     from .routers import capture, agent
+    from .utils.lan_guard import LanGuardMiddleware
     from .utils.log_redaction import install_access_log_redaction
 
     # 访问日志脱敏：手机投递支持 ?token=，不能让它明文出现在 uvicorn 访问日志里
@@ -27,5 +28,8 @@ def create_app(lifespan) -> FastAPI:
     app.include_router(agent.router, prefix="/api")
     # 投递接口的请求体大小闸门（超限直接 413，不读入内存）
     app.add_middleware(capture.CaptureBodyLimitMiddleware)
+    # 局域网守卫：监听 0.0.0.0（手机投递）时，非本机来源只放行手机投递链路。
+    # Docker 反代场景用 PAGEBOY_LAN_GUARD=0 关闭（compose / supervisord 已配置）。
+    app.add_middleware(LanGuardMiddleware)
 
     return app

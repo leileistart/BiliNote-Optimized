@@ -15,6 +15,9 @@ services:
     environment:
       - BACKEND_PORT=${BACKEND_PORT}
       - BACKEND_HOST=${BACKEND_HOST}
+      # nginx → backend 的来源是容器 IP（非回环），LAN_GUARD 会拦截；
+      # 容器网络本身与宿主局域网隔离，这里显式关闭守卫。
+      - PAGEBOY_LAN_GUARD=0
     volumes:
       # 同 docker-compose.yml：./backend 绑到 /app，DB / 转写器配置 / 截图 / 上传都持久化
       - ./backend:/app

@@ -16,7 +16,7 @@ manifest 位置（按优先级）：
 import json
 import os
 import sys
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from app.utils.logger import get_logger
 

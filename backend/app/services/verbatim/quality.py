@@ -14,7 +14,7 @@ import re
 from typing import Iterable, Sequence
 
 from app.models.transcriber_model import TranscriptSegment
-from app.services.long_video.text_utils import match_norm, sanitize_model_timestamps
+from app.services.long_video.text_utils import sanitize_model_timestamps
 
 _FILLER_RE = re.compile(
     r"(?:嗯+|啊+|呃+|额+|哦+|唉+|诶+|呀+|吧|呢|嘛|哈+|嘿+|那个|这个|就是说|然后呢|"

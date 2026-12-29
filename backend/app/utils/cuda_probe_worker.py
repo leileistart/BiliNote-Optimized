@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 import time
-from typing import Dict, List, Optional
+from typing import Dict
 
 # 父进程只认这一行：库自身的日志（ctranslate2 / CUDA）走 stderr，不会污染解析
 MARKER = "##PAGEBOY_CAPABILITY_PROBE##"

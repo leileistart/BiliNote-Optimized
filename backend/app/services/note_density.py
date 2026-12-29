@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, Optional, Sequence
+from typing import Any, Optional
 
 from app.services.long_video.text_utils import match_norm
 
