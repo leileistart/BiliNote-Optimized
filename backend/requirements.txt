@@ -32,5 +32,14 @@ uvicorn==0.34.0
 youtube-transcript-api>=1.0.0
 yt-dlp==2025.3.31
 
+# ---- 以下是「必须钉版本的 C 扩展传递依赖」----
+# 本应用用 PyInstaller 打成 Windows sidecar：numpy / onnxruntime / av 的 C 扩展
+# 依赖 PyInstaller 钩子按已知模块布局收集，版本漂移会打出缺模块的坏包
+# （1.0.6 首次构建教训：numpy 漂到 2.4.6 → 缺 numpy._core._exceptions → 后端启动即崩）。
+# 钉回 v1.0.5 已验证基线；升级这三个包必须重新走「安装包实机启动」验收。
+numpy==2.2.4
+onnxruntime==1.21.0
+av==14.2.0
+
 # 必须 <81：setuptools 81+ 已移除 pkg_resources，而 ctranslate2/faster-whisper 仍在使用，否则 import 报 No module named 'pkg_resources'
 setuptools<81
