@@ -268,8 +268,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = 'BillNote_frontend/src-tauri/bin/PageboyBackend'
-          $exe = Join-Path $dir 'PageboyBackend.exe'
-          if (-not (Test-Path $exe)) { throw "sidecar 不存在：$exe" }
+          # build.bat 会把 exe 改名成 Tauri sidecar 规范名 PageboyBackend-<target-triple>.exe
+          $exeItem = Get-ChildItem -Path $dir -Filter 'PageboyBackend-*.exe' | Select-Object -First 1
+          if (-not $exeItem) { throw "sidecar 不存在：$dir\PageboyBackend-*.exe" }
+          $exe = $exeItem.FullName
+          Write-Host "冒烟测试目标：$exe"
 
           # 启动预检会读 FFMPEG_BIN_PATH：指向刚随包落盘的 ffmpeg
           $env:FFMPEG_BIN_PATH = Join-Path $dir '_internal/ffmpeg'
