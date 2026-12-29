@@ -11,7 +11,7 @@ import type {
   WorkspaceTask,
 } from '@/types/workspace'
 import { normalizeMediaType, resolveNoteStyleMeta } from '@/constant/note'
-import { statusText } from '@/lib/taskPhases'
+import { statusText, subText } from '@/lib/taskPhases'
 
 /* ------------------------------------------------------------------ */
 /* 基础工具                                                            */
@@ -99,6 +99,8 @@ export const statusLabel = (group: TaskStatusGroup) => STATUS_LABEL[group]
 
 /** 阶段文案与生成页 / 任务坞共用 @/lib/taskPhases，避免同一步在三处叫法不同。 */
 export const stageLabel = (status: string, sub?: string) => {
+  const mapped = subText(sub)
+  if (mapped) return mapped
   if (sub && /[\u4e00-\u9fa5]/.test(sub)) return sub
   return statusText(status, sub || '处理中')
 }
@@ -116,38 +118,17 @@ const PLATFORM_LABEL: Record<string, string> = {
 export const platformLabel = (platform?: string) =>
   PLATFORM_LABEL[(platform || '').toLowerCase()] || platform || '未知平台'
 
-/** 平台徽标的 Tailwind 配色（浅色/深色都可读）。 */
-export const platformClass = (platform?: string) => {
-  switch ((platform || '').toLowerCase()) {
-    case 'bilibili':
-      return 'bg-pink-100 text-pink-700 dark:bg-pink-950/50 dark:text-pink-300'
-    case 'youtube':
-      return 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
-    case 'douyin':
-      return 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-    case 'kuaishou':
-      return 'bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300'
-    case 'xiaohongshu':
-      return 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
-    case 'xiaoyuzhou':
-      return 'bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300'
-    default:
-      return 'bg-muted text-muted-foreground'
-  }
-}
+/** 平台徽标：纸墨语言里平台靠文字区分，不用高饱和色块。 */
+export const platformClass = (_platform?: string) => 'pb-tag'
 
+/** 任务状态徽标：只用纸墨语义色，避免同屏多色。 */
 export const statusClass = (group: TaskStatusGroup) => {
   switch (group) {
-    case 'queued':
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-    case 'running':
-      return 'bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-    case 'success':
-      return 'bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300'
-    case 'failed':
-      return 'bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300'
-    case 'canceled':
-      return 'bg-muted text-muted-foreground'
+    case 'queued': return 'pb-tag'
+    case 'running': return 'pb-tag is-ink'
+    case 'success': return 'pb-tag is-ok'
+    case 'failed': return 'pb-tag is-danger'
+    case 'canceled': return 'pb-tag'
   }
 }
 
@@ -297,7 +278,7 @@ export const normalizeTask = (raw: any): WorkspaceTask | null => {
     status,
     group: taskGroup(status),
     stage: firstString(raw.stage, raw.phase) || stageLabel(status, firstString(raw.sub) || undefined),
-    sub: firstString(raw.sub) || undefined,
+    sub: firstString(raw.sub, raw.stage) || undefined,
     progress: firstNumber(raw.progress, raw.percent) ?? null,
     message: firstString(raw.message) || undefined,
     errorTitle: firstString(raw.error_title, raw.error?.title) || undefined,
@@ -339,6 +320,11 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
     platform: firstString(raw.platform, audio.platform),
     mediaType: normalizeMediaType(firstString(raw.media_type, raw.mediaType, raw.note_type)),
     content,
+    charCount: firstNumber(
+      raw.char_count,
+      raw.charCount,
+      content ? content.replace(/\s/g, '').length : undefined,
+    ),
     versions,
     summary:
       firstString(raw.summary, raw.abstract, raw.description, raw.snippet, raw.intro) ||

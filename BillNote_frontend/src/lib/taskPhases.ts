@@ -26,6 +26,106 @@ export const STAGE_LABEL: Record<StageKey, string> = {
 /** 步骤条上的四个加工阶段（排队不占格）。 */
 export const STAGE_FLOW: WorkStage[] = ['download', 'transcribe', 'summarize', 'render']
 
+/** 后端 status 文件里的 sub 子状态 → 中文（与后端 note.py SUB 保持一致，另补书面原文键）。 */
+export const SUB_TEXT: Record<string, string> = {
+  URL_VALIDATING: '校验链接',
+  TRANSCRIBER_READY_CHECK: '检查转写引擎',
+  PLATFORM_PARSED: '已解析平台信息',
+  IMAGES_PARSING: '解析图文笔记',
+  IMAGES_READY: '图文配图已就绪',
+  SUBTITLE_TRYING: '尝试抓取平台字幕',
+  SUBTITLE_GOT: '已抓到平台字幕，跳过下载音频',
+  SUBTITLE_MISSING: '平台无字幕，改取音频转写',
+  VIDEO_FETCHING: '下载视频中',
+  VIDEO_DONE: '视频下载完成',
+  AUDIO_FETCHING: '下载音频中',
+  AUDIO_DONE: '音频下载完成',
+  MODEL_LOADING: '加载转写模型',
+  TRANSCRIBING: '正在把声音转成文字',
+  TRANSCRIBE_DONE: '转写完成',
+  VERBATIM_CLEANING: '正在整理书面原文',
+  LLM_CALLING: '调用模型写笔记',
+  CHAPTER_PLANNING: '规划章节结构',
+  CHAPTER_CARDS: '生成章节要点卡',
+  THREADS_MERGING: '归并全局主线',
+  NOTE_COMPOSING: '组织笔记成稿',
+  QUALITY_CHECKING: '质量校验',
+  LLM_MERGING: '合并分段笔记',
+  SUMMARIZE_DONE: '笔记总结完成',
+  WRITING_FILES: '保存笔记与原文文件',
+  WRITING_DB: '写入笔记库',
+  INDEXING_VECTOR: '建立检索索引',
+  SAVING_DONE: '保存完成',
+}
+
+export const subText = (sub?: string | null): string | null => {
+  if (!sub) return null
+  const key = String(sub).trim()
+  if (SUB_TEXT[key]) return SUB_TEXT[key]
+  return /[一-龥]/.test(key) ? key : null
+}
+
+/**
+ * 生成页状态条的人话五步（对应已确认的 1.0.6 界面稿）。
+ * 依据真实的 status + sub 映射，不画假百分比：
+ * - 0 找字幕或取视频：PARSING / DOWNLOADING
+ * - 1 把声音变成文字：TRANSCRIBING
+ * - 2 整理成书面原文：SUMMARIZING 且 sub = VERBATIM_CLEANING
+ * - 3 提炼总结笔记：其余 SUMMARIZING / FORMATTING
+ * - 4 存进笔记库：SAVING
+ */
+export interface GenStep {
+  label: string
+  detail: string
+}
+
+export const GEN_STEPS: GenStep[] = [
+  {
+    label: '找字幕或取视频',
+    detail: '先看平台有没有现成字幕：有就直接拿文字、不下载音频；没有才取音视频准备转写。',
+  },
+  {
+    label: '把声音变成文字',
+    detail: '本地引擎在电脑上离线转写，在线引擎把音频交给转写接口；只产出原始文字。',
+  },
+  {
+    label: '整理成书面原文',
+    detail: '去掉口水、重复与语气词，补标点、断句分段，产出第一份「书面原文」（内容不增删）。',
+  },
+  {
+    label: '提炼总结笔记',
+    detail: '基于整理好的原文写总结笔记：流程保步骤、课程保知识点，产出第二份「笔记」。',
+  },
+  {
+    label: '存进笔记库',
+    detail: '两份产物一起保存进笔记库，之后可按「笔记 / 对照 / 原文」阅读与导出。',
+  },
+]
+
+export const genStepIndex = (task: {
+  status?: string | null
+  sub?: string | null
+  stage?: string | null
+}): number => {
+  const status = String(task.status || '').toUpperCase()
+  const sub = String(task.sub || task.stage || '').trim()
+
+  if (status === 'TRANSCRIBING') return 1
+  if (status === 'SUMMARIZING' || status === 'FORMATTING') {
+    if (sub.startsWith('VERBATIM')) return 2
+    return 3
+  }
+  if (status === 'SAVING') return 4
+  if (status === 'PARSING' || status === 'DOWNLOADING') return 0
+
+  // RUNNING / PENDING 等泛化状态按子状态兜底
+  if (sub === 'MODEL_LOADING' || sub === 'TRANSCRIBING' || sub === 'TRANSCRIBE_DONE') return 1
+  if (sub.startsWith('VERBATIM')) return 2
+  if (sub in SUB_TEXT && ['LLM_CALLING', 'CHAPTER_PLANNING', 'SUMMARIZE_DONE'].includes(sub)) return 3
+  if (sub === 'WRITING_FILES' || sub === 'WRITING_DB' || sub === 'INDEXING_VECTOR') return 4
+  return 0
+}
+
 /** 后端状态 / 阶段 → 加工阶段。run 等泛化状态归到排队，具体阶段看事件里的 phase。 */
 export const PHASE_TO_STAGE: Record<string, WorkStage> = {
   PENDING: 'queued',

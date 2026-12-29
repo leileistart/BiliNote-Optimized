@@ -186,7 +186,7 @@ function BackendInitDialog({ open, failed = false, lastError = null, onRetry }: 
                 href="https://github.com/leileistart/BiliNote-Optimized/issues"
                 target="_blank"
                 rel="noreferrer"
-                className="text-blue-600 underline"
+                className="pb-link"
               >
                 GitHub Issues
               </a>

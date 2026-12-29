@@ -1,5 +1,6 @@
 """笔记库 DAO 与历史笔记回填的离线单测。"""
 import json
+import re
 from datetime import datetime
 
 import pytest
@@ -349,3 +350,21 @@ def test_delete_document_removes_relations():
     assert document_dao.get_document("d1") is None
     assert document_dao.delete_document("d1") is False
     assert document_dao.list_tags()[0]["document_count"] == 0
+
+
+def test_list_documents_returns_char_count_without_full_content(isolated_env):
+    note_dir = isolated_env
+    payload = _note_payload("字数卡片", "bv-char", markdown="# 标题\n\n一二 三\n四五六七")
+    (note_dir / "task-char.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    backfill_note_results(note_dir=str(note_dir), force=True)
+
+    listing = document_dao.list_documents(keyword="字数卡片")
+    assert listing["total"] == 1
+    item = listing["items"][0]
+    # 非空白字符：一二三四五六七（7）+ 标题里的汉字「标题」（2）= 9，markdown 符号 # 计入（与前端口径一致）
+    assert item["char_count"] == len(re.sub(r"\s+", "", payload["markdown"]))
+    assert "content" not in item
+    assert item["cover_url"] == "https://example.com/cover.jpg"
+
+    detail = document_dao.get_document("task-char")
+    assert detail["char_count"] == item["char_count"]

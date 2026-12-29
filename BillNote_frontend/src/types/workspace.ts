@@ -89,6 +89,8 @@ export interface WorkspaceDocument {
   /** 内容形态：video / images / audio */
   mediaType?: string
   content: string
+  /** 非空白正文字数（列表接口下发 char_count；详情页可由 content 兜底计算） */
+  charCount?: number
   /** 多版本笔记（后端提供 markdown 版本数组时） */
   versions?: NoteVersion[]
   summary?: string

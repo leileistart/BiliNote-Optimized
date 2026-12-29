@@ -604,7 +604,7 @@ const ReadingPage: FC = () => {
                 data-active={index === activePara}
                 onClick={() => jumpToParagraph(index)}
               >
-                <p className="pb-read" style={{ margin: 0 }}>
+                <p className="pb-prose" style={{ margin: 0 }}>
                   {para}
                 </p>
               </div>

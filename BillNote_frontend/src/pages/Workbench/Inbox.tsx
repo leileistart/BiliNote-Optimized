@@ -1,4 +1,4 @@
-import { FC, useEffect, useMemo, useRef, useState } from 'react'
+import { FC, CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { uploadFile } from '@/services/upload'
@@ -6,45 +6,29 @@ import { useModelStore } from '@/store/modelStore'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
-import { STAGE_FLOW, STAGE_LABEL, stageOfPhase } from '@/lib/taskPhases'
+import { GEN_STEPS, genStepIndex, stageOfPhase, subText } from '@/lib/taskPhases'
 import { STALL_THRESHOLD_SECONDS } from '@/lib/taskFailure'
 import { videoPlatforms } from '@/constant/note'
 import { STORAGE_KEYS } from '@/lib/brand'
 import { type NoteDepth, type NoteStyleType } from '@/constant/note'
-import type { WorkspaceDocument, WorkspaceTask } from '@/types/workspace'
+import type { WorkspaceTask } from '@/types/workspace'
 import TranscribeOptions, {
   DEFAULT_TRANSCRIBE_OPTIONS,
   type TranscribeOptionsValue,
 } from '@/components/TranscribeOptions'
+import NoteCover, { cardStatText, formatCardDuration } from '@/components/NoteCover'
 
 /**
- * 书童 · 生成页（工作台首页）。
+ * 书童 · 生成页（工作台首页），按 1.0.6 已确认界面稿落地。
  *
- * 版式按 docs/pageboy-ui-handoff.md 3.1 与已验收的静态稿 pageboy-ui-preview-v2：
- * 一句提问 → 输入纸（平台 + 链接 + 唯一的墨色按钮）→ 读法一行（参数收进抽屉）
- * → 正在整理（左缘 1px 朱线表示进度，不用横向进度条）→ 最近整理完的。
+ * 版式顺序：一句提问 → 输入纸（平台 + 链接 + 唯一实心按钮）→ 读法一行（只读回显 + 单一「改读法」入口）
+ * → 贴边状态条（默认一行，点开才是任务卡与失败行；一线朱按进度，有失败切砖红、朱线互斥消失）
+ * → 最近整理完的（16:10 封面图 / 文字书封 + 「时长 → 字数」）。
  *
- * 提交、转写策略、上传、失败重试的数据接线与改造前完全一致，只换了呈现。
+ * 提交、本地上传、转写策略、重试的数据接线保持不变；所有能力收进抽屉，不删功能。
  */
 
-/** 时长 → mm:ss（等宽数字由 .pb-num 负责） */
-const fmtDuration = (sec?: number | null) => {
-  if (!sec || !Number.isFinite(sec) || sec <= 0) return null
-  const m = Math.floor(sec / 60)
-  const s = Math.floor(sec % 60)
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-/** 卡片元信息：写转换结果，不写形容词（spec 1.2） */
-const cardStat = (doc: WorkspaceDocument) => {
-  const dur = fmtDuration(doc.duration)
-  const chars = doc.content ? doc.content.replace(/\s/g, '').length : 0
-  if (dur && chars) return `${dur} → ${chars.toLocaleString('en-US')} 字`
-  if (chars) return `${chars.toLocaleString('en-US')} 字`
-  return formatDateTime(doc.createdAt)
-}
-
-/** 已等待秒数 → 人话（旧版 TaskProgress 的「已等待」口径） */
+/** 已等待秒数 → 人话 */
 const fmtElapsed = (sec: number) => {
   if (sec < 60) return `${sec} 秒`
   const m = Math.floor(sec / 60)
@@ -52,63 +36,87 @@ const fmtElapsed = (sec: number) => {
   return s > 0 ? `${m} 分 ${s} 秒` : `${m} 分钟`
 }
 
-const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, onOpenQueue }) => {
-  const stage = stageOfPhase(task.status)
-  const stageIdx = stage ? STAGE_FLOW.indexOf(stage) : -1
-  const stageText = stageLabel(task.status, task.sub) || task.stage || '处理中'
-  const pct =
-    typeof task.progress === 'number' && Number.isFinite(task.progress)
-      ? Math.max(0, Math.min(100, Math.round(task.progress)))
-      : null
+const humanStageText = (task: WorkspaceTask) =>
+  subText(task.sub) || subText(task.stage) || stageLabel(task.status, task.sub) || '处理中'
 
-  // 执行期详细信息：当前动作 / 已等待时长 / 卡住提示 / 章节进度 / 折叠执行日志
-  // 这些在书童 v2 改版时被省略，现按旧版 TaskProgress 口径找回，沿用纸墨样式。
-  const [showLog, setShowLog] = useState(true)
+const latestEventText = (task: WorkspaceTask) => {
+  const events = task.events || []
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i]?.message) return events[i].message
+  }
+  return task.message || humanStageText(task)
+}
+
+const TaskEventLog: FC<{ events: WorkspaceTask['events'] }> = ({ events }) => {
+  const list = events || []
+  return (
+    <div className="bd">
+      {list.length === 0 ? (
+        <div>暂无日志，等待后端推送…</div>
+      ) : (
+        list.map((ev, index) => (
+          <div key={`${ev.ts}-${index}`}>
+            <span className="pb-num">{ev.ts ? formatDateTime(ev.ts).split(' ').pop() : '--:--:--'}</span>
+            {'  '}
+            {ev.message}
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, onOpenQueue }) => {
+  const stepIdx = genStepIndex(task)
+  const step = GEN_STEPS[stepIdx]
+  const [showLog, setShowLog] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
 
+  const pct =
+    typeof task.progress === 'number' && Number.isFinite(task.progress)
+      ? Math.max(0, Math.min(100, Math.round(task.progress)))
+      : null
+  const stageKey = stageOfPhase(task.status) || 'unknown'
+  const threshold = STALL_THRESHOLD_SECONDS[stageKey] ?? 120
   const createdMs = new Date(task.createdAt).getTime()
   const heartbeatMs = new Date(task.updatedAt || task.createdAt).getTime()
   const elapsed = Number.isFinite(createdMs) ? Math.max(0, Math.floor((now - createdMs) / 1000)) : 0
   const silent = Number.isFinite(heartbeatMs) ? Math.max(0, Math.floor((now - heartbeatMs) / 1000)) : 0
-  const threshold = STALL_THRESHOLD_SECONDS[stage || 'unknown'] ?? 120
   const stalled = silent > threshold
-  const events = task.events || []
   const chapters = task.chapters || []
   const currentChapter = chapters.length > 0 ? chapters[chapters.length - 1] : null
-  const currentText = task.message || task.stage || stageText
 
   return (
     <div className="task-card">
-      {/* 朱线：高度 = 进度百分比；进度未知时只有轨道，不画假进度 */}
-      <span className="zhu-track" />
-      {pct !== null && <span className="zhu" style={{ height: `${pct}%` }} />}
       <div className="task-top">
-        <span className="task-now">{task.title}</span>
-        <span className="pb-meta pb-num">
-          {pct !== null ? `${pct}% · ` : ''}
-          {stageText}
+        <span className="task-title">{task.title}</span>
+        <span className="task-stage pb-num">
+          第 {stepIdx + 1} / {GEN_STEPS.length} 步 · {step.label}
+          {pct !== null ? ` · ${pct}%` : ''}
         </span>
       </div>
       <div className="task-now-line">
-        <span className="msg">{currentText}</span>
-        <span className="pb-num wait">已等待 {fmtElapsed(elapsed)}</span>
+        <span className="msg">{latestEventText(task)}</span>
+        <span className="wait">已等待 {fmtElapsed(elapsed)}</span>
       </div>
       <div className="task-steps">
-        {STAGE_FLOW.map((key, index) => (
+        {GEN_STEPS.map((item, index) => (
           <span
-            key={key}
+            key={item.label}
             className="task-step"
-            data-state={index < stageIdx ? 'done' : index === stageIdx ? 'now' : 'wait'}
+            data-state={index < stepIdx ? 'done' : index === stepIdx ? 'now' : 'wait'}
           >
             <span className="dot" />
-            {STAGE_LABEL[key]}
+            {item.label}
           </span>
         ))}
       </div>
+      <p className="step-detail">{step.detail}</p>
       {currentChapter && (
         <div className="task-chap">
           <span className="lb">章节进度</span>
@@ -121,31 +129,20 @@ const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, 
       )}
       {stalled && (
         <p className="task-stall">
-          卡在「{stageText}」，已 {fmtElapsed(silent)} 无新进展（阈值 {threshold} 秒）；可能仍在慢慢处理，可继续等或到处理队列重试。
+          卡在「{humanStageText(task)}」，已 {fmtElapsed(silent)} 无新进展（阈值 {threshold} 秒）；可继续等待或到处理队列重试。
         </p>
       )}
       <div className="log">
-        <button type="button" className="hd" onClick={() => setShowLog(v => !v)}>
-          <span>执行日志{events.length > 0 ? `（${events.length}）` : ''}</span>
+        <button
+          type="button"
+          className="hd"
+          aria-expanded={showLog}
+          onClick={() => setShowLog(v => !v)}
+        >
+          <span>执行日志{(task.events || []).length > 0 ? `（${task.events!.length}）` : ''}</span>
           <span className="pb-caption">{showLog ? '收起 ▴' : '展开 ▾'}</span>
         </button>
-        {showLog && (
-          <div className="bd">
-            {events.length === 0 ? (
-              <div>暂无日志，等待后端推送…</div>
-            ) : (
-              events.map((ev, index) => (
-                <div key={`${ev.ts}-${index}`}>
-                  <span className="pb-num">
-                    {ev.ts ? formatDateTime(ev.ts).split(' ').pop() : '--:--:--'}
-                  </span>
-                  {'  '}
-                  {ev.message}
-                </div>
-              ))
-            )}
-          </div>
-        )}
+        {showLog && <TaskEventLog events={task.events} />}
       </div>
       <div className="task-foot">
         <span className="pb-caption">完整阶段与日志也可在处理队列查看</span>
@@ -157,47 +154,79 @@ const TaskCard: FC<{ task: WorkspaceTask; onOpenQueue: () => void }> = ({ task, 
   )
 }
 
-const FailCard: FC<{
+const FailRow: FC<{
   task: WorkspaceTask
   onRetry: () => void
   onOpenQueue: () => void
 }> = ({ task, onRetry, onOpenQueue }) => {
-  const stageText = stageLabel(task.status, task.sub) || task.stage || '处理中'
+  const [open, setOpen] = useState(false)
+  const [showLog, setShowLog] = useState(false)
+  const stageText = humanStageText(task)
+  const reason = task.errorTitle || task.errorDetail || stageText
   const kept = task.documentId ? '已经生成的笔记仍在笔记库里' : '任务记录与执行日志'
+
   return (
-    <div className="fail-card">
-      <h2>{task.errorTitle || '这次没整理成。'}</h2>
-      <p className="pb-caption" style={{ marginTop: 8 }}>
-        卡在「{stageText}」阶段 · <span className="code">{task.status}</span>
-      </p>
-      <div className="fail-grid">
-        <div className="fail-sec">
-          <div className="lb">卡在哪一步</div>
-          <p>{stageText}</p>
+    <div className="fail-row">
+      <div className="fail-row-main">
+        <span className="fail-mark">!</span>
+        <div className="fail-sum">
+          <span className="ft">{task.title}</span>
+          <span className="fr">{reason}</span>
         </div>
-        <div className="fail-sec">
-          <div className="lb">发生了什么</div>
-          <p>{task.errorDetail || task.errorTitle || '没有更多信息'}</p>
+        <div className="fail-ops">
+          <button type="button" className="pb-btn pb-btn-outline pb-btn-sm" onClick={onRetry}>
+            重试
+          </button>
+          <button
+            type="button"
+            className="pb-btn pb-btn-quiet pb-btn-sm"
+            aria-expanded={open}
+            onClick={() => setOpen(v => !v)}
+          >
+            {open ? '收起 ▴' : '详情 ▾'}
+          </button>
         </div>
-        <div className="fail-sec">
-          <div className="lb">已经保留了什么</div>
-          <p>{kept}</p>
-        </div>
-        {task.errorSuggestion && (
-          <div className="fail-sec">
-            <div className="lb">下一步</div>
-            <p>{task.errorSuggestion}</p>
+      </div>
+      {open && (
+        <div className="fail-more">
+          <div className="fail-grid">
+            <div className="fail-sec">
+              <div className="lb">卡在哪一步</div>
+              <p>{stageText}</p>
+            </div>
+            <div className="fail-sec">
+              <div className="lb">发生了什么</div>
+              <p>{task.errorDetail || task.errorTitle || '没有更多信息'}</p>
+            </div>
+            <div className="fail-sec">
+              <div className="lb">已经保留了什么</div>
+              <p>{kept}</p>
+            </div>
+            <div className="fail-sec">
+              <div className="lb">下一步</div>
+              <p>{task.errorSuggestion || '可直接点「重试」重新提交，或打开处理队列查看完整记录。'}</p>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="fail-actions">
-        <button type="button" className="pb-btn pb-btn-outline" onClick={onRetry}>
-          重试
-        </button>
-        <button type="button" className="pb-btn pb-btn-quiet" onClick={onOpenQueue}>
-          查看失败卡与日志
-        </button>
-      </div>
+          <div className="fail-foot">
+            <button
+              type="button"
+              className="pb-btn pb-btn-quiet pb-btn-sm"
+              aria-expanded={showLog}
+              onClick={() => setShowLog(v => !v)}
+            >
+              {showLog ? '收起执行日志' : '查看执行日志'}
+            </button>
+            <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={onOpenQueue}>
+              打开处理队列
+            </button>
+          </div>
+          {showLog && (
+            <div className="log">
+              <TaskEventLog events={task.events} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -208,17 +237,17 @@ const InboxPage: FC = () => {
   const [platform, setPlatform] = useState('bilibili')
   const [submitting, setSubmitting] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [lastTaskId, setLastTaskId] = useState<string | null>(null)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [dufaOpen, setDufaOpen] = useState(false)
-  // 读法：与原「生成」页表单同一套字段，缺省值按 handoff（通用 / 标准 / 目录 + 要点总结）
-  const [noteStyleType, setNoteStyleType] = useState<NoteStyleType>('general')
+  // 读法：详略与模型可在抽屉改；内容形态 / 格式 / 下载质量沿用 handoff 定稿常量，不铺开成选项墙
+  const noteStyleType: NoteStyleType = 'general'
   const [noteDepth, setNoteDepth] = useState<NoteDepth>('standard')
-  const [formats, setFormats] = useState<string[]>(['toc', 'summary'])
+  const formats: string[] = ['toc', 'summary']
   const [modelName, setModelName] = useState('')
-  const [quality, setQuality] = useState<'fast' | 'medium' | 'slow'>('medium')
-  const [videoUnderstand, setVideoUnderstand] = useState(false)
-  const [extras, setExtras] = useState('')
-  // 与生成页共用 DEFAULT_TRANSCRIBE_OPTIONS：默认跟随全局，不会静默改写用户设置
+  const quality = 'medium' as const
+  const videoUnderstand = false
+  const extras = ''
+  // 与设置页共用 DEFAULT_TRANSCRIBE_OPTIONS：默认跟随全局，不会静默改写用户设置
   const [transcribe, setTranscribe] = useState<TranscribeOptionsValue>(DEFAULT_TRANSCRIBE_OPTIONS)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -240,6 +269,16 @@ const InboxPage: FC = () => {
     refreshTasks({ page: 1, pageSize: 50, keyword: undefined, platform: undefined, status: undefined })
   }, [loadEnabledModels, refreshTasks])
 
+  // 抽屉键盘可达：Esc 关闭读法弹层
+  useEffect(() => {
+    if (!dufaOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDufaOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dufaOpen])
+
   const defaultModel = useMemo(() => {
     if (modelList.length === 0) return null
     try {
@@ -257,13 +296,10 @@ const InboxPage: FC = () => {
     return modelList[0]
   }, [modelList])
 
-  const activeTasks = useMemo(
-    () => tasks.filter(task => isActiveGroup(task.group)).slice(0, 6),
-    [tasks],
-  )
-  const failedTasks = useMemo(() => tasks.filter(task => task.group === 'failed').slice(0, 6), [tasks])
+  // 列表与计数同源：不截断条数，避免「状态条写 1 条、抽屉里 2 条」
+  const activeTasks = useMemo(() => tasks.filter(task => isActiveGroup(task.group)), [tasks])
+  const failedTasks = useMemo(() => tasks.filter(task => task.group === 'failed'), [tasks])
 
-  // 最近整理完的：首屏直接能看到刚加工出来的笔记
   const recentDocuments = useMemo(
     () =>
       [...documents]
@@ -288,7 +324,7 @@ const InboxPage: FC = () => {
       if (!uploadedUrl) throw new Error('上传结果缺少文件地址')
       setUrl(uploadedUrl)
       setPlatform('local')
-      toast.success('视频已上传，确认后加入队列')
+      toast.success('视频已上传，确认后开始读')
     } catch (error: any) {
       toast.error(error?.msg || error?.message || '上传失败，请重试')
     } finally {
@@ -299,7 +335,7 @@ const InboxPage: FC = () => {
   const handleSubmit = async () => {
     const value = url.trim()
     if (!value) {
-      toast.error(platform === 'local' ? '请先选择本地视频' : '请先粘贴视频链接')
+      toast.error(platform === 'local' ? '请先选择本地音视频文件' : '请先粘贴视频链接')
       return
     }
     if (!defaultModel) {
@@ -309,7 +345,7 @@ const InboxPage: FC = () => {
     setSubmitting(true)
     try {
       const chosen = modelName ? modelList.find(m => m.model_name === modelName) : undefined
-      const taskId = await submitToInbox({
+      await submitToInbox({
         videoUrl: value,
         platform,
         transcribe,
@@ -324,8 +360,8 @@ const InboxPage: FC = () => {
           extras,
         },
       })
-      setLastTaskId(taskId)
       setUrl('')
+      setStatusOpen(true)
       await refreshTasks({ page: 1 })
     } catch (error: any) {
       if (error?.data?.reason === 'transcriber_model_not_ready') {
@@ -355,25 +391,36 @@ const InboxPage: FC = () => {
     .filter(Boolean)
     .join(' · ')
 
+  const dufaChanged =
+    noteDepth !== 'standard' ||
+    Boolean(modelName) ||
+    transcribe.transcriber_type !== DEFAULT_TRANSCRIBE_OPTIONS.transcriber_type ||
+    transcribe.whisper_model_size !== DEFAULT_TRANSCRIBE_OPTIONS.whisper_model_size ||
+    transcribe.whisper_device !== DEFAULT_TRANSCRIBE_OPTIONS.whisper_device ||
+    transcribe.language !== DEFAULT_TRANSCRIBE_OPTIONS.language
+
+  const firstActive = activeTasks[0]
+  const firstPct =
+    firstActive && typeof firstActive.progress === 'number' && Number.isFinite(firstActive.progress)
+      ? Math.max(0, Math.min(100, Math.round(firstActive.progress)))
+      : null
+  const hasFail = failedTasks.length > 0
+  const hasActive = activeTasks.length > 0
   const latest = recentDocuments[0]
-  const latestDur = latest ? fmtDuration(latest.duration) : null
-  const latestChars = latest?.content ? latest.content.replace(/\s/g, '').length : 0
+  const latestStat = latest ? cardStatText(latest) : ''
+  const showFactLine = Boolean(latest && formatCardDuration(latest.duration) && latestStat.includes('→'))
 
   return (
     <div className="h-full overflow-y-auto px-4 pb-24 sm:px-6">
       <div className="pb-gen">
-        {/* 首屏第一行是事实句；有笔记才给数字，没有就不硬凑 */}
-        {latest && latestDur && latestChars > 0 && (
-          <p className="pb-eyebrow">
-            {latestDur} → {latestChars.toLocaleString('en-US')} 字
-          </p>
-        )}
+        {/* 首屏第一行是事实句；有真实时长与字数才给，没有就不硬凑 */}
+        {showFactLine && <p className="pb-eyebrow">{latestStat}</p>}
         <h1 className="gen-lede">链接放这儿，笔记随后就到。</h1>
         <p className="gen-sub">
           书童把音视频读成两份文本：笔记，和去口水的书面原文。转写只在需要核对时才露脸。
         </p>
 
-        {/* 输入纸：全页唯一的实心按钮 */}
+        {/* 一级主链路置顶：输入纸是全页唯一的实心按钮 */}
         <div className="paper-input">
           <select
             value={platform}
@@ -424,7 +471,7 @@ const InboxPage: FC = () => {
                 ? '上传中，请稍候…'
                 : url
                   ? `已选择本地文件：${url}`
-                  : '本地视频：拖拽到这里，或点右侧选择文件，上传后自动填入链接栏'}
+                  : '本地音视频：拖拽到这里，或点右侧选择文件，上传后自动填入链接栏'}
             </span>
             <button
               type="button"
@@ -437,7 +484,7 @@ const InboxPage: FC = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/*"
+              accept="video/*,audio/*"
               className="hidden"
               onChange={e => {
                 const file = e.target.files?.[0]
@@ -464,106 +511,132 @@ const InboxPage: FC = () => {
             </button>
           </div>
         )}
-        {lastTaskId && (
-          <div className="notice info">
-            <span>已加入队列。进度在下面的「正在整理」里，也可以打开处理队列看完整阶段。</span>
-            <button
-              type="button"
-              className="pb-btn pb-btn-outline pb-btn-sm"
-              onClick={() => navigate('/queue')}
-            >
-              打开队列
-            </button>
-          </div>
-        )}
         {taskError && !tasks.length && (
           <div className="notice info">
             <span>{taskError}</span>
           </div>
         )}
 
-        {/* 读法一行：参数不铺开，点胶囊或「改」进抽屉 */}
+        {/* 读法一行：只读回显 + 单一入口；产物是常量，只在抽屉里说明 */}
         <div className="dufa-row">
-          <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            详略 <b>{noteDepth === 'brief' ? '简略' : '完整'}</b>
-          </button>
-          <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            模型 <b>{modelName || defaultModel?.model_name || '未配置'}</b>
-          </button>
-          <button type="button" className="pill" onClick={() => setDufaOpen(true)}>
-            产物 <b>总结笔记 + 书面原文</b>
-          </button>
+          <span className="dufa-summary">
+            <span>
+              详略 <b>{noteDepth === 'brief' ? '简略' : '完整'}</b>
+            </span>
+            <span className="sep">·</span>
+            <span>
+              模型 <b>{modelName || defaultModel?.model_name || '跟随默认'}</b>
+            </span>
+            {dufaChanged && <span className="dufa-changed">已改</span>}
+          </span>
           <button
             type="button"
             className="pb-btn pb-btn-quiet"
             onClick={() => setDufaOpen(true)}
           >
-            改
+            改读法 ▾
           </button>
         </div>
 
-        {/* 正在整理：状态与成果分开，任务不进笔记库 */}
-        <div className="section-head">
-          <h2>正在整理</h2>
-          <span className="pb-micro">状态与成果分开：任务不进笔记库</span>
-        </div>
-        {activeTasks.length === 0 ? (
-          <div className="idle-card">
-            <p className="pb-read">现在没有在读的内容。</p>
-            <p className="pb-caption">
-              粘贴链接，或在「平台」里选「本地视频」上传音视频，就能开始。笔记和原文会分开保存，转写默认不露脸。
-            </p>
-          </div>
-        ) : (
-          activeTasks.map(task => (
-            <TaskCard key={task.id} task={task} onOpenQueue={() => navigate('/queue')} />
-          ))
-        )}
-
-        {/* 需要处理：失败卡只说事实、原因、下一步；不出现朱线 */}
-        {failedTasks.length > 0 && (
-          <>
-            <div className="section-head">
-              <h2>需要处理</h2>
-              <span className="pb-micro">失败任务不进笔记库，可单独重试</span>
+        {/* 二级 · 贴边状态条：默认一行；无失败时左缘 1px 朱线按进度，有失败切砖红、无朱线 */}
+        {(hasActive || hasFail) && (
+          <div
+            className={`status-strip${hasFail ? ' has-fail' : ''}${!hasFail && firstPct !== null ? ' has-thread' : ''}`}
+            style={firstPct !== null ? ({ '--thread': `${firstPct}%` } as CSSProperties) : undefined}
+          >
+            <div className="status-line">
+              {hasActive && firstActive ? (
+                <span className="status-run">
+                  正在整理 {activeTasks.length} 条：
+                  <span className="status-msg">
+                    {humanStageText(firstActive)} · {latestEventText(firstActive)}
+                  </span>
+                </span>
+              ) : (
+                <span className="status-run">当前没有正在整理的任务</span>
+              )}
+              {hasFail && (
+                <span className="status-fail">
+                  <i className="ex">!</i>
+                  {failedTasks.length} 条没成功
+                </span>
+              )}
+              <button
+                type="button"
+                className="status-toggle"
+                aria-expanded={statusOpen}
+                aria-controls="statusDrawer"
+                onClick={() => setStatusOpen(v => !v)}
+              >
+                {statusOpen ? '收起状态详情 ▴' : '查看状态详情 ▾'}
+              </button>
             </div>
-            {failedTasks.map(task => (
-              <FailCard
-                key={task.id}
-                task={task}
-                onRetry={() => retryTask(task.id)}
-                onOpenQueue={() => navigate('/queue')}
-              />
-            ))}
-          </>
+            {statusOpen && (
+              <div className="status-drawer" id="statusDrawer">
+                {hasActive && (
+                  <>
+                    <p className="drawer-label">正在整理</p>
+                    {activeTasks.map(task => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        onOpenQueue={() => navigate('/queue')}
+                      />
+                    ))}
+                  </>
+                )}
+                {hasFail && (
+                  <>
+                    <p className="drawer-label" style={hasActive ? { marginTop: 24 } : undefined}>
+                      没成功的
+                    </p>
+                    <div className="fail-slot">
+                      {failedTasks.map(task => (
+                        <FailRow
+                          key={task.id}
+                          task={task}
+                          onRetry={() => retryTask(task.id)}
+                          onOpenQueue={() => navigate('/queue')}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
-        {/* 最近整理完的 */}
+        {/* 一级 · 最近整理完的：封面图 / 文字书封 + 时长 → 字数 */}
         <div className="section-head">
           <h2>最近整理完的</h2>
           <span className="pb-micro">按整理完的时间排</span>
         </div>
         {recentDocuments.length === 0 ? (
           <div className="idle-card">
-            <p className="pb-read">还没有笔记。0 篇。</p>
+            <p className="pb-prose">还没有笔记。0 篇。</p>
             <p className="pb-caption">贴一条链接，整理完成后会出现在这里。</p>
           </div>
         ) : (
           <>
             <div className="recent-grid">
-              {recentDocuments.map((doc, index) => (
+              {recentDocuments.map(doc => (
                 <button
                   key={doc.id}
                   type="button"
                   className="recent-card"
                   onClick={() => navigate(`/library/${doc.id}`)}
                 >
-                  <div className="thumb">
-                    <span className="idx">{String(index + 1).padStart(2, '0')}</span>
-                  </div>
+                  <NoteCover
+                    id={doc.id}
+                    title={doc.title}
+                    platform={doc.platform}
+                    duration={doc.duration}
+                    coverUrl={doc.coverUrl}
+                  />
                   <div className="recent-body">
                     <div className="tt">{doc.title}</div>
-                    <div className="st">{cardStat(doc)}</div>
+                    <div className="st">{cardStatText(doc)}</div>
                   </div>
                 </button>
               ))}
@@ -580,9 +653,9 @@ const InboxPage: FC = () => {
           </>
         )}
 
-        {/* 读法抽屉：只影响这一篇；留空的项跟随「设置」里的全局值 */}
+        {/* 读法抽屉：模型 / 详略 / 转写策略完整保留，产物是常量只在说明里出现 */}
         {dufaOpen && (
-          <div className="sheet">
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="读法">
             <div className="scrim" onClick={() => setDufaOpen(false)} />
             <div className="panel">
               <div className="panel-head">
@@ -620,7 +693,7 @@ const InboxPage: FC = () => {
               </div>
 
               <div className="sub-head">笔记详略</div>
-              <div className="choice-grid one">
+              <div className="choice-grid two">
                 {[
                   { value: 'brief' as NoteDepth, label: '简略', desc: '只留核心结论与关键步骤' },
                   { value: 'standard' as NoteDepth, label: '完整', desc: '保留论证、例子与操作步骤' },
@@ -650,7 +723,7 @@ const InboxPage: FC = () => {
 
               <div className="sheet-foot">
                 <span className="pb-caption">
-                  默认：完整 · 总结笔记与书面原文都生成并保存。
+                  默认：完整 · 跟随默认模型与全局转写策略。
                 </span>
                 <div className="flex items-center gap-3">
                   <button

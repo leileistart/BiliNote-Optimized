@@ -34,10 +34,10 @@ import {
 } from '@/services/capture'
 
 const STATUS_STYLE: Record<string, string> = {
-  SUCCESS: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  FAILED: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-  CANCELLED: 'bg-gray-200 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300',
-  INTERRUPTED: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  SUCCESS: 'pb-tag is-ok',
+  FAILED: 'pb-tag is-danger',
+  CANCELLED: 'pb-tag',
+  INTERRUPTED: 'pb-tag is-warn',
 }
 
 /** 纯本地生成二维码 SVG：不请求任何外网服务，链接里带 #t= 也不会上传到服务端 */
@@ -49,7 +49,7 @@ function qrSvg(value: string): string {
 }
 
 function statusClass(status: string): string {
-  return STATUS_STYLE[status] || 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
+  return STATUS_STYLE[status] || 'pb-tag'
 }
 
 function formatTime(value?: string | null): string {
@@ -287,7 +287,7 @@ export default function MobileCapturePage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-col gap-5 sm:flex-row">
-              <div className="bg-white mx-auto w-44 shrink-0 rounded-xl border p-2 sm:mx-0 [&_svg]:h-auto [&_svg]:w-full">
+              <div className="bg-[var(--pb-surface)] mx-auto w-44 shrink-0 rounded-[var(--pb-r-sm)] border border-[var(--pb-line)] p-2 sm:mx-0 [&_svg]:h-auto [&_svg]:w-full">
                 {qrMarkup ? (
                   <div dangerouslySetInnerHTML={{ __html: qrMarkup }} />
                 ) : (
@@ -452,7 +452,7 @@ export default function MobileCapturePage() {
                       </div>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${statusClass(item.status)}`}
+                      className={`shrink-0 ${statusClass(item.status)}`}
                     >
                       {item.status_label}
                     </span>

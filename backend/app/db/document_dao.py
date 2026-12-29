@@ -127,8 +127,11 @@ def _doc_to_dict(row: Document, relations: dict, include_content: bool = False) 
         "note_depth": row.note_depth,
         "tags": rel["tags"],
         "collections": rel["collections"],
-        "has_verbatim": bool((row.verbatim_content or "").strip()),
+        "has_verbatim": bool((row.verbatim_content or "").strip())
+        or row.verbatim_status in ("ok", "partial"),
         "verbatim_status": row.verbatim_status,
+        # 列表页不下发整篇正文，但要给卡片「时长 → 字数」与统计行一个真实字数
+        "char_count": len(re.sub(r"\s+", "", row.content or "")),
         "created_at": _dt_iso(row.created_at),
         "updated_at": _dt_iso(row.updated_at),
     }

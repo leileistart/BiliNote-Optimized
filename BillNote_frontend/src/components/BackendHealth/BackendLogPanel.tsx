@@ -68,14 +68,14 @@ const BackendLogPanel = ({ status, exitCode, logs, health, onRestart, onCopyLogs
 
         <div className="flex items-center gap-2 border-b px-4 py-2">
           <button
-            className="rounded bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+            className="pb-btn pb-btn-solid pb-btn-sm"
             disabled={restarting}
             onClick={handleRestart}
           >
             {restarting ? '重启中…' : '重启后端'}
           </button>
           <button
-            className="rounded bg-muted px-3 py-1 text-sm text-muted-foreground hover:bg-accent"
+            className="pb-btn pb-btn-outline pb-btn-sm"
             onClick={handleCopy}
           >
             {copied ? '已复制 ✓' : '复制日志'}

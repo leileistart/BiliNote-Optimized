@@ -245,3 +245,59 @@ def test_task_deleted_by_video_cleanup_helpers():
         assert db.query(Task).filter(Task.video_id == "bv1").count() == 0
     finally:
         db.close()
+
+
+def test_task_list_overlays_status_file_fields(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTE_OUTPUT_DIR", str(tmp_path))
+    task_dao.create_task("t-ov", "bv-ov", "bilibili", params=_params(), title="字幕视频")
+    (tmp_path / "t-ov.status.json").write_text(
+        json.dumps(
+            {
+                "status": "SUMMARIZING",
+                "sub": "VERBATIM_CLEANING",
+                "message": "正在按块整理书面原文",
+                "progress": 40,
+                "events": [
+                    {"ts": "2026-12-29T12:00:00", "level": "progress", "sub": "VERBATIM_CLEANING", "message": "正在整理书面原文（2/5 块）"}
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    resp = client.get("/api/tasks", params={"page": 1, "page_size": 20})
+    body = resp.json()
+    assert body["code"] == 0
+    item = next(x for x in body["data"]["items"] if x["task_id"] == "t-ov")
+    assert item["sub"] == "VERBATIM_CLEANING"
+    assert item["message"] == "正在按块整理书面原文"
+    assert item["progress"] == 40
+    assert item["events"][-1]["message"] == "正在整理书面原文（2/5 块）"
+
+
+def test_task_list_overlays_status_file_fields(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTE_OUTPUT_DIR", str(tmp_path))
+    task_dao.create_task("t-ov", "bv-ov", "bilibili", params=_params(), title="字幕视频")
+    (tmp_path / "t-ov.status.json").write_text(
+        json.dumps(
+            {
+                "status": "SUMMARIZING",
+                "sub": "VERBATIM_CLEANING",
+                "message": "正在按块整理书面原文",
+                "progress": 40,
+                "events": [
+                    {"ts": "2026-12-29T12:00:00", "level": "progress", "sub": "VERBATIM_CLEANING", "message": "正在整理书面原文（2/5 块）"}
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    resp = client.get("/api/tasks", params={"page": 1, "page_size": 20})
+    body = resp.json()
+    assert body["code"] == 0
+    item = next(x for x in body["data"]["items"] if x["task_id"] == "t-ov")
+    assert item["sub"] == "VERBATIM_CLEANING"
+    assert item["message"] == "正在按块整理书面原文"
+    assert item["progress"] == 40
+    assert item["events"][-1]["message"] == "正在整理书面原文（2/5 块）"

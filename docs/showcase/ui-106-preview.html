@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>书童 Pageboy · 1.0.6 全页确认稿（可交互）</title>
+<style>
+:root{
+  --pb-bg:#F6F4EF; --pb-surface:#FCFBF7; --pb-surface-2:#F1EEE6; --pb-surface-3:#EAE6DB;
+  --pb-line:#DCD6C9; --pb-line-2:#CFC8B8; --pb-fg:#23221E; --pb-fg-2:#55524A;
+  --pb-muted:#6E695E; --pb-ink:#26251F; --pb-ink-fg:#FAF8F2;
+  --pb-accent:#A8442A; --pb-accent-soft:#F3E4DC; --pb-ok:#4F6B4F; --pb-ok-soft:#E8EFE6;
+  --pb-warn:#8A6A2F; --pb-warn-soft:#F4EBDC; --pb-danger:#9C3A32; --pb-danger-soft:#F6E7E4;
+  --pb-info:#3D5A73; --pb-info-soft:#E6ECF1;
+  --pb-control-line:#938B79; --pb-cover-aux:#5C574C;
+  --pb-ctrl-h:36px; --pb-ctrl-h-sm:32px;
+  --pb-sans:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --pb-serif:"Pageboy Serif","Source Han Serif SC","Songti SC","Noto Serif CJK SC",serif;
+  --pb-mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+  --pb-shadow:0 8px 24px -12px rgba(35,34,30,.28);
+}
+body[data-theme="night"]{
+  --pb-bg:#141310; --pb-surface:#1C1B17; --pb-surface-2:#232219; --pb-surface-3:#2A2820;
+  --pb-line:#2C2A24; --pb-line-2:#39362D; --pb-fg:#E9E5DA; --pb-fg-2:#B4AFA2;
+  --pb-muted:#8A8477; --pb-ink:#E9E5DA; --pb-ink-fg:#191813;
+  --pb-accent:#C9704F; --pb-accent-soft:#33231C; --pb-ok:#8AA183; --pb-ok-soft:#1E2620;
+  --pb-warn:#C0A168; --pb-warn-soft:#2A2418; --pb-danger:#CE7C72; --pb-danger-soft:#2C1E1B;
+  --pb-info:#7E9BB4; --pb-info-soft:#1D242B;
+  --pb-control-line:#6B6659; --pb-cover-aux:#A8A294;
+  --pb-shadow:0 8px 24px -12px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--pb-bg);color:var(--pb-fg);font:400 14px/1.7 var(--pb-sans);transition:background .22s,color .22s}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--pb-accent);outline-offset:2px}
+.btn:active,.radio-pill button:active,.filter button:active,.tabs3 button:active,.seg button:active,.act-btn:active{transform:translateY(1px)}
+a{color:var(--pb-accent);text-decoration:none}
+.serif{font-family:var(--pb-serif)}
+.mono{font-family:var(--pb-mono)}
+.hint{font-size:12px;color:var(--pb-muted);line-height:1.7}
+.soft{color:var(--pb-fg-2)}
+
+/* 顶栏：内层与正文同宽对齐；印章按 Logo 品牌资产豁免朱砂底 */
+.topbar{position:sticky;top:0;z-index:40;height:56px;background:var(--pb-bg);border-bottom:1px solid var(--pb-line)}
+.topbar-in{max-width:1080px;margin:0 auto;padding:0 32px;height:100%;display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:baseline;gap:9px;font:600 19px/1 var(--pb-serif);letter-spacing:.08em;white-space:nowrap}
+.brand-latin{font:400 10px/1 var(--pb-sans);letter-spacing:.3em;text-transform:uppercase;color:var(--pb-muted)}
+.seal{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;background:var(--pb-accent);color:var(--pb-ink-fg);font:600 14px/1 var(--pb-serif);border-radius:2px;transform:translateY(3px)}
+.ver-tag{font:400 11px/1 var(--pb-mono);color:var(--pb-muted);border:1px solid var(--pb-line);padding:4px 7px;border-radius:4px;white-space:nowrap}
+.nav{display:flex;align-items:stretch;gap:4px;height:100%;margin-left:4px}
+.nav button{position:relative;background:none;border:0;padding:0 16px;color:var(--pb-muted);font-size:14px;white-space:nowrap}
+.nav button:hover{color:var(--pb-fg)}
+.nav button[aria-selected="true"]{color:var(--pb-fg);font-weight:600}
+.nav button[aria-selected="true"]::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:1px;background:var(--pb-ink)}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.btn{height:var(--pb-ctrl-h);display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--pb-control-line);background:var(--pb-surface);color:var(--pb-fg);padding:0 13px;border-radius:4px;font-size:13px;line-height:1;transition:border-color .15s,background .15s;white-space:nowrap}
+.btn:hover{border-color:var(--pb-ink);color:var(--pb-fg)}
+.btn.primary{background:var(--pb-ink);color:var(--pb-ink-fg);border-color:var(--pb-ink)}
+.btn.primary:hover{opacity:.9;color:var(--pb-ink-fg)}
+.btn.quiet{background:transparent;border-color:transparent;color:var(--pb-muted)}
+.btn.quiet:hover{color:var(--pb-fg);border-color:var(--pb-line)}
+.btn.sm{height:var(--pb-ctrl-h-sm);padding:0 10px;font-size:12px}
+
+/* 统一分段控件族：36px 高 / 13px 字 / 4px 圆角 */
+.radio-pill,.seg,.filter,.tabs3{height:var(--pb-ctrl-h);display:inline-flex;align-items:center;border:1px solid var(--pb-control-line);border-radius:4px;overflow:hidden;background:var(--pb-surface)}
+.radio-pill button,.seg button,.filter button,.tabs3 button{height:100%;border:0;background:none;padding:0 14px;font-size:13px;line-height:1;color:var(--pb-muted);white-space:nowrap}
+.radio-pill button+button,.seg button+button,.filter button+button,.tabs3 button+button{border-left:1px solid var(--pb-line-2)}
+.radio-pill button[aria-pressed="true"],.seg button[aria-pressed="true"],.filter button[aria-pressed="true"],.tabs3 button[aria-pressed="true"]{background:var(--pb-ink);color:var(--pb-ink-fg)}
+
+.wrap{max-width:1080px;margin:0 auto;padding:0 32px 120px}
+.view{display:none}.view.on{display:block}
+.page-head{padding:38px 0 22px;border-bottom:1px solid var(--pb-line);position:relative}
+.page-head::after{content:"";position:absolute;left:0;bottom:-1px;width:48px;height:2px;background:var(--pb-ink)}
+.eyebrow{font:400 11px/1 var(--pb-mono);letter-spacing:.18em;color:var(--pb-muted);margin-bottom:12px}
+h1{font:600 30px/1.35 var(--pb-serif);margin:0 0 8px;letter-spacing:.02em}
+h2{font:600 18px/1.5 var(--pb-serif);margin:0 0 4px}
+.lead{color:var(--pb-fg-2);margin:0;font-size:13.5px;max-width:760px}
+
+/* ===== 二级 · 贴边状态条：无失败时 1px 朱线按进度；有失败时整条砖红，二者不同屏 ===== */
+.status-strip{position:relative;margin-top:24px;border:1px solid var(--pb-line-2);border-radius:4px;background:var(--pb-surface)}
+.status-strip:not(.has-fail)::before{content:"";position:absolute;left:0;top:0;width:1px;height:var(--thread,20%);background:var(--pb-accent)}
+.status-strip.has-fail{border-left:1px solid var(--pb-danger)}
+.status-line{display:flex;align-items:center;gap:14px;min-height:42px;padding:8px 20px;flex-wrap:wrap}
+.status-run{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--pb-fg);min-width:0}
+.status-fail{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--pb-danger)}
+.status-fail .ex{width:17px;height:17px;border-radius:50%;background:var(--pb-danger-soft);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;flex:0 0 auto}
+.status-msg{color:var(--pb-fg-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:460px}
+.status-toggle{margin-left:auto;background:none;border:0;color:var(--pb-muted);font-size:12px;white-space:nowrap;padding:6px 8px;margin-top:-6px;margin-bottom:-6px;margin-right:-8px;min-height:var(--pb-ctrl-h-sm)}
+.status-toggle:hover{color:var(--pb-fg)}
+.status-drawer{display:none;border-top:1px solid var(--pb-line);padding:20px;background:var(--pb-surface-2)}
+.status-strip.open .status-drawer{display:block}
+.drawer-label{font:400 11px/1 var(--pb-mono);letter-spacing:.14em;color:var(--pb-muted);margin:0 0 10px}
+.drawer-label+.fail-slot{margin-bottom:24px}
+
+/* 失败：一行摘要，详情按需展开；砖红同色系，不与朱砂同屏 */
+.fail-slot{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);overflow:hidden}
+.fail-row{position:relative;display:flex;align-items:center;gap:11px;min-height:46px;padding:7px 14px 7px 16px}
+.fail-row+.fail-row{border-top:1px solid var(--pb-line)}
+.fail-row::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--pb-danger)}
+.fail-mark{width:17px;height:17px;border-radius:50%;background:var(--pb-danger-soft);color:var(--pb-danger);display:inline-flex;align-items:center;justify-content:center;font:600 11px/1 var(--pb-sans);flex:0 0 auto}
+.fail-sum{min-width:0;flex:1;display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.fail-sum .ft{font-weight:600;font-size:13px;white-space:nowrap}
+.fail-sum .fr{font-size:12.5px;color:var(--pb-fg-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:460px}
+.fail-ops{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.fail-more{display:none;padding:0 16px 14px;border-top:1px solid var(--pb-line);background:var(--pb-surface-2)}
+.fail-row.open .fail-more{display:block}
+.fail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;padding-top:12px}
+.fail-sec .lb{font-size:10.5px;letter-spacing:.12em;color:var(--pb-muted);margin-bottom:3px}
+.fail-sec p{margin:0;font-size:12.5px;line-height:1.65;color:var(--pb-fg)}
+.fail-sec code{font:400 11px/1 var(--pb-mono);color:var(--pb-danger);background:var(--pb-danger-soft);padding:2px 5px;border-radius:2px}
+.fail-foot{margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* 五步人话进度：无假百分比，圆点 + 人话 */
+.task-card{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);padding:15px 18px}
+.task-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.task-title{font:600 14px/1.5 var(--pb-serif)}
+.task-stage{font:400 11.5px/1 var(--pb-mono);color:var(--pb-fg-2)}
+.task-now{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.task-now .msg{font-size:12.5px;color:var(--pb-fg-2)}
+.task-now .wait{margin-left:auto;font:400 11px/1 var(--pb-mono);color:var(--pb-muted)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:14px;border-top:1px solid var(--pb-line);padding-top:12px}
+.step{position:relative;text-align:left;background:none;border:0;padding:6px 10px 6px 0;min-width:0;min-height:var(--pb-ctrl-h)}
+.step+.step{padding-left:12px}
+.step+.step::before{content:"";position:absolute;left:0;top:10px;height:1px;width:12px;background:var(--pb-line)}
+.step[data-state="done"]+.step::before,.step[data-state="now"]+.step::before{background:var(--pb-ink)}
+.step .dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1px solid var(--pb-line-2);background:var(--pb-surface);margin-right:6px;vertical-align:1px}
+.step[data-state="done"] .dot{background:var(--pb-ok);border-color:var(--pb-ok)}
+.step[data-state="now"] .dot{background:var(--pb-ink);border-color:var(--pb-ink);box-shadow:0 0 0 3px var(--pb-surface-3)}
+.step .sl{font-size:12px;color:var(--pb-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step[data-state="now"] .sl{color:var(--pb-fg);font-weight:600}
+.step[data-state="done"] .sl{color:var(--pb-fg-2)}
+.step-detail{margin-top:10px;padding:9px 12px;border:1px solid var(--pb-line);border-left:2px solid var(--pb-ink);background:var(--pb-surface);border-radius:0 3px 3px 0;font-size:12px;color:var(--pb-fg-2);line-height:1.7}
+.step-detail strong{color:var(--pb-fg)}
+.task-log{margin-top:10px;border-top:1px solid var(--pb-line);padding-top:8px}
+.task-log summary{cursor:pointer;font-size:12px;color:var(--pb-muted);list-style:none;display:flex;align-items:center;gap:6px;min-height:var(--pb-ctrl-h-sm);padding:6px 0}
+.task-log summary::-webkit-details-marker{display:none}
+.task-log summary::before{content:"▸";color:var(--pb-fg-2)}
+.task-log[open] summary::before{content:"▾"}
+.log-body{margin-top:8px;background:var(--pb-surface);border:1px solid var(--pb-line);border-radius:4px;padding:8px 11px;font:400 11px/1.85 var(--pb-mono);color:var(--pb-fg-2);max-height:120px;overflow:auto}
+
+/* ===== 一级 · 主链路 ===== */
+.primary{margin-top:24px}
+.primary-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.primary-title{font:600 16px/1.4 var(--pb-serif)}
+.paper-input{border:1px solid var(--pb-control-line);border-radius:4px;background:var(--pb-surface);padding:18px 20px;transition:border-color .15s}
+.paper-input:focus-within{border-color:var(--pb-ink)}
+.paper-input.dragover{border-color:var(--pb-ink);background:var(--pb-surface-2)}
+.paper-input textarea{width:100%;min-height:60px;resize:vertical;border:0;background:none;outline:none;font:400 16px/1.9 var(--pb-sans);color:var(--pb-fg)}
+.paper-input textarea::placeholder{color:var(--pb-muted)}
+.pi-head{display:flex;align-items:center;gap:0;border-bottom:1px solid var(--pb-line);margin-bottom:10px;padding-bottom:10px}
+.pi-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--pb-line);padding-top:12px;margin-top:8px;flex-wrap:wrap}
+.produce-note{font-size:12px;color:var(--pb-ok);display:flex;align-items:center;gap:6px}
+
+/* 最近整理完的 */
+.recent-sec{margin-top:32px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.sec-title{font:600 16px/1.4 var(--pb-serif)}
+.sec-meta{font-size:12px;color:var(--pb-muted)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.ncard{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);overflow:hidden;text-align:left;padding:0;transition:border-color .15s;display:flex;flex-direction:column}
+.ncard:hover{border-color:var(--pb-ink)}
+.ncard .body{padding:12px;flex:1;display:flex;flex-direction:column}
+.ncard .tt{font:500 13px/1.55 var(--pb-sans);color:var(--pb-fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:40px}
+.ncard .st{margin-top:auto;padding-top:8px;font:400 11px/1 var(--pb-mono);color:var(--pb-muted);display:flex;justify-content:space-between;gap:6px}
+.ncard .st .chars{color:var(--pb-ok)}
+
+/* 封面组件 */
+.thumb{position:relative;aspect-ratio:16/10;overflow:hidden;border-bottom:1px solid var(--pb-line);background:var(--pb-surface-2)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+body[data-theme="night"] .thumb img{filter:brightness(.82) saturate(.88)}
+.thumb .pf{position:absolute;left:8px;top:8px;padding:1px 7px;border-radius:2px;background:rgba(20,19,16,.62);color:#FAF8F2;font-size:10px;letter-spacing:.06em}
+.thumb .dur{position:absolute;right:8px;bottom:8px;padding:1px 6px;border-radius:2px;background:rgba(20,19,16,.66);color:#FAF8F2;font:400 10.5px/1.5 var(--pb-mono)}
+.bookcover{position:relative;width:100%;height:100%;padding:16px 16px 13px 20px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.bookcover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--pb-ink)}
+.bookcover::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(35,34,30,.04) 0 1px,transparent 1px 15px);pointer-events:none}
+.bookcover .bc-tag{font:400 10px/1 var(--pb-mono);letter-spacing:.14em;color:var(--pb-cover-aux)}
+.bookcover .bc-title{position:relative;z-index:1;font:600 16px/1.42 var(--pb-serif);color:var(--pb-fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bookcover .bc-foot{display:flex;align-items:center;justify-content:space-between;font:400 10.5px/1 var(--pb-mono);color:var(--pb-cover-aux);position:relative;z-index:1}
+.abstract{position:relative;width:100%;height:100%;padding:14px 15px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.abstract::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(35,34,30,.055) 0 1px,transparent 1px 15px);pointer-events:none}
+body[data-theme="night"] .bookcover::after,body[data-theme="night"] .abstract::after{background:repeating-linear-gradient(90deg,rgba(233,229,218,.05) 0 1px,transparent 1px 15px)}
+.abstract .idx{font:600 38px/1 var(--pb-serif);color:color-mix(in srgb,var(--pb-fg) 18%,transparent);position:relative;z-index:1}
+.abstract .cap{position:relative;z-index:1;font:400 10px/1 var(--pb-mono);color:var(--pb-cover-aux)}
+.abstract .dur{position:absolute;right:9px;bottom:9px;background:var(--pb-surface);border:1px solid var(--pb-line);padding:1px 5px;border-radius:2px;font:400 10px/1.5 var(--pb-mono);color:var(--pb-fg-2);z-index:2}
+.tone-a{background:linear-gradient(155deg,#EAE4D5,#D8CEBA)}
+.tone-b{background:linear-gradient(155deg,#E3E6DC,#CAD1C2)}
+.tone-c{background:linear-gradient(155deg,#EFE3D8,#DCC7B7)}
+.tone-d{background:linear-gradient(155deg,#E6E0D5,#CFC3B4)}
+.tone-e{background:linear-gradient(155deg,#DDDCCB,#C4BEAB)}
+.tone-f{background:linear-gradient(155deg,#EAE1D4,#D2C2AF)}
+body[data-theme="night"] .tone-a{background:linear-gradient(155deg,#2B2922,#24221B)}
+body[data-theme="night"] .tone-b{background:linear-gradient(155deg,#252B26,#1F2420)}
+body[data-theme="night"] .tone-c{background:linear-gradient(155deg,#302720,#28211B)}
+body[data-theme="night"] .tone-d{background:linear-gradient(155deg,#2B2722,#231F1B)}
+body[data-theme="night"] .tone-e{background:linear-gradient(155deg,#272720,#202018)}
+body[data-theme="night"] .tone-f{background:linear-gradient(155deg,#2E2820,#262119)}
+
+/* 评审工具：默认收起，上线移除 */
+.review-tools{margin-top:32px;border:1px dashed var(--pb-line-2);border-radius:4px;background:var(--pb-surface-2)}
+.review-tools summary{cursor:pointer;padding:0 20px;min-height:var(--pb-ctrl-h);font:400 12px/1.4 var(--pb-mono);color:var(--pb-muted);list-style:none;display:flex;align-items:center;justify-content:space-between}
+.review-tools summary::-webkit-details-marker{display:none}
+.review-tools summary::after{content:"展开 ▾"}
+.review-tools[open] summary::after{content:"收起 ▴"}
+.review-body{border-top:1px solid var(--pb-line);padding:20px}
+.review-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--pb-fg-2)}
+.old-fail{border:1px solid var(--pb-line);border-left:1px solid var(--pb-danger);border-radius:0 4px 4px 0;padding:14px 20px;background:var(--pb-surface);margin-bottom:10px}
+.old-fail h4{font:600 17px/1.4 var(--pb-serif);margin:0 0 6px}
+.old-fail .bad{display:inline-flex;align-items:center;height:var(--pb-ctrl-h);margin-top:10px;padding:0 11px;border:1px solid var(--pb-danger);background:var(--pb-danger-soft);color:var(--pb-danger);border-radius:4px;font-size:12px}
+.title-lab{margin-top:10px;border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);padding:16px 20px}
+.title-lab .lab-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}
+.title-lab label{display:block;font-size:12px;letter-spacing:.08em;color:var(--pb-muted);margin-bottom:5px}
+.title-lab input{width:100%;height:var(--pb-ctrl-h);border:1px solid var(--pb-control-line);background:var(--pb-surface-2);border-radius:4px;padding:0 11px;font-size:13px;outline:none}
+.lab-out{border:1px solid var(--pb-line);border-left:2px solid var(--pb-ink);background:var(--pb-surface-2);padding:8px 11px;border-radius:0 4px 4px 0;font:600 14px/1.5 var(--pb-serif)}
+.lab-rule{margin-top:7px;font-size:12px;color:var(--pb-muted)}
+
+/* 笔记库：同排控件统一 36px 高 */
+.lib-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}
+.search{flex:1;min-width:220px;height:var(--pb-ctrl-h);border:1px solid var(--pb-control-line);background:var(--pb-surface);border-radius:4px;padding:0 12px;outline:none;font-size:13px;line-height:1}
+.search:focus{border-color:var(--pb-ink)}
+.lib-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.lib-stats{display:flex;gap:18px;flex-wrap:wrap;font:400 12px/1 var(--pb-mono);color:var(--pb-muted);margin-top:14px}
+.lib-stats b{color:var(--pb-fg);font-weight:600}
+.sel{height:var(--pb-ctrl-h);border:1px solid var(--pb-control-line);background:var(--pb-surface);border-radius:4px;padding:0 10px;font-size:13px;color:var(--pb-fg);outline:none;white-space:nowrap}
+.sel:focus{border-color:var(--pb-ink)}
+.lib-group{margin-top:24px}
+.lib-group .gh{display:flex;align-items:baseline;gap:10px;margin-bottom:2px}
+.lib-group .gh h3{font:600 15px/1.5 var(--pb-serif);margin:0}
+.lib-group .gh span{font:400 11px/1 var(--pb-mono);color:var(--pb-muted)}
+.libcard{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);overflow:hidden;display:flex;flex-direction:column}
+.libcard .ncard{border:0;border-radius:0;width:100%}
+.libcard .acts{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px;border-top:1px solid var(--pb-line);background:var(--pb-surface-2)}
+.libcard .acts .who{font:400 11px/1 var(--pb-mono);color:var(--pb-muted)}
+.act-btn{height:var(--pb-ctrl-h-sm);display:inline-flex;align-items:center;border:0;background:none;padding:0 8px;font-size:12px;color:var(--pb-muted);border-radius:4px}
+.act-btn:hover{color:var(--pb-fg);background:var(--pb-surface-3)}
+.act-btn.on{color:var(--pb-fg);font-weight:600}
+.pf-select{height:var(--pb-ctrl-h);border:0;border-right:1px solid var(--pb-line-2);background:var(--pb-surface);color:var(--pb-fg);padding:0 12px;font-size:13px;outline:none;max-width:150px}
+#linkInput{height:var(--pb-ctrl-h);min-height:var(--pb-ctrl-h);padding:0 12px;font-size:16px}
+.file-pick{display:flex;align-items:center;gap:10px;margin-top:10px}
+.file-pick input[type="file"]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#fileHint{font-size:12px;color:var(--pb-muted)}
+
+/* 读法一行：只读状态回显 + 单一入口；模型选择与转写策略完整保留在抽屉 */
+.dufa-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:14px}
+.dufa-summary{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--pb-muted)}
+.dufa-summary b{font-weight:600;color:var(--pb-fg-2)}
+.dufa-summary .sep{color:var(--pb-line-2)}
+.dufa-changed{font-size:11px;padding:1px 6px;border:1px solid var(--pb-control-line);border-radius:4px;color:var(--pb-fg-2)}
+.dufa-changed[hidden]{display:none}
+.dufa-drawer{width:min(540px,100%);max-height:86vh;overflow:auto;background:var(--pb-surface);border:1px solid var(--pb-control-line);border-radius:4px;box-shadow:var(--pb-shadow)}
+.dufa-drawer .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px;border-bottom:1px solid var(--pb-line)}
+.dufa-drawer .hd h3{font:600 18px/1.4 var(--pb-serif);margin:0 0 3px}
+.dufa-drawer .bd{padding:20px}
+.dufa-drawer .sub{font:600 13px/1.5 var(--pb-sans);margin:14px 0 7px;color:var(--pb-fg)}
+.dufa-drawer .sub:first-child{margin-top:0}
+.dufa-drawer select{width:100%;height:var(--pb-ctrl-h);border:1px solid var(--pb-control-line);background:var(--pb-surface);border-radius:4px;padding:0 10px;font-size:13px;outline:none}
+.dufa-drawer .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid var(--pb-line);flex-wrap:wrap}
+.support{margin:10px 0 0;font-size:12px;color:var(--pb-muted)}
+
+/* 设置页 */
+.set-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;margin-top:24px}
+.set-nav{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);padding:8px}
+.set-nav button{display:flex;align-items:center;width:100%;height:var(--pb-ctrl-h);text-align:left;border:0;background:none;padding:0 12px;border-radius:4px;font-size:13px;color:var(--pb-fg-2)}
+.set-nav button:hover{background:var(--pb-surface-2)}
+.set-nav button.on{background:var(--pb-surface-3);color:var(--pb-fg);font-weight:600;box-shadow:inset 2px 0 0 var(--pb-ink)}
+.set-pane{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface);padding:20px}
+.compare-cards{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 24px}
+.compare-cards .cc{border:1px solid var(--pb-line);background:var(--pb-surface-2);border-radius:4px;padding:13px 15px}
+.compare-cards .cc h4{margin:0 0 6px;font:600 14px/1.4 var(--pb-serif)}
+.compare-cards .cc p{margin:0;font-size:12px;color:var(--pb-fg-2);line-height:1.65}
+.engine-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 20px}
+.engine{border:1px solid var(--pb-line);border-radius:4px;background:var(--pb-surface-2);padding:11px 12px;text-align:left}
+.engine:hover{border-color:var(--pb-ink)}
+.engine.on{border-color:var(--pb-ink);background:var(--pb-surface-3);box-shadow:inset 0 -2px 0 var(--pb-ink)}
+.engine .en{font-weight:600;font-size:13px;display:block}
+.engine .ed{font-size:12px;color:var(--pb-muted);display:block;margin-top:2px}
+.form-row{margin-bottom:14px}
+.form-row label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.form-row input{width:100%;height:var(--pb-ctrl-h);border:1px solid var(--pb-control-line);background:var(--pb-surface);border-radius:4px;padding:0 11px;font-size:13px;outline:none}
+.form-row input:focus{border-color:var(--pb-ink)}
+.form-row .fh{font-size:12px;color:var(--pb-muted);margin-top:4px}
+.form-row.err input{border-color:var(--pb-danger)}
+.form-row .fe{font-size:12px;color:var(--pb-danger);margin-top:5px;display:none}
+.form-row.err .fe{display:block}
+.pwd{position:relative}.pwd input{padding-right:62px}
+.pwd .eye{position:absolute;right:2px;top:2px;height:var(--pb-ctrl-h-sm);display:inline-flex;align-items:center;border:0;background:none;color:var(--pb-muted);font-size:12px;padding:0 8px;border-radius:4px}
+.form-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.tutorial{margin-top:24px;border-top:1px solid var(--pb-line);padding-top:16px}
+.tutorial h4{margin:0 0 10px;font:600 14px/1.4 var(--pb-serif)}
+.tutorial ol{margin:0;padding-left:20px;font-size:13px;color:var(--pb-fg-2);line-height:1.9}
+.note-box{border:1px solid var(--pb-info);background:var(--pb-info-soft);border-radius:4px;padding:12px 14px;font-size:13px;color:var(--pb-fg-2);line-height:1.75}
+.note-box b{color:var(--pb-info)}
+.test-out{margin-top:10px;font-size:12px;display:none;padding:7px 10px;border-radius:4px}
+.test-out.on{display:block}
+
+/* 弹层、toast（任务坞已撤掉，状态只在主链路贴边一行） */
+.mask{position:fixed;inset:0;background:rgba(20,19,16,.42);z-index:60;display:none;align-items:center;justify-content:center;padding:24px}
+.mask.on{display:flex}
+.modal{width:min(760px,100%);max-height:86vh;overflow:auto;background:var(--pb-surface);border:1px solid var(--pb-control-line);border-radius:4px;box-shadow:var(--pb-shadow)}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px;border-bottom:1px solid var(--pb-line)}
+.modal-head h3{font:600 20px/1.45 var(--pb-serif);margin:0 0 5px}
+.modal-body{padding:20px}
+.modal-cover{max-width:340px;margin-bottom:16px;border:1px solid var(--pb-line);border-radius:4px;overflow:hidden}
+.tabs3 button:disabled{opacity:.42;cursor:not-allowed}
+.modal-prose{font-size:13.5px;line-height:1.85;color:var(--pb-fg-2)}
+.modal-prose p{margin:0 0 11px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);z-index:80;background:var(--pb-ink);color:var(--pb-ink-fg);padding:9px 18px;border-radius:4px;font-size:13px;opacity:0;pointer-events:none;transition:.22s;box-shadow:var(--pb-shadow)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:900px){
+  .topbar-in{padding:0 16px;gap:12px}.wrap{padding:0 16px 110px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lib-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .set-layout{grid-template-columns:1fr}.engine-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .steps{grid-template-columns:repeat(5,minmax(76px,1fr));overflow-x:auto}.title-lab .lab-grid,.compare-cards,.fail-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body data-theme="day">
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="seal">童</span><span>书童</span><span class="brand-latin">Pageboy</span></div>
+    <span class="ver-tag">静态确认稿 · 演示数据</span>
+    <nav class="nav" role="tablist">
+      <button type="button" role="tab" data-view="gen" aria-selected="true" aria-controls="view-gen">生成</button>
+      <button type="button" role="tab" data-view="lib" aria-selected="false" aria-controls="view-lib">笔记库</button>
+      <button type="button" role="tab" data-view="set" aria-selected="false" aria-controls="view-set">设置</button>
+    </nav>
+    <div class="top-actions"><button class="btn sm" id="themeBtn" type="button">切换夜读</button></div>
+  </div>
+</div>
+
+<div class="wrap">
+
+<!-- ================= 生成页：一级主链路优先 ================= -->
+<section class="view on" id="view-gen">
+  <div class="page-head">
+    <div class="eyebrow mono">05:27 → 1,294 字</div>
+    <h1>链接放这儿，笔记随后就到。</h1>
+    <p class="lead">书童把音视频读成两份文本：笔记，和去口水的书面原文。转写只在需要核对时才露脸。</p>
+  </div>
+
+  <!-- 一级 · 主链路：放链接（平台选择 + 唯一实心按钮，与已上线一致） -->
+  <div class="primary">
+    <div class="paper-input" id="paperInput">
+      <div class="pi-head">
+        <select class="pf-select" id="srcPlatform" aria-label="平台">
+          <option value="bilibili">哔哩哔哩</option>
+          <option value="youtube">YouTube</option>
+          <option value="douyin">抖音</option>
+          <option value="kuaishou">快手</option>
+          <option value="xiaohongshu">小红书</option>
+          <option value="xiaoyuzhou">小宇宙</option>
+          <option value="local">本地视频</option>
+        </select>
+        <textarea id="linkInput" style="border:0" placeholder="粘贴视频、图文、播客链接，或整段分享文案"></textarea>
+        <button class="btn primary" id="startBtn" type="button">开始读</button>
+      </div>
+      <div class="file-pick">
+        <button class="btn sm" id="pickFileBtn" type="button">选择本地文件</button>
+        <input type="file" id="localFile" accept="video/*,audio/*">
+        <span id="fileHint">也可以把本地音视频直接拖进上方输入框</span>
+      </div>
+    </div>
+    <p class="support">支持 B 站 / YouTube / 抖音 / 快手 / 小红书 / 小宇宙播客 / 本地音视频</p>
+
+    <!-- 读法一行：只读回显 + 单一入口；点「改读法」进抽屉改模型/详略/转写策略 -->
+    <div class="dufa-row">
+      <div class="dufa-summary">详略 <b id="pillDepth">完整</b><span class="sep">·</span>模型 <b id="pillModel">跟随默认（deepseek-chat）</b><span class="dufa-changed" id="dufaChanged" hidden>已改</span></div>
+      <button type="button" class="btn quiet" data-open-dufa>改读法 ▾</button>
+    </div>
+  </div>
+
+  <!-- 二级 · 贴边状态条（放在主链路下方；默认一行，点开才见三级详情） -->
+  <div class="status-strip has-fail" id="statusStrip">
+    <div class="status-line">
+      <span class="status-run">正在整理 1 条：<span class="status-msg" id="stripRun">找字幕或取视频 · 已抓到平台字幕</span></span>
+      <span class="status-fail" id="stripFail"><i class="ex">!</i><span id="stripFailCount">2 条没成功</span></span>
+      <button class="status-toggle" id="statusToggle" type="button" aria-expanded="false" aria-controls="statusDrawer">查看状态详情 ▾</button>
+    </div>
+    <div class="status-drawer" id="statusDrawer">
+      <div class="drawer-label">正在整理</div>
+      <div class="task-card" id="taskCard">
+        <div class="task-top">
+          <div class="task-title">一口气讲透黄金的价值逻辑</div>
+          <div class="task-stage" id="taskStage">第 1 / 5 步 · 找字幕或取视频</div>
+        </div>
+        <div class="task-now">
+          <span class="msg" id="taskMsg">已抓到平台字幕，跳过下载音频，省了一步</span>
+          <span class="wait" id="taskWait">已等待 00:18</span>
+        </div>
+        <div class="steps" id="steps"></div>
+        <div class="step-detail" id="stepDetail"></div>
+        <details class="task-log">
+          <summary>执行日志</summary>
+          <div class="log-body" id="logBody"></div>
+        </details>
+      </div>
+      <div class="drawer-label" style="margin-top:24px">没成功的</div>
+      <div class="fail-slot" id="failSlot"></div>
+    </div>
+  </div>
+
+  <!-- 一级 · 主链路：最近产出 -->
+  <div class="recent-sec">
+    <div class="sec-head">
+      <div class="sec-title">最近整理完的</div>
+      <span class="sec-meta">封面与字数已就位 · 点开看笔记 / 原文 / 对照</span>
+    </div>
+    <div class="grid" id="recentGrid"></div>
+  </div>
+
+  <!-- 三级 · 评审工具（确认用，上线移除） -->
+  <details class="review-tools">
+    <summary>评审工具 · 上线时移除（改造前后对比、标题试算）</summary>
+    <div class="review-body">
+      <div class="review-row">
+        <span>失败区对比</span>
+        <div class="seg" id="failCompare">
+          <button type="button" data-mode="after" aria-pressed="true">改造后（状态条内）</button>
+          <button type="button" data-mode="before" aria-pressed="false">改造前（主区块全摊开）</button>
+        </div>
+      </div>
+      <div id="beforeBlock"></div>
+      <div class="title-lab">
+        <h2 style="font-size:15px">书封简洁标题试算</h2>
+        <p class="hint">优先取笔记首行 # 标题，超长原标题按语义边界截到 20 字内；零额外模型调用。</p>
+        <div class="lab-grid">
+          <div>
+            <label>平台原标题</label>
+            <input id="labInput" value="【Rhino课程21讲】Rhino景观建模·专项教学｜别再跟着建筑案例练了！——波兰亚沃日诺水上乐园模型讲解3">
+            <div class="lab-rule" id="labRule"></div>
+          </div>
+          <div>
+            <label>书封显示</label>
+            <div class="lab-out" id="labOut"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ================= 笔记库 ================= -->
+<section class="view" id="view-lib">
+  <div class="page-head">
+    <div class="eyebrow">LIBRARY</div>
+    <h1>笔记库</h1>
+    <p class="lib-stats" id="libStat"></p>
+  </div>
+  <div class="lib-tools">
+    <input class="search" id="libSearch" type="search" placeholder="搜标题、来源、标签…">
+    <div class="filter" id="libFilter">
+      <button type="button" data-f="all" aria-pressed="true">全部 <span data-cnt="all"></span></button>
+      <button type="button" data-f="star" aria-pressed="false">星标 <span data-cnt="star"></span></button>
+      <button type="button" data-f="verbatim" aria-pressed="false">有原文 <span data-cnt="verbatim"></span></button>
+    </div>
+    <select class="sel" id="libPlatform" aria-label="按平台筛选">
+      <option value="all">平台：全部</option>
+      <option value="bilibili">B站</option>
+      <option value="youtube">YouTube</option>
+      <option value="douyin">抖音</option>
+      <option value="kuaishou">快手</option>
+      <option value="xiaohongshu">小红书</option>
+      <option value="xiaoyuzhou">小宇宙</option>
+      <option value="local">本地</option>
+    </select>
+    <select class="sel" id="libSort" aria-label="排序">
+      <option value="created_desc">最新生成</option>
+      <option value="created_asc">最早生成</option>
+      <option value="duration_desc">时长最长</option>
+      <option value="duration_asc">时长最短</option>
+    </select>
+  </div>
+  <div id="libGroups"></div>
+
+  <!-- 评审工具：封面三态筛选仅作验收，上线移除，不进产品工具条 -->
+  <details class="review-tools">
+    <summary>评审工具 · 上线时移除（封面三态验收，不进产品筛选）</summary>
+    <div class="review-body">
+      <div class="review-row">
+        <span>按封面类型查看</span>
+        <div class="seg" id="libCoverReview">
+          <button type="button" data-cf="all" aria-pressed="true">全部</button>
+          <button type="button" data-cf="image" aria-pressed="false">真实封面</button>
+          <button type="button" data-cf="book" aria-pressed="false">文字书封</button>
+          <button type="button" data-cf="abstract" aria-pressed="false">抽象片格</button>
+        </div>
+        <span class="hint">这是渲染降级结果的验收维度，不是用户找笔记的分类意图</span>
+      </div>
+    </div>
+  </details>
+</section>
+
+<!-- ================= 设置 ================= -->
+<section class="view" id="view-set" role="tabpanel">
+  <div class="page-head">
+    <div class="eyebrow" id="setEyebrow">SETTINGS · AUDIO TRANSCRIBER</div>
+    <h1 id="setTitle">音频转写</h1>
+    <p class="lead" id="setLead">按选中的引擎显示真正要填的项，并附三步教程。</p>
+  </div>
+  <div class="set-layout">
+    <div class="set-nav" role="tablist">
+      <button type="button" role="tab" class="on" data-sview="transcriber" aria-selected="true">音频转写</button>
+      <button type="button" role="tab" data-sview="provider" aria-selected="false">模型供应商</button>
+      <button type="button" role="tab" data-sview="about" aria-selected="false">关于</button>
+    </div>
+    <div class="set-pane" id="setPane">
+      <div id="pane-transcriber">
+        <h2>转写引擎</h2>
+        <p class="hint">决定「把声音变成文字」在哪里做；与写笔记用的 AI 模型是两件事。</p>
+        <div class="compare-cards">
+          <div class="cc"><h4>本地转写 · 稳</h4><p>首次需下载约 1.5 GB 模型，之后可离线；长视频不限流，适合批量处理。</p></div>
+          <div class="cc"><h4>在线转写 · 快</h4><p>不用下载模型，快；需联网，免费额度与接口限流可能影响长视频。</p></div>
+        </div>
+        <div class="engine-list" id="engineList">
+          <button type="button" class="engine on" data-engine="whisper"><span class="en">Fast-Whisper</span><span class="ed">本地 · 推荐</span></button>
+          <button type="button" class="engine" data-engine="groq"><span class="en">Groq</span><span class="ed">在线 · 需 API Key</span></button>
+          <button type="button" class="engine" data-engine="bcut"><span class="en">必剪</span><span class="ed">在线 · 免 Key</span></button>
+          <button type="button" class="engine" data-engine="kuaishou"><span class="en">快手</span><span class="ed">在线 · 免 Key</span></button>
+        </div>
+        <div id="enginePane"></div>
+      </div>
+      <div id="pane-provider" hidden>
+        <h2>模型供应商</h2>
+        <p class="hint">写笔记用的 AI 模型在这里管理；转写引擎在「音频转写」里单独设置。</p>
+        <div style="margin-top:18px;border:1px solid var(--pb-line);border-radius:4px;overflow:hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--pb-surface-2);border-bottom:1px solid var(--pb-line)">
+            <span><b>deepseek-chat</b> <span class="hint">· 当前默认</span></span><span class="hint">已启用</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px">
+            <span><b>qwen-turbo</b> <span class="hint">· 备用</span></span><span class="hint">已启用</span>
+          </div>
+        </div>
+        <div class="form-actions"><button class="btn primary" id="addProvider" type="button">添加供应商</button><span class="hint">支持 OpenAI 兼容接口；Key 只保存在本机。</span></div>
+      </div>
+      <div id="pane-about" hidden>
+        <h2>关于书童 Pageboy</h2>
+        <p class="hint">把音视频整理成两份文本：总结笔记，与去口水的书面原文。</p>
+        <div class="note-box" style="margin-top:16px">当前展示为 <b>1.0.6 静态确认稿 · 演示数据</b>，按钮与表单仅用于确认交互，未连接真实后端。正式版以安装包内程序为准。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<!-- 阅读详情弹层 -->
+<div class="mask" id="noteMask">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" id="mKicker">LIBRARY</div>
+        <h3 id="mTitle"></h3>
+        <div class="hint" id="mOrigin"></div>
+      </div>
+      <button class="btn sm" id="mClose" type="button">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-cover" id="mCover"></div>
+      <div class="tabs3" id="mTabs">
+        <button type="button" data-tab="note" aria-pressed="true">总结笔记</button>
+        <button type="button" data-tab="verbatim" aria-pressed="false">书面原文</button>
+        <button type="button" data-tab="compare" aria-pressed="false">对照</button>
+      </div>
+      <div class="modal-prose" id="mProse"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 读法抽屉：模型选择、详略、转写策略 -->
+<div class="mask" id="dufaMask">
+  <div class="dufa-drawer" role="dialog" aria-modal="true">
+    <div class="hd">
+      <div>
+        <h3>读法</h3>
+        <p class="hint">只影响这一篇；留空的项跟随「设置」里的全局值。当前转写：跟随全局引擎。</p>
+      </div>
+      <button class="btn sm" id="dufaClose" type="button">关闭</button>
+    </div>
+    <div class="bd">
+      <div class="sub">模型</div>
+      <select id="dufaModel" aria-label="模型">
+        <option value="">跟随默认模型（deepseek-chat）</option>
+        <option value="deepseek-chat">deepseek-chat</option>
+        <option value="qwen-turbo">qwen-turbo</option>
+        <option value="gpt-4o-mini">gpt-4o-mini</option>
+      </select>
+      <div class="sub">笔记详略</div>
+      <div class="radio-pill" id="dufaDepth">
+        <button type="button" data-depth="brief" aria-pressed="false">简略</button>
+        <button type="button" data-depth="full" aria-pressed="true">完整</button>
+      </div>
+      <p class="hint" style="margin-top:8px">每次都默认生成并保存两份产物：总结笔记 + 书面原文（去口水、补标点、断句分段，信息不增删）。内容形态由模型按原文自适应，不用选类型、也不用管长短。</p>
+      <div class="sub">转写策略</div>
+      <select id="dufaTranscribe" aria-label="转写策略">
+        <option value="global">跟随全局设置（推荐）</option>
+        <option value="whisper">本次用本地 Fast-Whisper</option>
+        <option value="groq">本次用在线 Groq</option>
+      </select>
+      <div class="foot">
+        <span class="hint">默认：完整 · 总结笔记与书面原文都生成并保存。</span>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="dufaReset" type="button">恢复默认</button>
+          <button class="btn primary" id="dufaDone" type="button">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const COVER_REAL='assets/note-cover-sample.jpg';
+const $=s=>document.querySelector(s);
+const $$=s=>Array.from(document.querySelectorAll(s));
+let toastTimer;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),2400)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+/* 顶栏 */
+$$('.nav button').forEach(b=>b.addEventListener('click',()=>{
+  $$('.nav button').forEach(x=>x.setAttribute('aria-selected','false'));
+  b.setAttribute('aria-selected','true');
+  $$('.view').forEach(v=>v.classList.remove('on'));
+  $('#view-'+b.dataset.view).classList.add('on');
+  window.scrollTo({top:0,behavior:'smooth'});
+}));
+$('#themeBtn').addEventListener('click',()=>{
+  const night=document.body.dataset.theme==='night';
+  document.body.dataset.theme=night?'day':'night';
+  $('#themeBtn').textContent=night?'切换夜读':'切回日读';
+});
+
+/* 数据 */
+const FAILS=[
+  {title:'这条抖音视频没能下载',reason:'抖音拦住了下载请求，请填平台 Cookie 或换 B 站 / 本地文件',
+   stage:'找字幕或取视频',code:'PLATFORM_BLOCKED',
+   what:'平台返回风控拦截，程序没拿到视频数据；与 AI 模型、API Key 无关。',
+   kept:'任务记录与执行日志已保留，可稍后重试',
+   tip:'在「设置 → 平台 Cookie」补抖音登录 Cookie，或换成 B 站链接、先下到本地再上传。',
+   raw:'Blocked by ArgusSecurityPlugin Uifid Not Found · HTTP 403'},
+  {title:'这条播客的音频没能取到',reason:'节目源暂时没响应，稍后重试或改用本地音频上传',
+   stage:'找字幕或取视频',code:'AUDIO_SOURCE_TIMEOUT',
+   what:'音频地址超过等待时间没有返回，尚未开始转写，也没有调用 AI 模型。',
+   kept:'任务记录与执行日志已保留，可稍后重试',
+   tip:'网络波动时常见，点「重试」即可；反复失败可下载音频后走本地入口。',
+   raw:'ReadTimeout: audio url no response in 30s'}
+];
+const NOTES=[
+  {id:'n1',title:'什么时候不要和宝宝说话？',short:'什么时候不要和宝宝说话',platform:'bilibili',pfLabel:'B站',
+   dur:'05:27',seconds:327,chars:1294,verbChars:1699,cover:'image',coverUrl:COVER_REAL,tone:'tone-a',idx:'01',
+   cat:'育儿科普 · 亲子沟通',daysAgo:1,favorite:false,hasVerbatim:true,
+   note:'视频从婴儿神经系统发育的角度解释：宝宝并不是「不理人」，而是在前额叶尚未成熟时无法处理连续语言输入。\n\n要点一：和宝宝说话要跟着他的目光与表情走，一次只给一个短句，留出 3～5 秒让他回应。\n\n要点二：宝宝转头、打哈欠、身体扭动，都是「我需要停一下」的信号，继续讲只会增加负荷。\n\n要点三：安静陪伴、对视和轻声回应，比不停灌输词汇更有效。',
+   verbatim:'家长常问，跟宝宝说话是不是越多越好。其实不是。宝宝的大脑在头两年主要任务不是学词汇，而是建立安全感和基本感知。\n\n当他盯着你看、发出咿呀声的时候，你回一句简短的话，他就获得了「我发出信号，世界会回应我」的经验。反过来，如果他已经把头转开，或者眼神游离，继续追着说，他只能被动承受一堆无法处理的信息。\n\n所以更合适的节奏是：等他看你，说一句，停下来等他反应，再接下一句。'},
+  {id:'n2',title:'提钱退休视频播客：投资与自媒体，两条不上班的自由之路',short:'两条不上班的自由之路',
+   platform:'xiaoyuzhou',pfLabel:'小宇宙',dur:'58:56',seconds:3536,chars:3161,verbChars:5820,cover:'book',tone:'tone-c',idx:'02',
+   cat:'多人播客 · 三方立场',daysAgo:2,favorite:true,hasVerbatim:true,
+   note:'三位嘉宾围绕「提前退休到底靠什么」展开，分歧集中在「攒够钱再退」还是「先建立可持续收入」。\n\n共识是：不上班不等于不工作，而是把时间支配权拿回来。',
+   verbatim:'主持人：很多人以为提钱退休就是存到某个数字然后什么都不干，其实我们三个人都还在做事。\n\n嘉宾甲：我更在意的是现金流能不能覆盖基本开销，而不是账户里那个总数。'},
+  {id:'n3',title:'【Rhino课程21讲】Rhino景观建模·专项教学｜别再跟着建筑案例练了！——波兰亚沃日诺水上乐园模型讲解3',
+   short:'Rhino 景观建模：水上乐园讲解',platform:'local',pfLabel:'本地视频',dur:'40:36',seconds:2436,chars:2210,verbChars:4108,
+   cover:'book',tone:'tone-b',idx:'03',cat:'网课 · 步骤与知识点',daysAgo:3,favorite:false,hasVerbatim:true,
+   note:'本讲用波兰亚沃日诺水上乐园示范景观曲面建模的完整流程：先划分标高带，再用网格曲面过渡池岸与步道，最后统一材质与出图比例。\n\n关键提醒：景观模型不必套建筑体的直线逻辑，优先让曲面跟随地形与流线。',
+   verbatim:'这一讲我们接着上节课的地形，先把水上乐园的几组标高带分出来。注意池岸不是一条直线，它跟着原地形起伏，所以曲面要按控制点一点点过渡。'},
+  {id:'n4',title:'一口气讲透黄金的价值逻辑｜为什么没有资产能够替代黄金',short:'黄金为何没有被替代',
+   platform:'bilibili',pfLabel:'B站',dur:'19:44',seconds:1184,chars:2224,verbChars:4792,cover:'image',coverUrl:COVER_REAL,tone:'tone-d',idx:'04',
+   cat:'干货科普 · 论证链',daysAgo:5,favorite:true,hasVerbatim:true,
+   note:'黄金能跨越货币形式更替而留在历史舞台，核心不在绝对稀缺，而在「存量流量比」。\n\n黄金长期维持在 60～70，是商品货币中的最高值；信贷体系效率高但约束弱，黄金则相反，二者互补。',
+   verbatim:'易货交易在生产力低下时解决了最基本的需求，但分工深化后暴露出结构性缺陷。人们因此需要普适性更高的交易方式，靠共识赋予某件商品货币属性。'},
+  {id:'n5',title:'Claude 注册到订阅全流程：环境逻辑与常见问题',short:'Claude 注册到订阅全流程',
+   platform:'bilibili',pfLabel:'B站',dur:'14:02',seconds:842,chars:2232,verbChars:0,cover:'book',tone:'tone-e',idx:'05',
+   cat:'教程 · 7 个编号步骤',daysAgo:9,favorite:false,hasVerbatim:false,
+   note:'按顺序完成：准备干净浏览器环境 → 注册账号 → 验证邮箱 → 绑定支付方式 → 选择订阅档位 → 检查额度 → 常见风控处理。\n\n重点在「环境干净」：频繁切换代理与设备容易触发风控。',
+   verbatim:'（这篇是早期整理，尚未生成书面原文，可在阅读页单独补生成。）'},
+  {id:'n6',title:'一节课颠覆你的景观认知：从装饰到织补',short:'从装饰到织补',
+   platform:'local',pfLabel:'本地音频',dur:'32:15',seconds:1935,chars:1876,verbChars:3920,cover:'book',tone:'tone-f',idx:'06',
+   cat:'本地音频 · 无内嵌封面',daysAgo:15,favorite:false,hasVerbatim:true,
+   note:'存量时代，设计师的角色从「新区装饰者」转为「老城织补者」：约束不是限制，而是设计的起点。\n\n空间织补缝合碎片，文化织补植入记忆，生态织补连通生境，社群织补让空间被真正使用。',
+   verbatim:'过去我们习惯在空白地上画一张漂亮的图，但今天大量项目发生在已经长满生活的老城里。'}
+];
+
+/* 封面 */
+function coverHTML(n,small){
+  if(n.cover==='image'){
+    return '<div class="thumb"><img src="'+n.coverUrl+'" alt="封面" loading="lazy" referrerpolicy="no-referrer">'+
+      '<span class="pf">'+n.pfLabel+'</span><span class="dur">'+(small?'':n.dur)+'</span></div>';
+  }
+  if(n.cover==='book'){
+    return '<div class="thumb"><div class="bookcover '+n.tone+'">'+
+      '<span class="bc-tag">'+n.pfLabel+' · 书封</span><div class="bc-title">'+esc(n.short)+'</div>'+
+      '<div class="bc-foot"><span>'+esc(n.cat.split(' · ')[0])+'</span><span>'+(small?'':n.dur)+'</span></div></div></div>';
+  }
+  return '<div class="thumb"><div class="abstract '+n.tone+'">'+
+    '<span class="idx">'+n.idx+'</span><span class="cap">纸墨片格</span>'+(small?'':'<span class="dur">'+n.dur+'</span>')+'</div></div>';
+}
+
+/* 状态条展开 */
+$('#statusToggle').addEventListener('click',()=>{
+  const strip=$('#statusStrip'); const open=strip.classList.toggle('open');
+  $('#statusToggle').textContent=open?'收起状态详情 ▴':'查看状态详情 ▾';
+  $('#statusToggle').setAttribute('aria-expanded',String(open));
+});
+
+/* 失败详情：一行摘要，日志就地展开，重试同步计数 */
+function renderFails(){
+  const active=FAILS.filter(f=>!f.retried);
+  $('#stripFailCount').textContent=active.length+' 条没成功';
+  $('#statusStrip').classList.toggle('has-fail',active.length>0);
+  $('#stripFail').hidden=active.length===0;
+  $('#failSlot').innerHTML=active.length?active.map(f=>
+    '<div class="fail-row"><span class="fail-mark">!</span>'+
+      '<div class="fail-sum"><span class="ft">'+esc(f.title)+'</span><span class="fr">'+esc(f.reason)+'</span></div>'+
+      '<div class="fail-ops"><button class="btn sm" data-act="retry">重试</button><button class="btn sm quiet" data-act="toggle" aria-expanded="false">详情 ▾</button></div>'+
+      '<div class="fail-more"><div class="fail-grid">'+
+        '<div class="fail-sec"><div class="lb">卡在哪一步</div><p>'+f.stage+' · <code>'+f.code+'</code></p></div>'+
+        '<div class="fail-sec"><div class="lb">发生了什么</div><p>'+esc(f.what)+'</p></div>'+
+        '<div class="fail-sec"><div class="lb">已保留什么</div><p>'+esc(f.kept)+'</p></div>'+
+        '<div class="fail-sec"><div class="lb">下一步</div><p>'+esc(f.tip)+'</p></div></div>'+
+        '<div class="fail-foot"><details class="task-log" style="margin-top:0;border-top:0;padding-top:0"><summary>查看执行日志</summary>'+
+        '<div class="log-body">'+esc(f.raw)+'</div></details><span class="hint mono">'+esc(f.code)+'</span></div>'+
+      '</div></div>'
+  ).join(''):'<div class="hint" style="padding:16px 20px">没有没成功的任务</div>';
+  $$('#failSlot [data-act]').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const row=b.closest('.fail-row');
+    if(b.dataset.act==='toggle'){
+      const o=row.classList.toggle('open');b.textContent=o?'收起 ▴':'详情 ▾';b.setAttribute('aria-expanded',String(o));
+    }else if(b.dataset.act==='retry'){
+      const f=FAILS.find(x=>x.title===row.querySelector('.ft').textContent);
+      if(f)f.retried=true;renderFails();toast('已重新提交该任务（演示）');
+    }
+  }));
+  $$('#failSlot .fail-row').forEach(r=>r.addEventListener('click',e=>{
+    if(e.target.closest('button')||e.target.closest('summary'))return;
+    r.querySelector('[data-act="toggle"]').click();
+  }));
+}
+renderFails();
+
+/* 改造前对比（评审工具内） */
+$$('#failCompare button').forEach(b=>b.addEventListener('click',()=>{
+  $$('#failCompare button').forEach(x=>x.setAttribute('aria-pressed','false'));
+  b.setAttribute('aria-pressed','true');
+  $('#beforeBlock').innerHTML=b.dataset.mode==='after'?'':FAILS.map(f=>
+    '<div class="old-fail"><h4>'+esc(f.title)+'</h4><div class="hint">卡在「'+f.stage+'」 · <code>'+f.code+'</code></div>'+
+    '<div class="fail-grid"><div class="fail-sec"><div class="lb">卡在哪一步</div><p>'+f.stage+'</p></div>'+
+    '<div class="fail-sec"><div class="lb">发生了什么</div><p>'+esc(f.what)+'</p></div>'+
+    '<div class="fail-sec"><div class="lb">已保留什么</div><p>'+esc(f.kept)+'</p></div>'+
+    '<div class="fail-sec"><div class="lb">下一步</div><p>'+esc(f.tip)+'</p></div></div>'+
+    '<div class="bad">常见于 OpenRouter 免费模型被截断，建议更换模型后重试</div>'+
+    '<div class="fail-foot"><button class="btn sm">重试</button><button class="btn sm">查看日志</button></div></div>'
+  ).join('');
+}));
+
+/* 五步人话进度：无百分比假进度 */
+const FIVE=[
+  {label:'找字幕或取视频',msg:'已抓到平台字幕，跳过下载音频，省了一步',
+   detail:'<strong>现在在干嘛：</strong>先看平台有没有现成字幕。有就直接拿文字，不用下载音频，既快又省算力；没有才去取音视频。'},
+  {label:'把声音变成文字',msg:'还没有字幕，正在把声音一句句转成文字',
+   detail:'<strong>现在在干嘛：</strong>第一次用要先下载转写工具，约 1.5 GB，之后就快了；若选了在线引擎则不用下载模型，但要联网。'},
+  {label:'整理成书面原文',msg:'把口语理顺成通顺的书面原文，这份会完整保存',
+   detail:'<strong>现在在干嘛：</strong>只做保守清洗：去掉语气词、口吃和重复，补成完整句子。产出第一份「书面原文」，原始转写只进模型这一遍。'},
+  {label:'提炼总结笔记',msg:'基于书面原文写总结笔记，原始内容不再重复送进模型',
+   detail:'<strong>现在在干嘛：</strong>按内容本身组织主题：流程保步骤、课程保知识点、对话保谁说的。产出第二份「总结笔记」。'},
+  {label:'存进笔记库',msg:'两份产物都已保存，封面与字数也已就位',
+   detail:'<strong>现在在干嘛：</strong>两份文本一并存进笔记库，可互链导出 Obsidian；阅读页支持「笔记 / 原文 / 对照」三态。'}
+];
+let stepIdx=0,elapsed=18;
+function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function renderStep(){
+  const s=FIVE[stepIdx];
+  $('#taskStage').textContent='第 '+(stepIdx+1)+' / 5 步 · '+s.label;
+  $('#taskMsg').textContent=s.msg;
+  $('#stepDetail').innerHTML=s.detail;
+  $('#stripRun').textContent=s.label+' · '+s.msg;
+  $('#statusStrip').style.setProperty('--thread',Math.round((stepIdx+1)/FIVE.length*100)+'%');
+  $('#steps').innerHTML=FIVE.map((x,i)=>{
+    const st=i<stepIdx?'done':i===stepIdx?'now':'wait';
+    return '<button type="button" class="step" data-step="'+i+'" data-state="'+st+'">'+
+      '<span class="dot"></span><span class="sl">'+x.label+'</span></button>';
+  }).join('');
+  $$('#steps .step').forEach(b=>b.addEventListener('click',()=>{stepIdx=+b.dataset.step;renderStep()}));
+  $('#logBody').innerHTML=FIVE.slice(0,stepIdx+1).map((x,i)=>'[12:00:'+fmt(18+i*3)+'] '+x.msg).map(l=>'<div>'+esc(l)+'</div>').join('');
+  updateWait();
+}
+function updateWait(){
+  $('#taskWait').textContent='已等待 '+fmt(elapsed);
+}
+setInterval(()=>{if(stepIdx<4){elapsed++;updateWait()}},1000);
+renderStep();
+
+/* 读法抽屉：模型与转写策略完整保留，默认全部「跟随全局」 */
+const dufa={depth:'full',model:'',transcribe:'global'};
+let lastFocus=null;
+function syncDufa(){
+  $('#pillDepth').textContent=dufa.depth==='brief'?'简略':'完整';
+  $('#pillModel').textContent=dufa.model?'模型 '+dufa.model:'跟随默认（deepseek-chat）';
+  $('#dufaChanged').hidden=!(dufa.depth!=='full'||!!dufa.model||dufa.transcribe!=='global');
+  $$('#dufaDepth button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.depth===dufa.depth)));
+  $('#dufaModel').value=dufa.model;
+  $('#dufaTranscribe').value=dufa.transcribe;
+}
+$$('[data-open-dufa]').forEach(b=>b.addEventListener('click',()=>{lastFocus=b;syncDufa();$('#dufaMask').classList.add('on')}));
+const closeDufa=()=>{$('#dufaMask').classList.remove('on');lastFocus&&lastFocus.focus()};
+$('#dufaClose').addEventListener('click',closeDufa);
+$('#dufaDone').addEventListener('click',closeDufa);
+$('#dufaMask').addEventListener('click',e=>{if(e.target===$('#dufaMask'))closeDufa()});
+$$('#dufaDepth button').forEach(b=>b.addEventListener('click',()=>{dufa.depth=b.dataset.depth;syncDufa()}));
+$('#dufaModel').addEventListener('change',e=>{dufa.model=e.target.value;syncDufa()});
+$('#dufaTranscribe').addEventListener('change',e=>{dufa.transcribe=e.target.value;syncDufa()});
+$('#dufaReset').addEventListener('click',()=>{dufa.depth='full';dufa.model='';dufa.transcribe='global';syncDufa();toast('已恢复默认读法（演示）')});
+syncDufa();
+
+/* 生成输入：平台自动识别 + 本地文件选择与拖放 */
+function detectPlatform(v){
+  const s=String(v).toLowerCase();
+  if(s.includes('bilibili.com')||s.includes('b23.tv')||s.includes('bv'))return 'bilibili';
+  if(s.includes('youtube.com')||s.includes('youtu.be'))return 'youtube';
+  if(s.includes('douyin.com'))return 'douyin';
+  if(s.includes('kuaishou.com'))return 'kuaishou';
+  if(s.includes('xiaohongshu.com')||s.includes('xhslink.com'))return 'xiaohongshu';
+  if(s.includes('xiaoyuzhoufm.com'))return 'xiaoyuzhou';
+  return null;
+}
+$('#linkInput').addEventListener('input',e=>{
+  const p=detectPlatform(e.target.value);
+  if(p&&$('#srcPlatform').value!=='local')$('#srcPlatform').value=p;
+});
+function useLocalFile(file){
+  if(!file)return;
+  $('#linkInput').value=file.name;$('#srcPlatform').value='local';
+  $('#fileHint').textContent='已选择：'+file.name+'（演示稿仅记录文件名）';
+}
+$('#pickFileBtn').addEventListener('click',()=>$('#localFile').click());
+$('#localFile').addEventListener('change',e=>useLocalFile(e.target.files[0]));
+['dragenter','dragover'].forEach(ev=>$('#paperInput').addEventListener(ev,e=>{e.preventDefault();$('#paperInput').classList.add('dragover')}));
+['dragleave','drop'].forEach(ev=>$('#paperInput').addEventListener(ev,e=>{e.preventDefault();$('#paperInput').classList.remove('dragover')}));
+$('#paperInput').addEventListener('drop',e=>useLocalFile(e.dataTransfer.files[0]));
+$('#startBtn').addEventListener('click',()=>{
+  if(!$('#linkInput').value.trim()){toast('先粘贴一个链接或选择本地文件');$('#linkInput').focus();return}
+  toast('已提交：'+$('#srcPlatform').selectedOptions[0].text+' · 模型 '+(dufa.model||'默认模型')+' · 两份产物默认保存（演示）');
+  stepIdx=0;elapsed=0;renderStep();
+});
+
+/* 卡片与笔记库 */
+function noteCardHTML(n,recent){
+  return '<button type="button" class="ncard" data-note="'+n.id+'">'+
+    coverHTML(n,recent)+'<div class="body"><div class="tt">'+esc(n.title)+'</div>'+
+    '<div class="st"><span>'+n.dur+' → '+n.chars.toLocaleString()+' 字</span></div></div></button>';
+}
+function libCardHTML(n){
+  return '<div class="libcard" data-card="'+n.id+'">'+noteCardHTML(n,false)+
+    '<div class="acts"><span class="who">'+esc(n.pfLabel)+' · '+(n.hasVerbatim?'笔记 + 原文':'仅笔记')+'</span>'+
+    '<span><button type="button" class="act-btn'+(n.favorite?' on':'')+'" data-star="'+n.id+'">'+(n.favorite?'★ 已星标':'☆ 星标')+'</button>'+
+    '<button type="button" class="act-btn" data-del="'+n.id+'">删除</button></span></div></div>';
+}
+function bindCards(){
+  $$('[data-note]').forEach(c=>c.addEventListener('click',()=>openNote(c.dataset.note)));
+  $$('[data-star]').forEach(b=>b.addEventListener('click',()=>{
+    const n=NOTES.find(x=>x.id===b.dataset.star);if(!n)return;
+    n.favorite=!n.favorite;renderLib();
+    toast(n.favorite?'已加星标':'已取消星标');
+  }));
+  $$('[data-del]').forEach(b=>b.addEventListener('click',()=>toast('删除需二次确认（演示）')));
+}
+$('#recentGrid').innerHTML=NOTES.slice(0,4).map(n=>noteCardHTML(n,true)).join('');bindCards();
+
+let libF='all',libCover='all';
+function fmtTotal(sec){
+  const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
+  return h>0?(h+' 小时 '+m+' 分'):(m+' 分');
+}
+function renderLib(){
+  const q=($('#libSearch').value||'').trim().toLowerCase();
+  const pf=$('#libPlatform').value;
+  const sort=$('#libSort').value;
+  const base=NOTES.filter(n=>(!pf||pf==='all'||n.platform===pf)&&
+    (!q||(n.title+n.short+n.cat+n.pfLabel).toLowerCase().includes(q)));
+  const count={all:base.length,star:base.filter(n=>n.favorite).length,verbatim:base.filter(n=>n.hasVerbatim).length};
+  $$('#libFilter [data-cnt]').forEach(s=>s.textContent=count[s.dataset.cnt]);
+  const totalSec=NOTES.reduce((s,n)=>s+n.seconds,0),totalChars=NOTES.reduce((s,n)=>s+n.chars,0);
+  $('#libStat').innerHTML='<span>'+NOTES.length+' 篇</span><span>· 总时长 '+fmtTotal(totalSec)+'</span><span>· 共 '+totalChars.toLocaleString()+' 字</span>';
+
+  let list=base.filter(n=>{
+    if(libF==='star'&&!n.favorite)return false;
+    if(libF==='verbatim'&&!n.hasVerbatim)return false;
+    if(libCover!=='all'&&n.cover!==libCover)return false;
+    return true;
+  });
+  list.sort((a,b)=>{
+    if(sort==='created_asc')return b.daysAgo-a.daysAgo;
+    if(sort==='duration_desc')return b.seconds-a.seconds;
+    if(sort==='duration_asc')return a.seconds-b.seconds;
+    return a.daysAgo-b.daysAgo;
+  });
+  const isTimeSort=sort==='created_desc'||sort==='created_asc';
+  let html='';
+  if(!list.length){
+    html='<div class="hint" style="padding:34px;text-align:center;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap">'+
+      '没有匹配的笔记 <button class="btn sm" id="clearFilters" type="button">清除筛选</button>'+
+      '<button class="btn sm quiet" id="goGenerate" type="button">去生成一篇</button></div>';
+  }else if(isTimeSort){
+    const groups=[{key:'week',label:'近 7 天',items:list.filter(n=>n.daysAgo<7)},
+                  {key:'old',label:'更早',items:list.filter(n=>n.daysAgo>=7)}].filter(g=>g.items.length);
+    if(sort==='created_asc')groups.reverse();
+    html=groups.map(g=>'<section class="lib-group"><div class="gh"><h3>'+g.label+'</h3><span>'+g.items.length+' 篇</span></div>'+
+      '<div class="lib-grid">'+g.items.map(libCardHTML).join('')+'</div></section>').join('');
+  }else{
+    html='<div class="lib-grid" style="margin-top:18px">'+list.map(libCardHTML).join('')+'</div>';
+  }
+  $('#libGroups').innerHTML=html;
+  bindCards();
+  const c=$('#clearFilters');
+  if(c)c.addEventListener('click',()=>{
+    $('#libSearch').value='';$('#libPlatform').value='all';$('#libSort').value='created_desc';
+    libF='all';libCover='all';
+    $$('#libFilter button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f==='all')));
+    $$('#libCoverReview button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.cf==='all')));
+    renderLib();
+  });
+  const g=$('#goGenerate');
+  if(g)g.addEventListener('click',()=>$$('.nav button').find(b=>b.dataset.view==='gen').click());
+}
+$('#libSearch').addEventListener('input',renderLib);
+$('#libPlatform').addEventListener('change',renderLib);
+$('#libSort').addEventListener('change',renderLib);
+$$('#libFilter button').forEach(b=>b.addEventListener('click',()=>{
+  $$('#libFilter button').forEach(x=>x.setAttribute('aria-pressed','false'));
+  b.setAttribute('aria-pressed','true');libF=b.dataset.f;renderLib();
+}));
+$$('#libCoverReview button').forEach(b=>b.addEventListener('click',()=>{
+  $$('#libCoverReview button').forEach(x=>x.setAttribute('aria-pressed','false'));
+  b.setAttribute('aria-pressed','true');libCover=b.dataset.cf;renderLib();
+}));
+renderLib();
+
+/* 阅读详情 */
+let curNote=null,curTab='note';
+function openNote(id){
+  curNote=NOTES.find(n=>n.id===id);if(!curNote)return;
+  curTab='note';
+  $('#mKicker').textContent=curNote.cat+' · '+curNote.pfLabel;
+  $('#mTitle').textContent=curNote.short;
+  $('#mOrigin').innerHTML='原标题：'+esc(curNote.title)+' &nbsp;·&nbsp; '+curNote.dur+' → 笔记 '+curNote.chars.toLocaleString()+' 字'+(curNote.hasVerbatim?' / 原文 '+curNote.verbChars.toLocaleString()+' 字':' / 暂无书面原文');
+  $('#mCover').innerHTML=coverHTML(curNote,false);
+  $$('#mTabs button').forEach(b=>{b.disabled=!curNote.hasVerbatim&&b.dataset.tab!=='note'});
+  renderModalBody();lastFocus=document.activeElement;$('#noteMask').classList.add('on');
+}
+function renderModalBody(){
+  if(!curNote)return;
+  if(!curNote.hasVerbatim&&curTab!=='note')curTab='note';
+  $$('#mTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===curTab)));
+  const para=t=>t.split('\n\n').map(p=>'<p>'+esc(p)+'</p>').join('');
+  const noVerbatim=!curNote.hasVerbatim?'<div class="note-box" style="margin-bottom:16px">这篇尚未生成书面原文。<button class="btn sm" id="genVerbatim" type="button" style="margin-left:8px">补生成原文</button></div>':'';
+  if(curTab==='note')$('#mProse').innerHTML=noVerbatim+para(curNote.note);
+  else if(curTab==='verbatim')$('#mProse').innerHTML=para(curNote.verbatim);
+  else $('#mProse').innerHTML='<div class="hint" style="margin-bottom:12px">左栏总结笔记 · 右栏书面原文</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">'+
+    '<div style="border-right:1px solid var(--pb-line);padding-right:16px"><b>总结笔记</b>'+para(curNote.note)+'</div>'+
+    '<div><b>书面原文</b>'+para(curNote.verbatim)+'</div></div>';
+  const g=$('#genVerbatim');
+  if(g)g.addEventListener('click',()=>toast('已提交补生成书面原文（演示）'));
+}
+$$('#mTabs button').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;curTab=b.dataset.tab;renderModalBody()}));
+const closeNote=()=>{$('#noteMask').classList.remove('on');lastFocus&&lastFocus.focus()};
+$('#mClose').addEventListener('click',closeNote);
+$('#noteMask').addEventListener('click',e=>{if(e.target===$('#noteMask'))closeNote()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeNote();closeDufa()}});
+
+/* 标题试算 */
+function shortTitle(raw){
+  const s=String(raw||'').trim().replace(/[【\[].*?[】\]]/g,'').replace(/[｜|——].*$/,'').trim();
+  if(s.length<=20)return s;
+  const m=s.match(/^(.{1,20})[：:，,、。！!？?]/);
+  if(m)return m[1]+'…';
+  const c=s.slice(0,20),cut=Math.max(c.lastIndexOf(' '),c.lastIndexOf('·'));
+  return (cut>10?c.slice(0,cut):c)+'…';
+}
+function updateLab(){
+  const raw=$('#labInput').value;
+  $('#labOut').textContent=shortTitle(raw)||'未命名笔记';
+  $('#labRule').textContent=raw.length<=20?'原标题 20 字以内，直接用作书封标题':'原标题 '+raw.length+' 字 → 按语义边界截到 20 字内，不硬切半个词';
+}
+$('#labInput').addEventListener('input',updateLab);updateLab();
+
+/* 设置页 */
+const ENGINE={
+  whisper:{html:'<h2>本地转写 · Fast-Whisper</h2><p class="hint">首次使用自动下载转写模型（约 1.5 GB），之后可离线运行。</p>'+
+    '<div class="form-row"><label>转写档位</label><div class="radio-pill" id="whisperTier"><button type="button" data-t="fast" aria-pressed="false">快速</button><button type="button" data-t="medium" aria-pressed="true">均衡（默认）</button><button type="button" data-t="accurate" aria-pressed="false">精确</button></div><div class="fh">显卡够用选「均衡」；CPU 或显存较小选「快速」。</div></div>'+
+    '<div class="form-row"><label>模型存放目录</label><input value="%LOCALAPPDATA%\\Pageboy\\models" readonly><div class="fh">默认随书童数据目录保存，一般无需修改。</div></div>'+
+    '<div class="form-actions"><button class="btn primary" id="saveEngine">保存设置</button><span class="hint">当前引擎：本地 Fast-Whisper</span></div>',
+    bind:()=>{$$('#whisperTier button').forEach(b=>b.addEventListener('click',()=>{$$('#whisperTier button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true')}));
+      $('#saveEngine').addEventListener('click',()=>toast('本地转写设置已保存（演示）'))}},
+  groq:{html:'<h2>在线转写 · Groq</h2><p class="hint">需要一个 Groq 的 API Key，保存在现有「模型供应商」里，不另起一套。</p>'+
+    '<div class="form-row" id="keyRow"><label>API Key <span class="chip accent" style="border-color:var(--pb-ink);color:var(--pb-fg-2)">必填</span></label>'+
+    '<div class="pwd"><input id="groqKey" type="password" placeholder="gsk_..." autocomplete="off"><button class="eye" id="eyeBtn" type="button">显示</button></div>'+
+    '<div class="fe">请先填入 Groq API Key，再测试连接或保存</div></div>'+
+    '<div class="form-row"><label>接口地址</label><input id="groqBase" value="https://api.groq.com/openai/v1"><div class="fh">一般不用改。</div></div>'+
+    '<div class="form-row"><label>转写模型</label><input id="groqModel" value="whisper-large-v3-turbo"><div class="fh">速度与准确度均衡。</div></div>'+
+    '<div class="form-actions"><button class="btn" id="testGroq" type="button">测试连接</button><button class="btn primary" id="saveGroq" type="button">保存设置</button><span id="testOut" class="test-out"></span></div>'+
+    '<div class="tutorial"><h4>三步教程</h4><ol><li>打开 <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>，点「Create API Key」，复制以 <span class="mono">gsk_</span> 开头的密钥。</li>'+
+    '<li>粘贴到上方「API Key」，接口地址与模型名保持默认即可。</li><li>点「测试连接」，看到「连接成功」后点「保存设置」。</li></ol></div>',
+    bind:()=>{
+      $('#eyeBtn').addEventListener('click',()=>{const i=$('#groqKey'),show=i.type==='password';i.type=show?'text':'password';$('#eyeBtn').textContent=show?'隐藏':'显示'});
+      const test=()=>{const ok=$('#groqKey').value.trim().startsWith('gsk_');$('#keyRow').classList.toggle('err',!ok);
+        const o=$('#testOut');o.className='test-out on';o.style.background=ok?'var(--pb-ok-soft)':'var(--pb-danger-soft)';o.style.color=ok?'var(--pb-ok)':'var(--pb-danger)';
+        o.textContent=ok?'✓ 表单校验通过（演示稿未连接真实接口，正式版由后端实测）':'✗ 请先填有效的 gsk_ 开头 Key'};
+      $('#testGroq').addEventListener('click',test);
+      $('#saveGroq').addEventListener('click',()=>{if(!$('#groqKey').value.trim().startsWith('gsk_')){$('#keyRow').classList.add('err');$('#groqKey').focus();toast('请先填 Groq API Key 再保存');return}toast('Groq 在线转写配置已保存（演示）')});
+    }},
+  bcut:{html:'<h2>在线转写 · 必剪</h2><div class="note-box"><b>无需填任何 Key。</b>必剪走公开接口，选这个引擎直接保存就能用。</div>'+
+    '<p class="hint" style="margin-top:14px">适合偶尔转短片、不想下载 1.5 GB 模型。公开接口可能限流，长视频或高峰期失败率高于本地；连续失败建议切回 Fast-Whisper。</p>'+
+    '<div class="form-actions"><button class="btn primary" id="saveFree">保存设置</button><button class="btn" id="backLocal">一键切回本地转写</button></div>',
+    bind:()=>{$('#saveFree').addEventListener('click',()=>toast('必剪在线转写已保存（演示）'));$('#backLocal').addEventListener('click',()=>selectEngine('whisper'))}},
+  kuaishou:{html:'<h2>在线转写 · 快手</h2><div class="note-box"><b>无需填任何 Key。</b>快手走公开接口，选这个引擎直接保存就能用。</div>'+
+    '<p class="hint" style="margin-top:14px">适合快手来源短内容。同样受公开接口限流影响，超长视频建议用本地引擎；失败不会丢已抓到的字幕。</p>'+
+    '<div class="form-actions"><button class="btn primary" id="saveFree">保存设置</button><button class="btn" id="backLocal">一键切回本地转写</button></div>',
+    bind:()=>{$('#saveFree').addEventListener('click',()=>toast('快手在线转写已保存（演示）'));$('#backLocal').addEventListener('click',()=>selectEngine('whisper'))}}
+};
+function selectEngine(k){$$('#engineList .engine').forEach(b=>b.classList.toggle('on',b.dataset.engine===k));$('#enginePane').innerHTML=ENGINE[k].html;ENGINE[k].bind()}
+$$('#engineList .engine').forEach(b=>b.addEventListener('click',()=>selectEngine(b.dataset.engine)));
+selectEngine('whisper');
+const SET_META={
+  transcriber:['SETTINGS · AUDIO TRANSCRIBER','音频转写','按选中的引擎显示真正要填的项，并附三步教程。'],
+  provider:['SETTINGS · MODEL PROVIDERS','模型供应商','管理写笔记用的 AI 模型与 API Key；转写引擎单独设置。'],
+  about:['SETTINGS · ABOUT','关于书童 Pageboy','版本、品牌与演示态说明。']
+};
+$$('.set-nav button').forEach(b=>b.addEventListener('click',()=>{
+  $$('.set-nav button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',String(x===b))});
+  const v=b.dataset.sview;
+  ['transcriber','provider','about'].forEach(k=>$('#pane-'+k).hidden=k!==v);
+  $('#setEyebrow').textContent=SET_META[v][0];$('#setTitle').textContent=SET_META[v][1];$('#setLead').textContent=SET_META[v][2];
+}));
+$('#addProvider').addEventListener('click',()=>toast('添加供应商表单在正式版中开放（演示）'));
+</script>
+</body>
+</html>

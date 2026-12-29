@@ -54,6 +54,45 @@ def _attach_failure_artifacts(task: dict) -> dict:
     return task
 
 
+def _overlay_status_file(task: dict) -> dict:
+    """从状态文件补齐 sub / message / progress / events。
+
+    数据库只同步 _update_status 的粗粒度状态与 sub 键，_emit_event 的细粒度进度
+    （如「正在整理书面原文（2/5 块）」）与日志事件只落在状态文件里。列表接口不下发这些，
+    前端只能把英文 sub 键当当前动作显示、日志永远为空。这里只增/刷新这些展示字段，
+    不改动 status / group 口径；状态文件缺失时原样返回。
+    """
+    task_id = str(task.get("task_id") or "")
+    if not task_id:
+        return task
+    import json
+    import re
+    from pathlib import Path
+
+    safe_id = re.sub(r"[^0-9A-Za-z._-]", "_", task_id)
+    path = Path(_NOTE_OUTPUT_DIR()) / f"{safe_id}.status.json"
+    try:
+        if not path.is_file():
+            return task
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return task
+    except Exception:
+        return task
+
+    if data.get("sub"):
+        task["sub"] = data["sub"]
+    if data.get("message"):
+        task["message"] = data["message"]
+    if isinstance(data.get("progress"), (int, float)):
+        task["progress"] = data["progress"]
+    if data.get("media_type"):
+        task["media_type"] = data["media_type"]
+    if isinstance(data.get("events"), list):
+        task["events"] = data["events"][-60:]
+    return task
+
+
 @router.get("")
 def list_tasks(
     page: int = Query(1, ge=1, description="页码，从 1 开始"),
@@ -79,7 +118,7 @@ def list_tasks(
             page=page,
             page_size=page_size,
         )
-        data["items"] = [_attach_failure_artifacts(item) for item in data.get("items", [])]
+        data["items"] = [_attach_failure_artifacts(_overlay_status_file(item)) for item in data.get("items", [])]
         return R.success(data)
     except ValueError as e:
         return R.error(msg=str(e), code=400)
@@ -102,7 +141,7 @@ def batch_status(
         found = {item["task_id"] for item in items}
         return R.success(
             {
-                "items": [_attach_failure_artifacts(item) for item in items],
+                "items": [_attach_failure_artifacts(_overlay_status_file(item)) for item in items],
                 "missing": [task_id for task_id in ids if task_id not in found],
             }
         )
@@ -118,7 +157,7 @@ def get_task_detail(task_id: str):
         if not task:
             return R.error(msg="任务不存在", code=404)
         task["has_result"] = _has_result(task_id)
-        return R.success(_attach_failure_artifacts(task))
+        return R.success(_attach_failure_artifacts(_overlay_status_file(task)))
     except Exception as e:
         logger.exception(f"查询任务详情失败 (task_id={task_id})")
         return R.error(msg=f"查询任务详情失败：{e}", code=500)

@@ -11,8 +11,9 @@ import {
 } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
-import { AudioLines, AlertTriangle, CheckCircle2, Cpu, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw, ShieldAlert, Zap, Package } from 'lucide-react'
+import { AudioLines, AlertTriangle, CheckCircle2, Cpu, Download, Loader2, Save, XCircle, Plus, Trash2, Boxes, FolderOpen, RefreshCw, ShieldAlert, Zap, Package, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'react-hot-toast'
+import { getProviderById, updateProviderById } from '@/services/model'
 import {
   getTranscriberConfig,
   updateTranscriberConfig,
@@ -76,6 +77,26 @@ export default function Transcriber() {
   const prevFailedRef = useRef<Set<string> | null>(null)
   // GPU 加速包在线下载（后端 app/services/gpu_pack_download.py）
   const [packDl, setPackDl] = useState<GpuPackDownloadStatus | null>(null)
+  // Groq 在线转写复用「模型供应商」里 id=groq 的 Key；这里只展示脱敏状态与填写新 Key 的入口
+  const [groqMaskedKey, setGroqMaskedKey] = useState('')
+  const [groqKeyInput, setGroqKeyInput] = useState('')
+  const [showGroqKey, setShowGroqKey] = useState(false)
+
+  useEffect(() => {
+    if (selectedType !== 'groq') return
+    let cancelled = false
+    getProviderById('groq')
+      .then((res: any) => {
+        if (cancelled || !res) return
+        setGroqMaskedKey(typeof res.api_key === 'string' ? res.api_key : '')
+      })
+      .catch(() => {
+        // 供应商尚未初始化时不阻塞页面，保存时再提示
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedType])
 
   // 重新拉取配置（不重置用户当前的选择），用于增删自定义模型后刷新下拉与列表
   const reloadConfig = useCallback(async () => {
@@ -335,8 +356,30 @@ export default function Transcriber() {
       if (isWhisperType(selectedType)) {
         payload.whisper_model_size = selectedModelSize
       }
+      // 选了 Groq 且填了新 Key：先存 Key 到模型供应商（后端会忽略带 * 的脱敏占位值），再存引擎选择
+      const newGroqKey = selectedType === 'groq' ? groqKeyInput.trim() : ''
+      if (newGroqKey) {
+        if (newGroqKey.includes('*')) {
+          toast.error('请输入完整的新 API Key，不要粘贴带星号的脱敏值')
+          return
+        }
+        try {
+          await updateProviderById({ id: 'groq', api_key: newGroqKey })
+        } catch {
+          toast.error('Groq API Key 保存失败，引擎配置未改动')
+          return
+        }
+        setGroqKeyInput('')
+        try {
+          const fresh: any = await getProviderById('groq')
+          setGroqMaskedKey(fresh?.api_key || '')
+        } catch {
+          /* 掩码刷新失败不影响保存结果 */
+        }
+      }
+
       await updateTranscriberConfig(payload)
-      toast.success('转写器配置已保存')
+      toast.success(newGroqKey ? 'Groq Key 与转写器配置已保存' : '转写器配置已保存')
     } catch {
       toast.error('保存失败')
     } finally {
@@ -480,6 +523,88 @@ export default function Transcriber() {
                 安装后重启后端生效。
               </AlertDescription>
             </Alert>
+          )}
+
+          {!isWhisperType(selectedType) && (
+            <div className="space-y-3 pt-1">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+                  <div className="mb-1 font-medium text-foreground">本地转写 · 稳</div>
+                  首次需下载模型（medium 约 1.5 GB），之后可离线；长视频不限流，适合批量处理。
+                </div>
+                <div className="rounded border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
+                  <div className="mb-1 font-medium text-foreground">在线转写 · 快</div>
+                  不用下载模型，快；需联网，免费额度与接口限流可能影响长视频。
+                </div>
+              </div>
+
+              {selectedType === 'groq' && (
+                <div className="space-y-2 rounded border border-border p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-sm font-medium" htmlFor="groqApiKeyInput">
+                      Groq API Key
+                    </label>
+                    <span className="text-xs text-muted-foreground">
+                      {groqMaskedKey ? `当前已配置：${groqMaskedKey}` : '尚未配置 Key'}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id="groqApiKeyInput"
+                      type={showGroqKey ? 'text' : 'password'}
+                      value={groqKeyInput}
+                      onChange={e => setGroqKeyInput(e.target.value)}
+                      placeholder={
+                        groqMaskedKey
+                          ? '粘贴新的 gsk_ 开头 Key；留空则不修改已保存的 Key'
+                          : '粘贴 gsk_ 开头的 API Key'
+                      }
+                      className="pr-10"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowGroqKey(v => !v)}
+                      aria-label={showGroqKey ? '隐藏 Key' : '显示 Key'}
+                      className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                    >
+                      {showGroqKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    与「设置 → 模型供应商 → Groq」共用同一份 Key，只存本机后端。单文件超过 18MB
+                    会自动压缩为 64kbps MP3 再上传。点下方「保存配置」一起生效；Key
+                    是否正确由 Groq 接口在首次转写时返回。
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <a
+                      href="https://console.groq.com/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="pb-link"
+                    >
+                      去 Groq 控制台获取 Key ↗
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {selectedType === 'bcut' && (
+                <Alert className="text-sm">
+                  <AlertDescription className="text-xs leading-relaxed">
+                    <b>必剪（在线）</b>：免 API Key、免下载模型，直接可用。依赖必剪公开接口，长音频或高频提交可能遇到限流或失败；若失败，可在生成页「改读法」临时换其他引擎重试。
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {selectedType === 'kuaishou' && (
+                <Alert className="text-sm">
+                  <AlertDescription className="text-xs leading-relaxed">
+                    <b>快手（在线）</b>：免 API Key、免下载模型，直接可用。依赖快手公开接口，稳定性与可用时长受第三方限制；建议长视频优先使用本地 Fast-Whisper 或 Groq。
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
           )}
 
           <Button onClick={handleSave} disabled={saving || (selectedType === 'mlx-whisper' && !config.mlx_whisper_available)} className="mt-2">

@@ -188,11 +188,11 @@ export default function AboutPage() {
 
         {/* 归属声明 */}
         <section className="mx-auto mb-8 max-w-3xl text-sm leading-relaxed">
-          <p className="text-base font-semibold">书童 Pageboy v1.0.0</p>
+          <p className="text-base font-semibold">书童 Pageboy v{appVersion}</p>
           <p className="text-muted-foreground mb-4">
             基于{' '}
             <a
-              className="text-blue-600 underline"
+              className="pb-link"
               href="https://github.com/JefferyHcool/BiliNote/tree/726cbb6"
               target="_blank"
               rel="noreferrer"
@@ -205,7 +205,7 @@ export default function AboutPage() {
           <p>
             本应用衍生自{' '}
             <a
-              className="text-blue-600 underline"
+              className="pb-link"
               href="https://github.com/JefferyHcool/BiliNote"
               target="_blank"
               rel="noreferrer"
@@ -214,7 +214,7 @@ export default function AboutPage() {
             </a>
             ，遵循{' '}
             <a
-              className="text-blue-600 underline"
+              className="pb-link"
               href={`${REPO_URL}/blob/master/LICENSE`}
               target="_blank"
               rel="noreferrer"
@@ -227,7 +227,7 @@ export default function AboutPage() {
           <p>
             许可证全文见安装目录下{' '}
             <a
-              className="text-blue-600 underline"
+              className="pb-link"
               href={`${REPO_URL}/blob/master/LICENSE`}
               target="_blank"
               rel="noreferrer"
@@ -236,7 +236,7 @@ export default function AboutPage() {
             </a>{' '}
             文件；本项目主要修改点见{' '}
             <a
-              className="text-blue-600 underline"
+              className="pb-link"
               href={`${REPO_URL}/blob/master/NOTICE`}
               target="_blank"
               rel="noreferrer"

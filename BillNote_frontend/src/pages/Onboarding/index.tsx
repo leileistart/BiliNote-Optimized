@@ -225,25 +225,23 @@ const Onboarding = () => {
   return (
     // 窗口不最大化时（1024×700）第 2 步内容会超过一屏，这里必须是可滚动容器；
     // 用 m-auto 而不是 items-center 居中，内容超高时才不会被裁掉顶部。
-    <div className="h-full w-full overflow-y-auto bg-gradient-to-br from-blue-50 to-pink-50 p-6 dark:from-slate-900 dark:to-slate-950">
+    <div className="pb-onboard h-full w-full overflow-y-auto p-6">
       <div className="flex min-h-full justify-center">
-        <div className="bg-background m-auto w-full max-w-xl rounded-xl border border-border p-6 shadow-lg">
-        <div className="flex items-center gap-3 mb-4">
-          <img src={logo} alt="logo" className="h-10 w-10" />
+        <div className="pb-onboard-card m-auto w-full max-w-xl">
+        <div className="flex items-center gap-3 mb-5">
+          <img src={logo} alt="书童 Pageboy" className="h-10 w-10" />
           <div>
-            <h1 className="text-xl font-bold">欢迎使用 书童 Pageboy</h1>
-            <p className="text-xs text-muted-foreground">三步配置后就可以开始把视频转笔记，每一步都可以稍后再弄。</p>
+            <h1 className="pb-title-m">欢迎使用 书童 Pageboy</h1>
+            <p className="pb-caption">三步配置后就可以开始把视频转笔记，每一步都可以稍后再弄。</p>
           </div>
         </div>
 
-        {/* Stepper */}
-        <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
+        {/* Stepper：墨线 + 实心当前步，不用蓝色圆点 */}
+        <div className="mb-6 flex items-center gap-2 text-xs text-muted-foreground">
           {[1, 2, 3].map(s => (
             <div key={s} className="flex items-center gap-2">
-              <div
-                className={`flex h-6 w-6 items-center justify-center rounded-full border ${step >= s ? 'border-blue-600 bg-blue-600 text-white' : 'border-border bg-background text-muted-foreground dark:border-slate-600 dark:bg-slate-800'}`}
-              >{s}</div>
-              {s < 3 && <div className={`h-px w-8 ${step > s ? 'bg-blue-600' : 'bg-border dark:bg-slate-700'}`} />}
+              <div className={`pb-onboard-step ${step > s ? 'is-done' : step === s ? 'is-now' : ''}`}>{s}</div>
+              {s < 3 && <div className={`pb-onboard-line ${step > s ? 'is-done' : ''}`} />}
             </div>
           ))}
         </div>
@@ -286,12 +284,12 @@ const Onboarding = () => {
                 onKeyDown={onProviderKeyDown}
               />
             </label>
-            {error && <div className="text-xs text-red-600">{error}</div>}
+            {error && <div className="pb-onboard-error pb-caption">{error}</div>}
             <div className="flex gap-2 justify-between items-center">
-              <button className="text-sm text-muted-foreground hover:text-foreground" onClick={next}>
+              <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={next}>
                 稍后设置
               </button>
-              <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={savingProvider} onClick={saveProvider}>
+              <button className="pb-btn pb-btn-solid" disabled={savingProvider} onClick={saveProvider}>
                 {savingProvider ? '保存中…' : '保存并下一步'}
               </button>
             </div>
@@ -310,11 +308,11 @@ const Onboarding = () => {
                 { value: 'kuaishou', title: '快手（在线，免登）', desc: '与必剪类似，备选。' },
                 { value: 'fast-whisper', title: 'Faster Whisper（本地）', desc: '完全离线；默认档位 medium 首次需下载约 1.5 GB（可在「设置 → 音频转写配置」换更小的 base / small）。CPU 慢。' },
               ].map(opt => (
-                <label key={opt.value} className={`flex gap-3 p-3 rounded border cursor-pointer ${transcriberType === opt.value ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40' : 'border-border hover:border-blue-400'}`}>
+                <label key={opt.value} className={`pb-onboard-choice ${transcriberType === opt.value ? 'is-on' : ''}`}>
                   <input type="radio" name="transcriber" value={opt.value} checked={transcriberType === opt.value} onChange={e => setTranscriberType(e.target.value)} />
                   <div>
-                    <div className="text-sm font-medium">{opt.title}</div>
-                    <div className="text-xs text-muted-foreground mt-0.5">{opt.desc}</div>
+                    <div className="pb-ui" style={{ fontWeight: 600 }}>{opt.title}</div>
+                    <div className="pb-caption" style={{ marginTop: 2 }}>{opt.desc}</div>
                   </div>
                 </label>
               ))}
@@ -322,7 +320,7 @@ const Onboarding = () => {
 
             {/* FFmpeg 环境检查：下载 / 抽音频 / 截图都依赖它，缺失时给中文提示与获取入口 */}
             {isDesktop && (
-              <div className={`rounded border p-3 text-sm ${ffmpeg?.available ? 'border-green-300 bg-green-50 dark:bg-green-950/30' : 'border-amber-300 bg-amber-50 dark:bg-amber-950/30'}`}>
+              <div className={`pb-onboard-check pb-ui ${ffmpeg?.available ? 'is-ok' : 'is-warn'}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">FFmpeg：</span>
                   <span>{checkingFfmpeg ? '检测中…' : ffmpeg === null ? '未检测' : ffmpeg.available ? '已就绪' : '未检测到'}</span>
@@ -337,19 +335,19 @@ const Onboarding = () => {
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <button
-                        className="px-3 py-1.5 text-xs rounded bg-blue-600 text-white hover:bg-blue-700"
+                        className="pb-btn pb-btn-solid pb-btn-sm"
                         onClick={() => openExternalUrl(FFMPEG_DOWNLOAD_PAGE).catch(e => setFfmpegNotice(`打开浏览器失败：${errText(e)}`))}
                       >
                         打开 FFmpeg 下载页
                       </button>
                       <button
-                        className="px-3 py-1.5 text-xs rounded border border-border hover:bg-accent"
+                        className="pb-btn pb-btn-outline pb-btn-sm"
                         onClick={() => openInstallDirectory().catch(e => setFfmpegNotice(`打开安装目录失败：${errText(e)}`))}
                       >
                         打开安装目录
                       </button>
                       <button
-                        className="px-3 py-1.5 text-xs rounded border border-border hover:bg-accent disabled:opacity-50"
+                        className="pb-btn pb-btn-outline pb-btn-sm"
                         disabled={checkingFfmpeg}
                         onClick={() => refreshFfmpeg(true)}
                       >
@@ -362,12 +360,12 @@ const Onboarding = () => {
               </div>
             )}
 
-            {error && <div className="text-xs text-red-600">{error}</div>}
+            {error && <div className="pb-onboard-error pb-caption">{error}</div>}
             <div className="flex gap-2 justify-between items-center">
-              <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
+              <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={prev}>上一步</button>
               <div className="flex items-center gap-3">
-                <button className="text-sm text-muted-foreground hover:text-foreground" onClick={next}>先跳过</button>
-                <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled={savingTranscriber} onClick={saveTranscriber}>
+                <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={next}>先跳过</button>
+                <button className="pb-btn pb-btn-solid" disabled={savingTranscriber} onClick={saveTranscriber}>
                   {savingTranscriber ? '保存中…' : '保存并下一步'}
                 </button>
               </div>
@@ -384,16 +382,16 @@ const Onboarding = () => {
               <br />
               YouTube 一般不需要 cookie。先跳过也没问题，到时再去配。
             </p>
-            <div className="rounded bg-muted p-3 text-xs text-muted-foreground">
-              提示：插件版（<a className="text-blue-600 underline" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">浏览器插件</a>）支持一键 cookie 同步；桌面版需手动复制。
+            <div className="pb-onboard-note pb-caption">
+              提示：插件版（<a className="pb-onboard-link" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">浏览器插件</a>）支持一键 cookie 同步；桌面版需手动复制。
             </div>
             <div className="flex gap-2 justify-between items-center">
-              <button className="text-sm text-muted-foreground hover:text-foreground" onClick={prev}>上一步</button>
+              <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={prev}>上一步</button>
               <div className="flex items-center gap-3">
-                <button className="text-sm text-muted-foreground hover:text-foreground" onClick={finish}>
+                <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={finish}>
                   跳过，进入工作台
                 </button>
-                <button className="px-4 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700" onClick={finish}>
+                <button className="pb-btn pb-btn-solid" onClick={finish}>
                   完成，进入工作台
                 </button>
               </div>

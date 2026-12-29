@@ -2,16 +2,13 @@ import { FC } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import TaskDock from '@/components/TaskDock'
-import { useWorkspaceStore } from '@/store/workspaceStore'
-import { isActiveGroup } from '@/lib/workspace'
 
 /**
- * 书童 · 应用骨架（顶栏 + 任务状态条 + 内容区）。
+ * 书童 · 应用骨架（顶栏 + 内容区）。
  *
  * 按 handoff 1.4：一级导航只有三项 —— 读（生成页）/ 笔记库 / 设置。
- * 阅读页是二级页面，不占导航位，但链接可直达、刷新不丢。
- * 原来的「生成 / 工作台」双入口已收敛：生成能力只在「读」这一页。
+ * 进行中与失败任务统一收在生成页「贴边状态条」，处理队列在 /queue；
+ * 撤掉全局右下任务坞与顶部重复状态条，避免状态条 + 任务坞 + 失败行三层重复。
  */
 
 const NAV_ITEMS = [
@@ -23,11 +20,6 @@ const NAV_ITEMS = [
 const AppShell: FC = () => {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const tasks = useWorkspaceStore(state => state.tasks)
-
-  const activeCount = tasks.filter(task => isActiveGroup(task.group)).length
-  const failedCount = tasks.filter(task => task.group === 'failed').length
-  const showTaskBar = activeCount > 0 || failedCount > 0
 
   // 阅读页（/library/:id）仍归属「笔记库」
   const isCurrent = (to: string) => {
@@ -70,30 +62,9 @@ const AppShell: FC = () => {
         </div>
       </header>
 
-      {/* 任务状态条：进行中与失败不进笔记库，统一收在这里 */}
-      {showTaskBar && (
-        <div className="pb-taskbar">
-          {activeCount > 0 && (
-            <span className="flex items-center gap-2">
-              <span className="pb-breathe" style={{ width: 5, height: 5, borderRadius: 999, background: 'var(--pb-accent)' }} />
-              正在整理 {activeCount} 条
-            </span>
-          )}
-          {failedCount > 0 && <span>需要处理 {failedCount} 条</span>}
-          <button
-            type="button"
-            className="pb-btn pb-btn-quiet pb-btn-sm"
-            onClick={() => navigate('/queue')}
-          >
-            打开任务
-          </button>
-        </div>
-      )}
-
       <main className="pb-main">
         <Outlet />
       </main>
-      <TaskDock />
     </div>
   )
 }

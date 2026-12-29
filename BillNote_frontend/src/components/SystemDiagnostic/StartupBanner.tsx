@@ -123,9 +123,9 @@ const StartupBanner = () => {
   if (!banner) return null
 
   const colorByLevel: Record<Severity, string> = {
-    info: 'bg-blue-50 border-blue-300 text-blue-900',
-    warning: 'bg-amber-50 border-amber-300 text-amber-900',
-    error: 'bg-red-50 border-red-300 text-red-900',
+    info: 'pb-banner',
+    warning: 'pb-banner is-warn',
+    error: 'pb-banner is-danger',
   }
 
   const iconByLevel: Record<Severity, string> = {
@@ -173,7 +173,7 @@ const StartupBanner = () => {
 
   return (
     <div
-      className={`fixed left-0 right-0 top-0 z-[9999] flex items-start gap-3 border-b px-4 py-2 text-sm shadow-sm ${colorByLevel[banner.severity]}`}
+      className={`fixed left-0 right-0 top-0 z-[9999] items-start gap-3 text-sm ${colorByLevel[banner.severity]}`}
     >
       <span className="text-lg">{iconByLevel[banner.severity]}</span>
       <div className="flex-1 min-w-0">
