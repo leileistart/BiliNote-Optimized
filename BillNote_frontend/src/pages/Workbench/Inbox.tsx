@@ -5,7 +5,7 @@ import { uploadFile } from '@/services/upload'
 import { useModelStore } from '@/store/modelStore'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
-import { detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
+import { confirmDeleteTask, detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
 import { GEN_STEPS, genStepIndex, stageOfPhase, subText } from '@/lib/taskPhases'
 import { STALL_THRESHOLD_SECONDS } from '@/lib/taskFailure'
 import { videoPlatforms } from '@/constant/note'
@@ -158,7 +158,8 @@ const FailRow: FC<{
   task: WorkspaceTask
   onRetry: () => void
   onOpenQueue: () => void
-}> = ({ task, onRetry, onOpenQueue }) => {
+  onDelete: () => void
+}> = ({ task, onRetry, onOpenQueue, onDelete }) => {
   const [open, setOpen] = useState(false)
   const [showLog, setShowLog] = useState(false)
   const stageText = humanStageText(task)
@@ -184,6 +185,9 @@ const FailRow: FC<{
             onClick={() => setOpen(v => !v)}
           >
             {open ? '收起 ▴' : '详情 ▾'}
+          </button>
+          <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={onDelete}>
+            删除
           </button>
         </div>
       </div>
@@ -258,6 +262,7 @@ const InboxPage: FC = () => {
   const refreshTasks = useWorkspaceStore(state => state.refreshTasks)
   const submitToInbox = useWorkspaceStore(state => state.submitToInbox)
   const retryTask = useWorkspaceStore(state => state.retryTask)
+  const removeTask = useWorkspaceStore(state => state.removeTask)
 
   const modelList = useModelStore(state => state.modelList)
   const loadEnabledModels = useModelStore(state => state.loadEnabledModels)
@@ -597,6 +602,9 @@ const InboxPage: FC = () => {
                           task={task}
                           onRetry={() => retryTask(task.id)}
                           onOpenQueue={() => navigate('/queue')}
+                          onDelete={() => {
+                            if (confirmDeleteTask(task.title)) removeTask(task.id)
+                          }}
                         />
                       ))}
                     </div>

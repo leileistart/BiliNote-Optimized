@@ -20,7 +20,7 @@ export default function AboutPage() {
   ]
   return (
     <ScrollArea className={'h-full overflow-y-auto bg-background'}>
-      <div className="container mx-auto px-4 py-12">
+      <div className="container">
         {/* 头部：左对齐，与其它设置子页同一版式 */}
         <div className="mb-12">
           <div className="mb-3 flex items-center gap-3">
@@ -71,7 +71,7 @@ export default function AboutPage() {
         {/* Features Section */}
         <section className="mb-16">
           <h2>功能特性</h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="pb-feature-grid grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {[
               { title: '多平台支持', desc: '支持 Bilibili、YouTube、本地视频、抖音等多个平台' },
               { title: '笔记格式选择', desc: '支持返回多种笔记格式，满足不同需求' },
@@ -114,7 +114,7 @@ export default function AboutPage() {
         {/* Quick Start Section */}
         <section className="mb-16">
           <h2>快速开始</h2>
-          <Tabs defaultValue="manual" className="mx-auto max-w-3xl">
+          <Tabs defaultValue="manual" className="max-w-3xl">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="manual">手动安装</TabsTrigger>
               <TabsTrigger value="docker">Docker 部署</TabsTrigger>
@@ -187,7 +187,7 @@ export default function AboutPage() {
         </section>
 
         {/* 归属声明 */}
-        <section className="mx-auto mb-8 max-w-3xl text-sm leading-relaxed">
+        <section className="mb-8 max-w-3xl text-sm leading-relaxed">
           <p className="text-base font-semibold">书童 Pageboy v{appVersion}</p>
           <p className="text-muted-foreground mb-4">
             基于{' '}

@@ -582,3 +582,9 @@ export const filterDocumentsLocally = (
     return query.sort === 'duration_desc' ? db - da : da - db
   })
 }
+
+/** 删除任务前的二次确认：明确只删任务记录与临时文件，不动笔记库 */
+export const confirmDeleteTask = (title: string): boolean =>
+  window.confirm(
+    `确定删除「${title}」这条任务吗？\n仅删除这条任务记录与临时文件，不会删除笔记库里已生成的笔记。`,
+  )

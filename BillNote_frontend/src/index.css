@@ -1734,8 +1734,8 @@ body {
   margin: var(--pb-block) 0 14px;
 }
 .pb-set-main h3 { font: 500 16px/26px var(--pb-sans); color: var(--pb-fg); }
-.pb-set-main h1 + p,
-.pb-set-main h2 + p { margin-top: 6px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-set-main h1 + p:not(.pb-ui),
+.pb-set-main h2 + p:not(.pb-ui) { margin-top: 6px; font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2); }
 
 /* 卡片 = 纸面：去掉阴影与 12px 圆角，贴回 1px 线 + 6px 圆角 */
 .pb-set-main [data-slot="card"] {
@@ -1743,6 +1743,8 @@ body {
   background: var(--pb-surface); box-shadow: none;
 }
 .pb-set-main [data-slot="card"] + [data-slot="card"] { margin-top: 20px; }
+/* 网格卡片间距只由 grid gap 控制，不被相邻兄弟的纵向 20px 顶偏 */
+.pb-set-main .pb-feature-grid [data-slot="card"] { margin-top: 0; height: 100%; }
 .pb-set-main [data-slot="card-title"] {
   font: 600 19px/30px var(--pb-serif); color: var(--pb-fg); letter-spacing: 0;
 }

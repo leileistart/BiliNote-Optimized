@@ -378,12 +378,14 @@ const Onboarding = () => {
           <section className="flex flex-col gap-3">
             <h2 className="font-semibold">第 3 步 · Cookie 同步（可选）</h2>
             <p className="text-sm text-muted-foreground">
-              想总结 <strong>B 站 / 抖音 / 快手</strong> 等需要登录态的平台时，需要把浏览器 cookie 复制到「下载配置」页。
+              想总结 <strong>B 站 / YouTube / 抖音 / 快手 / 小红书</strong> 等需要登录态的平台时，先在浏览器里正常登录，再把登录态交给书童。
               <br />
-              YouTube 一般不需要 cookie。先跳过也没问题，到时再去配。
+              YouTube 公开视频一般不需要 Cookie。先跳过也没问题，到时再去配。
             </p>
             <div className="pb-onboard-note pb-caption">
-              提示：插件版（<a className="pb-onboard-link" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">浏览器插件</a>）支持一键 cookie 同步；桌面版需手动复制。
+              最省事：装一次 <a className="pb-onboard-link" href="https://github.com/leileistart/BiliNote-Optimized/tree/master/BillNote_extension" target="_blank" rel="noreferrer">Pageboy 浏览器插件</a>，在插件「下载配置」页点「全部同步」，5 个平台一次刷完。
+              <br />
+              不想装插件：用 Cookie-Editor 导出 JSON，整段粘进「设置 → 下载配置」，软件自动认平台、挑字段；手工填写仍保留作兜底。Cookie 只写本机，页面不回显明文。
             </div>
             <div className="flex gap-2 justify-between items-center">
               <button className="pb-btn pb-btn-quiet pb-btn-sm" onClick={prev}>上一步</button>

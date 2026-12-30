@@ -30,6 +30,7 @@ const GROUPS: MenuGroup[] = [
     title: '应用',
     items: [
       { label: '知识库', to: '/settings/knowledge' },
+      { label: 'Agent / MCP 接入', to: '/settings/agent' },
       { label: '桌面端', to: '/settings/desktop' },
       { label: '部署监控', to: '/settings/monitor' },
     ],

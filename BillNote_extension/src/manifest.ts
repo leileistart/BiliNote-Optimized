@@ -12,7 +12,8 @@ export async function getManifest() {
     manifest_version: 3,
     name: pkg.displayName || pkg.name,
     version: pkg.version,
-    description: pkg.description,
+    // 权限审核说明：明确 cookies 权限的触发条件、范围与去向
+    description: '书童视频笔记助手；cookies 权限仅在主动点击同步时按白名单读取目标站必要字段并写入本机后端。',
     action: {
       default_icon: 'assets/icon-512.png',
       default_popup: 'dist/popup/index.html',

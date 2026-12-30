@@ -115,9 +115,33 @@ cd BillNote_frontend && pnpm install && pnpm dev
 
 ## 使用说明
 
-- **小红书图文**：需在「设置 → 下载配置」中填写 Cookie；失效时应用会给出提示与引导入口
+- **需要登录态的平台**：在「设置 → 下载配置」中导入 Cookie。最省事是装 Pageboy 浏览器插件后在插件「下载配置」页点「全部同步」；不想装插件可用 Cookie-Editor 导出 JSON，整段粘进输入框自动识别平台与必要字段；手工填写仍保留作兜底。Cookie 只写本机，页面不回显明文
 - **小宇宙播客**：纯音频内容，无需 Cookie，截图等视频专属选项自动停用
 - **浏览器插件**：在 Releases 页下载对应浏览器的压缩包安装
+
+## Agent / MCP 接入
+
+书童后端已提供 `/api/agent/tasks` 系列接口与标准 MCP stdio 服务（`backend/integrations/mcp_server.py`），可让 Claude / WorkBuddy 等 AI 助手直接提交视频并取回笔记。
+
+前置条件：源码部署 + Python 3.10+ + `pip install -r backend/requirements-agent.txt` + 书童后端已启动（默认 `127.0.0.1:8483`）。**Windows 安装包当前未内置 MCP 脚本**，安装包用户如需使用请以源码方式运行。
+
+在 Agent 客户端配置中注册一次（如 `~/.workbuddy/mcp.json` 或 `claude_desktop_config.json`），重启客户端即可：
+
+```json
+{
+  "mcpServers": {
+    "pageboy": {
+      "command": "python",
+      "args": ["<书童仓库绝对路径>/backend/integrations/mcp_server.py"],
+      "env": {
+        "PAGEBOY_SERVER": "http://127.0.0.1:8483"
+      }
+    }
+  }
+}
+```
+
+提供 5 个工具：`submit_video`（立刻返回 `task_id`）、`get_task_status`、`get_note`、`list_tasks`、`cancel_task`。非本机访问时在 `env` 中补 `PAGEBOY_TOKEN`（从「设置 → 手机投递」获取），不要把令牌提交进 Git。设置页「Agent / MCP 接入」也提供了一键复制与连通性自检。
 
 ## 许可
 

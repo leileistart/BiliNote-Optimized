@@ -7,6 +7,7 @@ import rehypeKatex from 'rehype-katex'
 import rehypeSlug from 'rehype-slug'
 import 'katex/dist/katex.min.css'
 import toast from 'react-hot-toast'
+import { Play } from 'lucide-react'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useIsDark } from '@/hooks/useTheme'
 import { formatDateTime } from '@/lib/workspace'
@@ -15,6 +16,8 @@ import { noteDepthLabel, noteStyleTypeLabel } from '@/constant/note'
 import { safeFileName } from '@/lib/utils'
 import { createMarkdownComponents, remarkOriginTimestamp } from '@/components/note/reading/markdown'
 import { prepareNoteMarkdown } from '@/components/note/reading/reading'
+import { findOriginTimestamps, linkOriginTimestamps } from '@/lib/originTimestamp'
+import { openExternalUrl } from '@/services/desktop'
 import MarkmapEditor from '@/components/note/MarkmapComponent'
 import ChatPanel from '@/components/note/ChatPanel'
 import type { WorkspaceDocument } from '@/types/workspace'
@@ -52,6 +55,49 @@ const download = (filename: string, text: string) => {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** 对照模式的原文段落：把 Content:[mm:ss] 就地换成可点击芯片，纯文本部分原样保留 */
+const SrcTimestampText: FC<{ text: string; videoUrl?: string; platform?: string }> = ({
+  text,
+  videoUrl,
+  platform,
+}) => {
+  const tokens = useMemo(
+    () => findOriginTimestamps(text, videoUrl, platform),
+    [text, videoUrl, platform],
+  )
+  if (tokens.length === 0) return <>{text}</>
+  const nodes: React.ReactNode[] = []
+  let cursor = 0
+  tokens.forEach((token, index) => {
+    if (token.start > cursor) nodes.push(text.slice(cursor, token.start))
+    if (token.url) {
+      const url = token.url
+      nodes.push(
+        <a
+          key={`${token.start}-${index}`}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="note-time-chip"
+          title="跳转到原片对应时间"
+          onClick={e => {
+            e.preventDefault()
+            openExternalUrl(url).catch(() => window.open(url, '_blank', 'noopener,noreferrer'))
+          }}
+        >
+          <Play className="h-3 w-3" />
+          原片 {token.label}
+        </a>,
+      )
+    } else {
+      nodes.push(<span key={`${token.start}-${index}`}>{token.raw}</span>)
+    }
+    cursor = token.end
+  })
+  if (cursor < text.length) nodes.push(text.slice(cursor))
+  return <>{nodes}</>
 }
 
 /** 原文按空行拆段：对照模式右侧逐段可点 */
@@ -230,9 +276,15 @@ const ReadingPage: FC = () => {
       String(heading).trim() === (doc?.title || '').trim() ? '' : match,
     )
   }, [doc?.content, doc?.title])
+  // srcMarkdown 保留原始书面稿，供复制 / 导出与对照锚点使用；
+  // srcRenderMarkdown 只在渲染期注入跳转链接，不污染导出文本。
   const srcMarkdown = useMemo(
     () => (doc?.verbatimContent ? prepareNoteMarkdown(doc.verbatimContent) : ''),
     [doc?.verbatimContent],
+  )
+  const srcRenderMarkdown = useMemo(
+    () => linkOriginTimestamps(srcMarkdown, doc?.videoUrl, doc?.platform),
+    [srcMarkdown, doc?.videoUrl, doc?.platform],
   )
   const srcParagraphs = useMemo(() => splitParagraphs(srcMarkdown), [srcMarkdown])
   const srcAvailable = srcParagraphs.length > 0
@@ -569,7 +621,7 @@ const ReadingPage: FC = () => {
                 rehypePlugins={rehypePlugins}
                 components={markdownComponents as any}
               >
-                {srcMarkdown}
+                {srcRenderMarkdown}
               </ReactMarkdown>
             </article>
           </div>
@@ -605,7 +657,11 @@ const ReadingPage: FC = () => {
                 onClick={() => jumpToParagraph(index)}
               >
                 <p className="pb-prose" style={{ margin: 0 }}>
-                  {para}
+                  <SrcTimestampText
+                    text={para}
+                    videoUrl={doc?.videoUrl}
+                    platform={doc?.platform}
+                  />
                 </p>
               </div>
             ))}

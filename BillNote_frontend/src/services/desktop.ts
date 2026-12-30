@@ -56,8 +56,16 @@ export async function restartBackendSidecar(): Promise<void> {
   await invoke('restart_backend_sidecar')
 }
 
-/** 用系统默认浏览器打开外部链接（FFmpeg 下载页等） */
+/** 用系统默认浏览器打开外部链接（原文时间戳 / FFmpeg 下载页等）；未设置默认浏览器时回退 Edge / Chrome */
 export async function openExternalUrl(url: string): Promise<void> {
   const { open } = await import('@tauri-apps/plugin-shell')
-  await open(url)
+  try {
+    await open(url)
+  } catch {
+    try {
+      await open(url, 'msedge')
+    } catch {
+      await open(url, 'chrome')
+    }
+  }
 }

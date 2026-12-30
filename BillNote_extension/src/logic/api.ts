@@ -69,6 +69,21 @@ export async function setDownloaderCookie(platform: string, cookie: string): Pro
   })
 }
 
+export interface DownloaderCookieMeta {
+  platform: string
+  configured: boolean
+  entry_count: number
+  required_fields: string[]
+  missing_required: string[]
+  updated_at: string | null
+}
+
+/** 只读取配置状态元数据，不拉取 Cookie 明文 */
+export async function getDownloaderCookieMeta(platform: string): Promise<DownloaderCookieMeta> {
+  return request<DownloaderCookieMeta>(`/api/downloader_cookie_meta/${platform}`)
+}
+
+/** DEPRECATED：会回传明文 Cookie，仅保留给旧调用方；新页面统一用 getDownloaderCookieMeta */
 export async function getDownloaderCookie(platform: string): Promise<string | null> {
   // 后端：未配置时返回 {code:0, msg:'未找到Cookies', data:null}；配置时 data: {platform, cookie}
   const data = await request<{ platform: string, cookie: string } | null>(

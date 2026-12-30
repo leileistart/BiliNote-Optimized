@@ -26,13 +26,32 @@ class CookieUpdateRequest(BaseModel):
     cookie: str
 
 
+# 各平台关键字段（与桌面端 / 扩展白名单保持一致），元数据接口只回字段名、不回值
+COOKIE_REQUIRED_FIELDS = {
+    "bilibili": ["SESSDATA"],
+    "youtube": [],
+    "douyin": [],
+    "kuaishou": [],
+    "xiaohongshu": ["web_session"],
+}
+
+
 @router.get("/get_downloader_cookie/{platform}")
 def get_cookie(platform: str):
+    """DEPRECATED：保留给未迁移的旧版插件；新界面统一用 /downloader_cookie_meta/{platform}。"""
     cookie = cookie_manager.get(platform)
     if not cookie:
         return R.success(msg='未找到Cookies')
     return R.success(
         data={"platform": platform, "cookie": cookie}
+    )
+
+
+@router.get("/downloader_cookie_meta/{platform}")
+def get_downloader_cookie_meta(platform: str):
+    """仅返回 Cookie 配置状态元数据，不回传任何 Cookie 明文。"""
+    return R.success(
+        data=cookie_manager.meta(platform, COOKIE_REQUIRED_FIELDS.get(platform, []))
     )
 
 

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { delete_task, generateNote } from '@/services/note.ts'
+import { generateNote } from '@/services/note.ts'
+import { workspaceApi } from '@/services/workspace'
 import { normalizeMediaType } from '@/constant/note.ts'
 import { v4 as uuidv4 } from 'uuid'
 import toast from 'react-hot-toast'
@@ -398,22 +399,14 @@ export const useTaskStore = create<TaskStore>()(
       },
 
 
+      // 按单个 task_id 精确删除，不调用按 video_id+platform 删除的旧接口，
+      // 避免连带删掉同视频的其它任务、笔记库文档与向量索引。
       removeTask: async id => {
-        const task = get().tasks.find(t => t.id === id)
-
-        // 更新 Zustand 状态
+        await workspaceApi.deleteTask(id)
         set(state => ({
           tasks: state.tasks.filter(task => task.id !== id),
           currentTaskId: state.currentTaskId === id ? null : state.currentTaskId,
         }))
-
-        // 调用后端删除接口（如果找到了任务）
-        if (task) {
-          await delete_task({
-            video_id: task.audioMeta.video_id,
-            platform: task.platform,
-          })
-        }
       },
 
       clearTasks: () => set({ tasks: [], currentTaskId: null }),

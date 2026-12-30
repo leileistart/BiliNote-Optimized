@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
 import {
+  confirmDeleteTask,
   formatDateTime,
   isActiveGroup,
   platformLabel,
@@ -52,7 +53,8 @@ const TaskCard: FC<{
   onCancel: () => void
   onRetry: () => void
   onOpenNote: () => void
-}> = ({ task, onDetail, onCancel, onRetry, onOpenNote }) => {
+  onDelete: () => void
+}> = ({ task, onDetail, onCancel, onRetry, onOpenNote, onDelete }) => {
   const running = task.group === 'running'
   const failed = task.group === 'failed'
   const canceled = task.group === 'canceled'
@@ -137,6 +139,11 @@ const TaskCard: FC<{
             打开笔记
           </button>
         )}
+        {task.group !== 'running' && (
+          <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={onDelete}>
+            删除
+          </button>
+        )}
       </div>
     </article>
   )
@@ -151,7 +158,8 @@ const QueueColumn: FC<{
   onCancel: (id: string) => void
   onRetry: (id: string) => void
   onOpenNote: (documentId: string) => void
-}> = ({ title, count, tasks, emptyText, onDetail, onCancel, onRetry, onOpenNote }) => (
+  onDelete: (id: string) => void
+}> = ({ title, count, tasks, emptyText, onDetail, onCancel, onRetry, onOpenNote, onDelete }) => (
   <section className="q-col">
     <div className="q-col-head">
       <h2>{title}</h2>
@@ -168,6 +176,7 @@ const QueueColumn: FC<{
           onCancel={() => onCancel(task.id)}
           onRetry={() => onRetry(task.id)}
           onOpenNote={() => task.documentId && onOpenNote(task.documentId)}
+          onDelete={() => onDelete(task.id)}
         />
       ))
     )}
@@ -183,6 +192,7 @@ const QueuePage: FC = () => {
   const refreshActiveTasks = useWorkspaceStore(state => state.refreshActiveTasks)
   const cancelTask = useWorkspaceStore(state => state.cancelTask)
   const retryTask = useWorkspaceStore(state => state.retryTask)
+  const removeTask = useWorkspaceStore(state => state.removeTask)
   const [detailId, setDetailId] = useState<string | null>(null)
 
   useWorkspacePolling(3000)
@@ -210,6 +220,13 @@ const QueuePage: FC = () => {
   }, [tasks])
 
   const openNote = (documentId: string) => navigate(`/library/${documentId}`)
+
+  const handleDelete = async (taskId: string) => {
+    const task = tasks.find(item => item.id === taskId)
+    if (!confirmDeleteTask(task?.title || '这条任务')) return
+    await removeTask(taskId)
+    if (detailId === taskId) setDetailId(null)
+  }
 
   return (
     <div className="pb-queue">
@@ -255,6 +272,7 @@ const QueuePage: FC = () => {
           onCancel={cancelTask}
           onRetry={retryTask}
           onOpenNote={openNote}
+          onDelete={handleDelete}
         />
         <QueueColumn
           title="进行中"
@@ -265,6 +283,7 @@ const QueuePage: FC = () => {
           onCancel={cancelTask}
           onRetry={retryTask}
           onOpenNote={openNote}
+          onDelete={handleDelete}
         />
         <QueueColumn
           title="最近完成"
@@ -275,6 +294,7 @@ const QueuePage: FC = () => {
           onCancel={cancelTask}
           onRetry={retryTask}
           onOpenNote={openNote}
+          onDelete={handleDelete}
         />
       </div>
 
@@ -423,6 +443,15 @@ const QueuePage: FC = () => {
                   )}
                   {detailTask.group === 'success' && !detailTask.documentId && (
                     <span className="pb-caption">任务已完成，可在「笔记库」查看生成的笔记</span>
+                  )}
+                  {!isActiveGroup(detailTask.group) && (
+                    <button
+                      type="button"
+                      className="pb-btn pb-btn-quiet"
+                      onClick={() => handleDelete(detailTask.id)}
+                    >
+                      删除任务
+                    </button>
                   )}
                 </div>
               </>

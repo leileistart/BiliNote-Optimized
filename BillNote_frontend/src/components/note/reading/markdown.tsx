@@ -32,6 +32,8 @@ import {
 import toast from 'react-hot-toast'
 import NoteImage from './NoteImage'
 import { resolveNoteImageSrc } from './reading'
+import { openExternalUrl } from '@/services/desktop'
+import { formatTimestampLabel, parseTimestampClock } from '@/lib/originTimestamp'
 
 interface MarkdownOptions {
   /** 后端静态资源根地址，修正 /static 开头的图片 */
@@ -42,7 +44,7 @@ interface MarkdownOptions {
   onOpenImage?: (src: string) => void
 }
 
-const ORIGIN_TEXT_RE = /^原片\s*@\s*(\d{1,2}):(\d{2})/
+const ORIGIN_TEXT_RE = /^原片\s*@\s*(\d{1,2}:\d{2}:\d{2}|\d{1,2}:\d{2})/
 
 // 按需注册常用语言：`Prism` 全量包约 3.4MB，`PrismLight` + 白名单只需几十 KB。
 // 未注册的语言（PrismLight 会静默回退为无高亮的等宽文本）与别名不在列表时不会崩。
@@ -93,10 +95,11 @@ export const remarkOriginTimestamp = () => (tree: any) => {
         .join('')
         .trim()
       const match = ORIGIN_TEXT_RE.exec(text)
-      if (match) {
+      const seconds = match ? parseTimestampClock(match[1]) : null
+      if (match && seconds !== null) {
         current = {
-          seconds: Number(match[1]) * 60 + Number(match[2]),
-          label: `${match[1].padStart(2, '0')}:${match[2]}`,
+          seconds,
+          label: formatTimestampLabel(match[1]),
           originUrl: node.url || '',
         }
       }
@@ -177,6 +180,9 @@ export const createMarkdownComponents = ({ baseUrl, dark, onOpenImage }: Markdow
       const originMatch = ORIGIN_TEXT_RE.exec(first)
 
       if (originMatch) {
+        const label = originMatch[1].includes(':') && originMatch[1].split(':').length === 3
+          ? originMatch[1]
+          : originMatch[1].padStart(5, '0')
         return (
           <a
             href={href}
@@ -184,9 +190,16 @@ export const createMarkdownComponents = ({ baseUrl, dark, onOpenImage }: Markdow
             rel="noopener noreferrer"
             className="note-time-chip"
             title="跳转到原片对应时间"
+            onClick={e => {
+              if (!href) return
+              e.preventDefault()
+              openExternalUrl(href).catch(() => {
+                window.open(href, '_blank', 'noopener,noreferrer')
+              })
+            }}
           >
             <Play className="h-3 w-3" />
-            原片 {originMatch[1].padStart(2, '0')}:{originMatch[2]}
+            原片 {label}
           </a>
         )
       }
