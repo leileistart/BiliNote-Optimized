@@ -388,6 +388,17 @@
 
 **待人工确认**：T-01/T-03/T-06/T-07/T-08/T-09/T-13 的实际界面与端到端手工验收；扩展构建需在已安装 pnpm 依赖的环境执行 `pnpm build`；如需发布安装包，再走既有 CI 11c 冒烟门禁。
 
+### r6 实机反馈修复记录（2026-12-30，提交 `ad66dcf`）
+
+r5 安装包用户实机测试暴露 4 个问题，均已在源码定位并修复：
+
+| 问题 | 根因 | 修复 |
+|---|---|---|
+| B站有 Cookie 仍走音频转录 | `player/wbi/v2` 被风控返回 `-412 request was banned`，yt-dlp 兜底也未拿到字幕 | `bilibili_subtitle.py` 在 `-403/-352/-412` 时自动回退 `/x/player/v2`，并补拉合并分批 AI 字幕；本机真实 Cookie 实测拿到 726 段完整字幕 |
+| 原文时间戳点击无反应 | 后端文档接口返回 `source_url`，前端 `normalizeDocument` 只读 `video_url`，导致 `doc.videoUrl` 为空不生成链接 | `workspace.ts` 补 `raw.source_url` 映射，并加联动单测 |
+| 问答「索引失败，请重试」 | PyInstaller 漏收 `chromadb.telemetry.product.posthog` / `chromadb.api.rust`（importlib 动态加载） | `build.bat` / `build.sh` 加 `--collect-all chromadb`；CI 11c 增加 `/api/chat/index` 冒烟门禁（旧包会返回 `code=500000`，新包必须 `code=0`） |
+| 分享文案与地址栏链接不兼容 | 整段粘贴含中文标题/口令，`detect_platform` 与 `extract_video_id` 直接处理原文；抖音短链未 resolve | 前后端统一 `extract_video_url_from_text` / `extractUrlFromText`，`extract_video_id` 支持 `v.douyin.com` 短链，提交后回填纯链接 |
+
 ---
 
 *本方案为产品设计参考，具体实施请结合公司合规与法务要求确认。*
