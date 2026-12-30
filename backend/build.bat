@@ -32,6 +32,8 @@ copy .env.example backend\.env
 REM 步骤 2: 执行 PyInstaller 打包，直接添加已存在的 .env 文件
 REM gpu_pack\manifest.json 必须随包：设置页「设备与性能」的 GPU 检测、缺失清单与
 REM 下载源提示都读它；不打进去的话安装后只能退化到兜底 DLL 清单。
+REM --collect-all chromadb 必须随包：chromadb 1.5.x 通过 importlib 动态加载
+REM chromadb.telemetry.product.posthog 与 chromadb.api.rust，漏收会导致问答「索引失败」。
 echo 开始 PyInstaller 打包...
 pyinstaller ^
   -y ^
@@ -43,6 +45,7 @@ pyinstaller ^
   --hidden-import uvicorn ^
   --hidden-import fastapi ^
   --hidden-import starlette ^
+  --collect-all chromadb ^
   --add-data "app\db\builtin_providers.json;." ^
   --add-data "gpu_pack\manifest.json;gpu_pack" ^
   --add-data ".env;." ^

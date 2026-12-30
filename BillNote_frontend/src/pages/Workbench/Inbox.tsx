@@ -5,7 +5,14 @@ import { uploadFile } from '@/services/upload'
 import { useModelStore } from '@/store/modelStore'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { useWorkspacePolling } from '@/hooks/useWorkspace'
-import { confirmDeleteTask, detectPlatform, formatDateTime, isActiveGroup, stageLabel } from '@/lib/workspace'
+import {
+  confirmDeleteTask,
+  detectPlatform,
+  extractUrlFromText,
+  formatDateTime,
+  isActiveGroup,
+  stageLabel,
+} from '@/lib/workspace'
 import { GEN_STEPS, genStepIndex, stageOfPhase, subText } from '@/lib/taskPhases'
 import { STALL_THRESHOLD_SECONDS } from '@/lib/taskFailure'
 import { videoPlatforms } from '@/constant/note'
@@ -315,7 +322,7 @@ const InboxPage: FC = () => {
 
   const handleUrlChange = (value: string) => {
     setUrl(value)
-    const detected = detectPlatform(value)
+    const detected = detectPlatform(extractUrlFromText(value))
     if (detected) setPlatform(detected)
   }
 
@@ -338,11 +345,13 @@ const InboxPage: FC = () => {
   }
 
   const handleSubmit = async () => {
-    const value = url.trim()
+    const value = extractUrlFromText(url)
     if (!value) {
       toast.error(platform === 'local' ? '请先选择本地音视频文件' : '请先粘贴视频链接')
       return
     }
+    // 把清理后的纯链接回填到输入框，避免中文分享口令残留影响用户复核
+    if (value !== url) setUrl(value)
     if (!defaultModel) {
       toast.error('还没有可用模型，请先到「设置 → 模型供应商」添加')
       return

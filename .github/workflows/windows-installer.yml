@@ -302,8 +302,17 @@ jobs:
               $code = if ($proc.HasExited) { $proc.ExitCode } else { '仍在运行但无响应' }
               throw "sidecar 冒烟测试失败：120 秒内 /api/sys_health 未通过（进程状态：$code）。缺模块类坏包必须在 CI 拦截。"
             }
-            "sidecar 冒烟测试通过（第 $i 次探测命中 /api/sys_health）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            Write-Host "sidecar 冒烟测试通过（第 $i 次探测命中 /api/sys_health）"
+            # 11c-2：真实触发一次 chromadb 初始化（问答索引链路）。
+            # chromadb 1.5.x 用 importlib 动态加载 posthog / api.rust，只靠 health 检查发现不了漏收，
+            # 这里直接打 /api/chat/index，缺模块会返回 500，坏包必须在 CI 拦下。
+            $chatResp = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/chat/index" `
+              -Method Post -ContentType 'application/json' `
+              -Body '{"task_id":"smoke-chromadb-probe"}' -UseBasicParsing -TimeoutSec 20
+            if ($chatResp.StatusCode -ne 200) { throw "问答索引冒烟失败：HTTP $($chatResp.StatusCode)" }
+            $chatJson = $chatResp.Content | ConvertFrom-Json
+            if ($chatJson.code -ne 0) { throw "问答索引冒烟失败：code=$($chatJson.code), msg=$($chatJson.msg)" }
+            "sidecar 冒烟测试通过（/api/sys_health + /api/chat/index 均正常）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            Write-Host "sidecar 冒烟测试通过（/api/sys_health + /api/chat/index 均正常）"
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
           }

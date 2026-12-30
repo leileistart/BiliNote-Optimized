@@ -32,6 +32,25 @@ SHORT_LINK_HOSTS = frozenset({"b23.tv", "xhslink.com", "xhslink.cn", "xyzfm.link
 # 小红书短链跳转时会带上这两个参数：丢了就取不到笔记（会被判成未登录 / 无权限）
 _XHS_SENSITIVE_QUERY_KEYS = ("xsec_token", "xsec_source")
 
+# 从「分享文案」里抓出真正的 http(s) 链接：
+# B 站 / 抖音 / 小红书 App 的「复制分享」会把标题、口令、表情一起复制进来，
+# 例如「【标题-哔哩哔哩】 https://b23.tv/VAhCjk0」或
+# 「0.74 复制打开抖音，看看【xxx】... https://v.douyin.com/xxx/ :9pm 12/26 vsr:/ h@O.Kj」。
+# 遇到中文/全角标点就截断，避免把后面的中文口令拼进 URL。
+_TEXT_URL_RE = re.compile(r'https?://[^\s<>"\'，。；：！？（）【】《》、\u3000]+')
+_TRAILING_PUNCT = ".,;:!?)]}】》'\"，。；：！？"
+
+
+def extract_video_url_from_text(text: str) -> str:
+    """从整段粘贴内容中提取第一个有效 http(s) 链接；没有链接时原样返回。"""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    match = _TEXT_URL_RE.search(raw)
+    if not match:
+        return raw
+    return match.group(0).rstrip(_TRAILING_PUNCT)
+
 
 def _host(url: str) -> str:
     try:
@@ -189,8 +208,12 @@ def extract_video_id(url: str, platform: str) -> Optional[str]:
         return match.group(1) if match else None
 
     elif platform == "douyin":
+        # App 分享的 v.douyin.com / iesdouyin.com 短链先解析成真实视频页，再取 ID
+        target = url
+        if "v.douyin.com" in target or "iesdouyin.com" in target:
+            target = resolve_short_url(target) or target
         # 匹配 douyin.com/video/1234567890123456789
-        match = re.search(r"/video/(\d+)", url)
+        match = re.search(r"/video/(\d+)", target)
         return match.group(1) if match else None
 
     elif platform == "xiaohongshu":
@@ -210,11 +233,19 @@ def resolve_bilibili_short_url(short_url: str) -> Optional[str]:
     :return: 真实的视频链接或None
     """
     try:
-        response = requests.head(short_url, allow_redirects=True)
-        return response.url
+        response = requests.head(
+            short_url,
+            allow_redirects=True,
+            headers={"User-Agent": BROWSER_UA},
+        )
+        if response.url and "b23.tv" not in (urlparse(response.url).hostname or "").lower():
+            return response.url
+        # 部分短链服务器拒绝 HEAD，退回 GET 拿 Location
+        resolved = resolve_short_url(short_url)
+        return resolved
     except requests.RequestException as e:
         logger.warning(f"Error resolving short URL: {e}")
-        return None
+        return resolve_short_url(short_url)
 
 
 def extract_bilibili_p_number(url: str) -> Optional[int]:

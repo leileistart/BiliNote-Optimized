@@ -2,6 +2,8 @@ from pydantic import AnyUrl, BaseModel, field_validator
 import re
 from urllib.parse import urlparse
 
+from app.utils.url_parser import extract_video_url_from_text
+
 SUPPORTED_PLATFORMS = {
     "bilibili": r"(https?://)?(www\.)?bilibili\.com/video/[a-zA-Z0-9]+",
     "youtube": r"(https?://)?(www\.)?(youtube\.com/(watch\?v=|shorts/)|youtu\.be/)[\w\-]+",
@@ -21,6 +23,7 @@ SHORT_LINK_HOSTS = frozenset({"b23.tv", "xhslink.com", "xhslink.cn", "xyzfm.link
 
 
 def is_supported_video_url(url: str) -> bool:
+    url = extract_video_url_from_text(url)
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
 
@@ -45,6 +48,10 @@ def is_supported_video_url(url: str) -> bool:
 class VideoRequest(BaseModel):
     url: AnyUrl
     platform: str
+
+    @field_validator("url", mode="before")
+    def extract_url_before_validation(cls, v):
+        return extract_video_url_from_text(str(v))
 
     @field_validator("url")
     def validate_video_url(cls, v):

@@ -132,6 +132,20 @@ export const statusClass = (group: TaskStatusGroup) => {
   }
 }
 
+/**
+ * 从整段分享文案里抽出真正的 http(s) 链接。
+ * B站「【标题】 https://b23.tv/xxx」、抖音「0.74 复制打开抖音... https://v.douyin.com/xxx/ :9pm ...」
+ * 直接全选复制时都带中文和口令；这里与后端 extract_video_url_from_text 口径一致，
+ * 保证地址栏链接和分享文案两种粘贴方式都能正常识别。
+ */
+export const extractUrlFromText = (text: string): string => {
+  const raw = String(text || '').trim()
+  if (!raw) return ''
+  const match = raw.match(/https?:\/\/[^\s<>"'，。；：！？（）【】《》、\u3000]+/)
+  if (!match) return raw
+  return match[0].replace(/[.,;:!?)\]}】》'"，。；：！？]+$/, '')
+}
+
 export const detectPlatform = (url: string): string => {
   const value = (url || '').toLowerCase().trim()
   if (!value) return ''
@@ -285,7 +299,9 @@ export const normalizeTask = (raw: any): WorkspaceTask | null => {
     errorDetail: firstString(raw.error_detail, raw.error?.detail, raw.detail) || undefined,
     errorSuggestion: firstString(raw.error_suggestion, raw.error?.suggestion, raw.suggestion) || undefined,
     coverUrl: firstString(raw.cover_url, raw.cover, audio.cover_url) || undefined,
-    videoUrl: firstString(raw.video_url, raw.url, audio.url) || undefined,
+    // 后端 documents 表字段叫 source_url，tasks 里叫 video_url；两者都要认，
+    // 否则阅读页拿不到原片地址，原文时间戳就无法生成跳转链接。
+    videoUrl: firstString(raw.video_url, raw.source_url, raw.url, audio.url) || undefined,
     duration: firstNumber(raw.duration, audio.duration),
     createdAt: firstString(raw.created_at, raw.createdAt, raw.created) || new Date().toISOString(),
     updatedAt: firstString(raw.updated_at, raw.updatedAt) || undefined,
@@ -330,7 +346,9 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
       firstString(raw.summary, raw.abstract, raw.description, raw.snippet, raw.intro) ||
       (content ? stripMarkdown(content, 120) : undefined),
     coverUrl: firstString(raw.cover_url, raw.cover, audio.cover_url) || undefined,
-    videoUrl: firstString(raw.video_url, raw.url, audio.url) || undefined,
+    // 后端 documents 表字段叫 source_url，tasks 里叫 video_url；两者都要认，
+    // 否则阅读页拿不到原片地址，原文时间戳就无法生成跳转链接。
+    videoUrl: firstString(raw.video_url, raw.source_url, raw.url, audio.url) || undefined,
     duration: firstNumber(raw.duration, audio.duration),
     createdAt: firstString(raw.created_at, raw.createdAt, raw.created) || new Date().toISOString(),
     updatedAt: firstString(raw.updated_at, raw.updatedAt) || undefined,

@@ -65,3 +65,31 @@ describe('原文时间戳 → 原片跳转', () => {
     expect(tokens[0].url).toBe(`${BILI}?t=61`)
   })
 })
+
+describe('阅读页 source_url 与原文时间戳联动', () => {
+  it('normalizeDocument 能把后端 source_url 映射为 videoUrl', async () => {
+    const { normalizeDocument } = await import('./workspace')
+    const doc = normalizeDocument({
+      document_id: 'demo',
+      platform: 'bilibili',
+      source_url: 'https://www.bilibili.com/video/BV1kTnr63EKa/?spm_id_from=333.1387',
+      verbatim_content: '*Content-[00:00]*\n\n正文',
+    })
+    expect(doc?.videoUrl).toContain('BV1kTnr63EKa')
+    const linked = linkOriginTimestamps(doc!.verbatimContent!, doc!.videoUrl, doc!.platform)
+    expect(linked).toContain('[原片 @ 00:00](https://www.bilibili.com/video/BV1kTnr63EKa/?spm_id_from=333.1387&t=0)')
+  })
+})
+
+describe('分享文案 URL 提取', () => {
+  it('B站 / 抖音分享口令与地址栏链接都能抽出纯链接', async () => {
+    const { extractUrlFromText } = await import('./workspace')
+    expect(extractUrlFromText('【AI Coding 9个月后，我的生活、工作是如何被改变的？-哔哩哔哩】 https://b23.tv/VAhCjk0'))
+      .toBe('https://b23.tv/VAhCjk0')
+    expect(extractUrlFromText('0.74 复制打开抖音，看看【叫我Ryder就好的作品】一个视频讲清AI产品经理的本质 我会用自己的亲身经... https://v.douyin.com/lOpj7wZfywU/ :9pm 12/26 vsr:/ h@O.Kj'))
+      .toBe('https://v.douyin.com/lOpj7wZfywU/')
+    expect(extractUrlFromText('https://www.bilibili.com/video/BV1t9HH6wEpa/?buvid=XX&p=1'))
+      .toBe('https://www.bilibili.com/video/BV1t9HH6wEpa/?buvid=XX&p=1')
+    expect(extractUrlFromText('D://videos//demo.mp4')).toBe('D://videos//demo.mp4')
+  })
+})

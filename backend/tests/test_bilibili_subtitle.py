@@ -251,3 +251,54 @@ def test_wbi_sign_falls_back_when_nav_has_no_keys(monkeypatch):
     # 拿不到密钥时仍要发出请求（不因签名失败直接放弃），只是没有 w_rid
     player_params = _player_calls(calls)[0][1]
     assert "w_rid" not in player_params
+
+
+def test_wbi_412_falls_back_to_legacy_player_and_merges_ai_segments(monkeypatch):
+    """WBI player 遭风控 -412 时，自动回退 /x/player/v2 并合并分批 AI 字幕。"""
+    legacy_player = {
+        "code": 0,
+        "data": {
+            "need_login_subtitle": False,
+            "subtitle": {
+                "subtitles": [
+                    {
+                        "lan": "ai-zh",
+                        "ai_type": 1,
+                        "subtitle_url": "//aisubtitle.hdslb.com/bfs/ai_subtitle/ai.json",
+                    }
+                ]
+            },
+        },
+    }
+    calls: List[Tuple[str, Dict[str, Any], Dict[str, str]]] = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append((url, dict(params or {}), dict(headers or {})))
+        if "web-interface/nav" in url:
+            return FakeResponse(WBI_PAYLOAD)
+        if "web-interface/view" in url:
+            return FakeResponse(VIEW_PAYLOAD)
+        if "player/wbi/v2" in url:
+            return FakeResponse({"code": -412, "message": "request was banned", "data": None})
+        if "player/v2" in url:
+            return FakeResponse(legacy_player)
+        if "ai.json" in url:
+            # 模拟 B 站分批下发：每次只返回部分片段
+            nth = sum(1 for item in calls if "ai.json" in item[0])
+            if nth == 1:
+                return FakeResponse({"body": [{"from": 0.0, "to": 1.0, "content": "第一句"}]})
+            if nth == 2:
+                return FakeResponse({"body": [
+                    {"from": 0.0, "to": 1.0, "content": "第一句"},
+                    {"from": 1.0, "to": 2.0, "content": "第二句"},
+                ]})
+            return FakeResponse({"body": [{"from": 0.0, "to": 1.0, "content": "第一句"}]})
+        raise AssertionError(f"未预期的请求：{url}")
+
+    monkeypatch.setattr(subtitle_module.requests, "get", fake_get)
+    result = BilibiliSubtitleFetcher(cookie="SESSDATA=abc").fetch_subtitles(VIDEO_URL)
+
+    assert result is not None
+    assert [seg.text for seg in result.segments] == ["第一句", "第二句"]
+    assert result.raw["player_api"] == "legacy"
+    assert any("player/v2" in item[0] for item in calls)

@@ -114,3 +114,60 @@ class TestSixPlatformSupport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShareTextUrlExtraction(unittest.TestCase):
+    """App 分享文案 + 浏览器地址栏两种复制方式都要能直接粘贴。
+
+    对应用户反馈的两组对照：
+    - 【AI Coding 9个月后...-哔哩哔哩】 https://b23.tv/VAhCjk0
+    - 0.74 复制打开抖音，看看【叫我Ryder就好的作品】... https://v.douyin.com/lOpj7wZfywU/ :9pm 12/26 vsr:/ h@O.Kj
+    """
+
+    BILI_SHARE = "【AI Coding 9个月后，我的生活、工作是如何被改变的？-哔哩哔哩】 https://b23.tv/VAhCjk0"
+    BILI_BAR = (
+        "https://www.bilibili.com/video/BV1t9HH6wEpa/?buvid=XXEBD66E3FE90B035BDF187DD30D9A5108302"
+        "&from_spmid=tm.recommend.0.0&p=1&share_source=COPY&unique_k=VAhCjk0"
+    )
+    DOUYIN_SHARE = (
+        "0.74 复制打开抖音，看看【叫我Ryder就好的作品】一个视频讲清AI产品经理的本质 "
+        "我会用自己的亲身经... https://v.douyin.com/lOpj7wZfywU/ :9pm 12/26 vsr:/ h@O.Kj "
+    )
+    DOUYIN_BAR = "https://www.douyin.com/video/7712696235483729178"
+
+    def test_extract_url_from_share_text_and_address_bar(self):
+        self.assertEqual(
+            url_parser.extract_video_url_from_text(self.BILI_SHARE),
+            "https://b23.tv/VAhCjk0",
+        )
+        self.assertEqual(url_parser.extract_video_url_from_text(self.BILI_BAR), self.BILI_BAR)
+        self.assertEqual(
+            url_parser.extract_video_url_from_text(self.DOUYIN_SHARE),
+            "https://v.douyin.com/lOpj7wZfywU/",
+        )
+        self.assertEqual(url_parser.extract_video_url_from_text(self.DOUYIN_BAR), self.DOUYIN_BAR)
+
+    def test_share_text_passes_validator(self):
+        for text in (self.BILI_SHARE, self.BILI_BAR, self.DOUYIN_SHARE, self.DOUYIN_BAR):
+            with self.subTest(text=text[:30]):
+                self.assertTrue(video_url_validator.is_supported_video_url(text))
+
+    def test_video_request_model_normalizes_share_text(self):
+        from app.routers.note import VideoRequest as NoteVideoRequest
+
+        req = NoteVideoRequest(
+            video_url=self.BILI_SHARE,
+            platform="bilibili",
+            quality="fast",
+            model_name="demo",
+            provider_id="demo",
+        )
+        self.assertEqual(req.video_url, "https://b23.tv/VAhCjk0")
+
+    def test_douyin_short_link_resolves_to_video_id(self):
+        original = url_parser.resolve_short_url
+        try:
+            url_parser.resolve_short_url = lambda url: "https://www.douyin.com/video/7712696235483729178?previous_page=app_code_link"
+            self.assertEqual(url_parser.extract_video_id(self.DOUYIN_SHARE, "douyin"), "7712696235483729178")
+        finally:
+            url_parser.resolve_short_url = original

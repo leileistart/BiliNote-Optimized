@@ -42,6 +42,15 @@ UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
+# 非 WBI 回退接口使用桌面端常见 UA，配合视频页 Referer 降低风控命中率
+LEGACY_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+# WBI player API 被风控拦截时尝试这些错误码的回退接口
+FORBIDDEN_CODES = frozenset({-403, -352, -412})
+# 非 WBI 接口的 AI 字幕可能分批下发，最多补拉几轮并合并去重
+LEGACY_RETRY_ROUNDS = 4
 
 # B 站 WBI 签名用的混淆表（bilibili-API-collect / 官方前端一致）
 MIXIN_KEY_ENC_TAB = [
@@ -110,15 +119,18 @@ class BilibiliSubtitleFetcher:
         self.last_reason: str = ""
         self.last_track_type: str = ""
         self.need_login_subtitle: bool = False
+        # 标记本次字幕轨来自哪个 player 接口：wbi / legacy / ''
+        self._player_api: str = ""
 
     # ---------------- 基础请求 ----------------
 
-    def _headers(self) -> dict:
+    def _headers(self, referer: Optional[str] = None, user_agent: Optional[str] = None) -> dict:
         h = {
-            "User-Agent": UA,
-            "Referer": "https://www.bilibili.com",
+            "User-Agent": user_agent or UA,
+            "Referer": referer or "https://www.bilibili.com",
             "Origin": "https://www.bilibili.com",
             "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "zh-CN,zh;q=0.9",
         }
         if self._cookie:
             h["Cookie"] = self._cookie
@@ -307,6 +319,39 @@ class BilibiliSubtitleFetcher:
         # 所有轨都没有地址时返回第一条，交给调用方报「轨存在但没地址」
         return tracks[0]
 
+    def _list_subtitles_legacy(self, bvid: str, cid: int, quiet: bool = False) -> Optional[List[dict]]:
+        """WBI player API 被风控 412 时，退到非签名 /x/player/v2 取字幕轨。
+
+        实测同一份登录 Cookie 下，wbi/v2 可能返回 -412 request was banned，
+        而 player/v2 仍正常返回 ai-zh 字幕轨；因此这里作为自动回退，不需要用户换 Cookie。
+        """
+        url = "https://api.bilibili.com/x/player/v2"
+        headers = self._headers(
+            referer=f"https://www.bilibili.com/video/{bvid}/",
+            user_agent=LEGACY_UA,
+        )
+        try:
+            resp = requests.get(url, params={"bvid": bvid, "cid": cid}, headers=headers, timeout=10)
+            payload = resp.json()
+        except Exception as e:
+            logger.warning(f"回退 player/v2 请求失败（bvid={bvid}, cid={cid}）：{e}")
+            return None
+        if payload.get("code") != 0:
+            logger.warning(
+                f"回退 player/v2 返回错误：code={payload.get('code')}, "
+                f"msg={payload.get('message')}（bvid={bvid}, cid={cid}）"
+            )
+            return None
+        data = payload.get("data") or {}
+        self.need_login_subtitle = bool(data.get("need_login_subtitle"))
+        tracks = self._collect_tracks(data)
+        self._player_api = "legacy"
+        if tracks:
+            self._clear_reason()
+            if not quiet:
+                logger.info(f"WBI player 被风控，回退 player/v2 拿到 {len(tracks)} 条字幕轨（bvid={bvid}）")
+        return tracks
+
     def _list_subtitles(self, bvid: str, cid: int) -> List[dict]:
         url = "https://api.bilibili.com/x/player/wbi/v2"
         params = self._sign_wbi({"bvid": bvid, "cid": cid})
@@ -329,14 +374,22 @@ class BilibiliSubtitleFetcher:
         code = payload.get("code")
         if code != 0:
             login_hint = "已带 Cookie" if self._has_login_cookie() else "未配置 Cookie"
-            self._fail(
-                "player_api_forbidden" if code in (-403, -352, -412) else "player_api_error",
+            reason = (
                 f"player API 返回错误：code={code}, msg={payload.get('message')}"
                 f"（bvid={bvid}, cid={cid}, {login_hint}, WBI 签名="
-                f"{'已附带' if 'w_rid' in params else '未生成'}）",
+                f"{'已附带' if 'w_rid' in params else '未生成'}）"
+            )
+            if code in FORBIDDEN_CODES:
+                fallback = self._list_subtitles_legacy(bvid, cid)
+                if fallback:
+                    return fallback
+            self._fail(
+                "player_api_forbidden" if code in FORBIDDEN_CODES else "player_api_error",
+                reason,
             )
             return []
 
+        self._player_api = "wbi"
         data = payload.get("data") or {}
         self.need_login_subtitle = bool(data.get("need_login_subtitle"))
         tracks = self._collect_tracks(data)
@@ -379,11 +432,27 @@ class BilibiliSubtitleFetcher:
             return "https:" + url
         return url
 
-    def _fetch_body(self, subtitle_url: str) -> Any:
+    def _merge_legacy_segments(self, initial: List[TranscriptSegment], bvid: str, cid: int, referer: str) -> List[TranscriptSegment]:
+        """补拉 player/v2 的 AI 字幕并合并去重，尽量拿到完整 transcript。"""
+        merged = {(round(s.start, 2), s.text): s for s in initial}
+        for _ in range(1, LEGACY_RETRY_ROUNDS):
+            tracks = self._list_subtitles_legacy(bvid, cid, quiet=True)
+            if not tracks:
+                break
+            track = self._pick(tracks)
+            url = self._track_url(track) if track else ""
+            if not url:
+                continue
+            body = self._fetch_body(url, referer=referer, user_agent=LEGACY_UA)
+            for seg in build_segments(body):
+                merged.setdefault((round(seg.start, 2), seg.text), seg)
+        return [merged[key] for key in sorted(merged.keys(), key=lambda item: item[0])]
+
+    def _fetch_body(self, subtitle_url: str, referer: Optional[str] = None, user_agent: Optional[str] = None) -> Any:
         try:
             resp = requests.get(
                 self._normalize_url(subtitle_url),
-                headers=self._headers(),
+                headers=self._headers(referer=referer, user_agent=user_agent),
                 timeout=15,
             )
             if getattr(resp, "status_code", 200) != 200:
@@ -398,6 +467,7 @@ class BilibiliSubtitleFetcher:
         self._clear_reason()
         self.need_login_subtitle = False
         self.last_track_type = ""
+        self._player_api = ""
 
         # 统一 resolve 短链，避免 extract_video_id 和 extract_bilibili_p_number 各 resolve 一次
         if "b23.tv" in video_url:
@@ -439,8 +509,12 @@ class BilibiliSubtitleFetcher:
 
         lan = track.get("lan") or "zh"
         self.last_track_type = "ai" if self.is_ai_track(track) else "manual"
-        body = self._fetch_body(subtitle_url)
+        referer = f"https://www.bilibili.com/video/{bvid}/"
+        body = self._fetch_body(subtitle_url, referer=referer, user_agent=LEGACY_UA)
         segments = build_segments(body)
+        # 非 WBI 回退接口的 AI 字幕单次可能只返回部分分段，补拉几轮按时间+文本去重合并
+        if self._player_api == "legacy" and self.is_ai_track(track):
+            segments = self._merge_legacy_segments(segments, bvid, cid, referer)
         if not segments:
             self._fail(
                 "subtitle_body_empty",
@@ -452,7 +526,7 @@ class BilibiliSubtitleFetcher:
         full_text = " ".join(s.text for s in segments)
         logger.info(
             f"B站直拉字幕成功: bvid={bvid} p={p} lan={lan} "
-            f"type={self.last_track_type} 共 {len(segments)} 段"
+            f"type={self.last_track_type} api={self._player_api} 共 {len(segments)} 段"
         )
         return TranscriptResult(
             language=lan,
@@ -460,6 +534,7 @@ class BilibiliSubtitleFetcher:
             segments=segments,
             raw={
                 "source": "bilibili_player_api",
+                "player_api": self._player_api,
                 "bvid": bvid,
                 "cid": cid,
                 "p": p,

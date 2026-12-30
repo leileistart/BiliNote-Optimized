@@ -36,6 +36,7 @@ pyinstaller \
   --hidden-import uvicorn \
   --hidden-import fastapi \
   --hidden-import starlette \
+  --collect-all chromadb \
   --add-data "app/db/builtin_providers.json:." \
   --add-data "gpu_pack/manifest.json:gpu_pack" \
   --add-data ".env:." \

@@ -24,7 +24,7 @@ from app.services.task_run_registry import task_run_registry
 from app.services.task_serial_executor import task_serial_executor
 from app.services.task_storage import cleanup_task
 from app.utils.response import ResponseWrapper as R
-from app.utils.url_parser import detect_platform, extract_video_id
+from app.utils.url_parser import detect_platform, extract_video_id, extract_video_url_from_text
 from app.validators.video_url_validator import is_supported_video_url
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
@@ -135,6 +135,11 @@ class VideoRequest(BaseModel):
         if value not in ("video", "images"):
             raise ValueError("note_type 只支持 null / video / images")
         return value
+
+    @field_validator("video_url", mode="before")
+    def extract_video_url(cls, v):
+        # 兼容 App 分享文案 / 浏览器地址栏整段复制：先抽出真实链接再校验
+        return extract_video_url_from_text(str(v))
 
     @field_validator("video_url")
     def validate_supported_url(cls, v):
