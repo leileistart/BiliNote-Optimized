@@ -479,7 +479,7 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
         # 必须走子进程隔离：主进程内 onnxruntime 与下载器原生 DLL 冲突会段错误
         # （2026-12-31 faulthandler 取证），try/except 接不住原生崩溃。
         try:
-            from app.services.vector_store import index_task_safe
+            from app.services.vector_index_runner import index_task_safe
             index_task_safe(task_id)
         except Exception as e:
             logger.warning(f"向量索引失败（不影响笔记）: {e}")

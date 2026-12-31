@@ -2,13 +2,16 @@
 
 背景：主进程内 onnxruntime（chromadb 默认 ONNX embedding）与下载器原生 DLL
 冲突，笔记生成成功后 index_task 时段错误带走整个后端（faulthandler 取证）。
-修复：index_task_safe 用子进程隔离；这里验证调用形态与崩溃容错。
+修复：index_task_safe（vector_index_runner，不依赖 chromadb）用子进程隔离。
+
+注意：本文件刻意不在 pytest 主进程 import chromadb —— 那会提前加载原生库
+污染后续测试（DLL 冲突同类问题）。落盘校验也用子进程完成。
 """
 
 import json
 import os
 
-from app.services import vector_store
+from app.services import vector_index_runner
 
 
 class TestIndexTaskSafe:
@@ -30,8 +33,8 @@ class TestIndexTaskSafe:
             return P()
 
         monkeypatch.setattr(sp, "run", fake_run)
-        monkeypatch.setattr(vector_store.sys, "frozen", False, raising=False)
-        assert vector_store.index_task_safe("t1") is True
+        monkeypatch.setattr(vector_index_runner.sys, "frozen", False, raising=False)
+        assert vector_index_runner.index_task_safe("t1") is True
         cmd = seen["cmd"]
         assert cmd[-1] == "t1"
         assert "-m" in cmd
@@ -49,8 +52,8 @@ class TestIndexTaskSafe:
             stderr = "Windows fatal exception: access violation"
 
         monkeypatch.setattr(sp, "run", lambda cmd, **kw: P())
-        monkeypatch.setattr(vector_store.sys, "frozen", False, raising=False)
-        assert vector_store.index_task_safe("t2") is False
+        monkeypatch.setattr(vector_index_runner.sys, "frozen", False, raising=False)
+        assert vector_index_runner.index_task_safe("t2") is False
 
     def test_timeout_does_not_raise(self, monkeypatch):
         import subprocess as sp
@@ -59,16 +62,16 @@ class TestIndexTaskSafe:
             raise sp.TimeoutExpired(cmd, 300)
 
         monkeypatch.setattr(sp, "run", boom)
-        monkeypatch.setattr(vector_store.sys, "frozen", False, raising=False)
-        assert vector_store.index_task_safe("t3") is False
+        monkeypatch.setattr(vector_index_runner.sys, "frozen", False, raising=False)
+        assert vector_index_runner.index_task_safe("t3") is False
 
 
 class TestWorkerEndToEnd:
-    def test_worker_indexes_note_in_subprocess(self, tmp_path, monkeypatch):
-        """端到端：造一个笔记 json，真实子进程跑 worker，验证 collection 落盘。
+    def test_worker_indexes_note_in_subprocess(self, tmp_path):
+        """端到端：造一个笔记 json，真实子进程跑 worker 索引 + 子进程校验落盘。
 
-        裸子进程内 onnxruntime 加载正常（2026-12-31 实测），此用例同时回归
-        「索引真的写进 vector_db」。
+        裸子进程内 onnxruntime 加载正常（2026-12-31 实测），此用例回归
+        「索引真的写进 vector_db」，且全程不在 pytest 主进程加载 chromadb。
         """
         import subprocess as sp
         import sys as _sys
@@ -90,7 +93,8 @@ class TestWorkerEndToEnd:
                "NOTE_OUTPUT_DIR": str(tmp_path),
                "VECTOR_DB_DIR": str(tmp_path / "vector_db")}
         backend_root = os.path.abspath(os.path.join(
-            os.path.dirname(os.path.abspath(vector_store.__file__)), "..", ".."))
+            os.path.dirname(os.path.abspath(vector_index_runner.__file__)), "..", ".."))
+
         proc = sp.run(
             [_sys.executable, "-m", "app.services.vector_index_worker", task_id],
             cwd=backend_root, env=env, capture_output=True, text=True,
@@ -98,13 +102,17 @@ class TestWorkerEndToEnd:
         )
         assert proc.returncode == 0, f"worker 崩溃: {proc.stderr[-500:]}"
 
-
-        # 主进程只读校验落盘结果（独立 vector_db 目录，不碰运行库）
-        import chromadb
-        client = chromadb.PersistentClient(path=str(tmp_path / "vector_db"))
-        col = client.get_collection(task_id)
-        assert col.count() > 0
-        metas = col.get(where={"source_type": "meta"})
-        assert len(metas["ids"]) == 1
-        # 清理
-        client.delete_collection(task_id)
+        # 子进程校验落盘（pytest 主进程不加载 chromadb）
+        verify = sp.run(
+            [_sys.executable, "-c",
+             "import chromadb, sys\n"
+             "c = chromadb.PersistentClient(path=sys.argv[1])\n"
+             "col = c.get_collection(sys.argv[2])\n"
+             "assert col.count() > 0, 'collection 为空'\n"
+             "meta = col.get(where={'source_type': 'meta'})\n"
+             "assert len(meta['ids']) == 1, 'meta chunk 缺失'\n"
+             "print('OK', col.count())",
+             str(tmp_path / "vector_db"), task_id],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+        )
+        assert verify.returncode == 0, f"落盘校验失败: {verify.stderr[-500:]}"

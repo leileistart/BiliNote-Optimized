@@ -35,7 +35,7 @@ def _do_index(task_id: str):
     """后台执行索引任务（子进程隔离 onnxruntime 原生崩溃）。"""
     try:
         _index_status[task_id] = "indexing"
-        from app.services.vector_store import index_task_safe
+        from app.services.vector_index_runner import index_task_safe
 
         ok = index_task_safe(task_id)
         _index_status[task_id] = "indexed" if ok else "failed"
