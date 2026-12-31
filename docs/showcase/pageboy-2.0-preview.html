@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>书童 Pageboy 2.0.0 · 界面可交互原型</title>
+<style>
+:root{
+  --bg:#F6F4EF; --surface:#FCFBF7; --surface-2:#F1EEE6; --surface-3:#EAE6DB;
+  --line:#DCD6C9; --line-2:#CFC8B8; --fg:#23221E; --fg-2:#55524A;
+  --muted:#6E695E; --ink:#26251F; --ink-fg:#FAF8F2;
+  --accent:#A8442A; --accent-soft:#F3E4DC; --ok:#4F6B4F; --ok-soft:#E8EFE6;
+  --warn:#8A6A2F; --warn-soft:#F4EBDC; --danger:#9C3A32; --danger-soft:#F6E7E4;
+  --info:#3D5A73; --info-soft:#E6ECF1;
+  --control-line:#938B79;
+  --sans:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Pageboy Serif","Source Han Serif SC","Songti SC","Noto Serif CJK SC",serif;
+  --mono:"JetBrains Mono",ui-monospace,"Noto Sans Mono CJK SC",monospace;
+  --shadow:0 8px 24px -12px rgba(35,34,30,.28);
+  --ctrl:36px; --ctrl-sm:32px;
+}
+body[data-theme="night"]{
+  --bg:#141310; --surface:#1C1B17; --surface-2:#232219; --surface-3:#2A2820;
+  --line:#2C2A24; --line-2:#39362D; --fg:#E9E5DA; --fg-2:#B4AFA2;
+  --muted:#8A8477; --ink:#E9E5DA; --ink-fg:#191813;
+  --accent:#C9704F; --accent-soft:#33231C; --ok:#8AA183; --ok-soft:#1E2620;
+  --warn:#C0A168; --warn-soft:#2A2418; --danger:#CE7C72; --danger-soft:#2C1E1B;
+  --info:#7E9BB4; --info-soft:#1D242B;
+  --control-line:#6B6659;
+  --shadow:0 8px 24px -12px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font:400 14px/1.7 var(--sans);transition:background .22s,color .22s}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent);text-decoration:none}
+.serif{font-family:var(--serif)}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+.hint{font-size:12px;color:var(--muted);line-height:1.7}
+.soft{color:var(--fg-2)}
+
+/* topbar */
+.topbar{position:sticky;top:0;z-index:40;height:56px;background:var(--bg);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1120px;margin:0 auto;padding:0 32px;height:100%;display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:9px;font:600 19px/1 var(--serif);letter-spacing:.06em;white-space:nowrap}
+.seal{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;background:var(--accent);color:var(--ink-fg);font:600 13px/1 var(--serif);border-radius:2px}
+.brand-latin{font:400 10px/1 var(--sans);letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+.ver-tag{font:400 11px/1 var(--mono);color:var(--muted);border:1px solid var(--line);padding:4px 7px;border-radius:4px;white-space:nowrap}
+.ver-tag.new{border-color:var(--accent);color:var(--accent)}
+.nav{display:flex;align-items:stretch;gap:2px;height:100%;margin-left:6px}
+.nav button{position:relative;background:none;border:0;padding:0 15px;color:var(--muted);font-size:14px;white-space:nowrap}
+.nav button:hover{color:var(--fg)}
+.nav button[aria-selected="true"]{color:var(--fg);font-weight:600}
+.nav button[aria-selected="true"]::after{content:"";position:absolute;left:15px;right:15px;bottom:0;height:1px;background:var(--ink)}
+.nav .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:5px;vertical-align:2px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+/* primitives */
+.btn{height:var(--ctrl);display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--control-line);background:var(--surface);color:var(--fg);padding:0 13px;border-radius:4px;font-size:13px;line-height:1;white-space:nowrap;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--ink)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}
+.btn.primary:hover{opacity:.9}
+.btn.primary:disabled{opacity:.38;cursor:not-allowed;transform:none}
+.btn.quiet{background:transparent;border-color:transparent;color:var(--muted)}
+.btn.quiet:hover{color:var(--fg);border-color:var(--line)}
+.btn.sm{height:var(--ctrl-sm);padding:0 10px;font-size:12px}
+.btn.danger{color:var(--danger);border-color:var(--line)}
+.btn.danger:hover{border-color:var(--danger);background:var(--danger-soft)}
+.link{background:none;border:0;padding:0;color:var(--accent);font-size:12.5px;text-decoration:underline;text-underline-offset:2px}
+
+.seg{height:var(--ctrl);display:inline-flex;align-items:center;border:1px solid var(--control-line);border-radius:4px;overflow:hidden;background:var(--surface)}
+.seg button{height:100%;border:0;background:none;padding:0 13px;font-size:13px;line-height:1;color:var(--muted);white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line-2)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--ink-fg)}
+.seg.sm{height:var(--ctrl-sm)}
+.seg.sm button{padding:0 9px;font-size:12px}
+
+.input,.textarea,.sel{width:100%;border:1px solid var(--line-2);border-radius:4px;background:var(--surface);padding:7px 10px;font-size:13px;line-height:1.6}
+.textarea{resize:vertical;min-height:72px}
+.input:focus,.textarea:focus,.sel:focus{outline:none;border-color:var(--ink)}
+.sel{height:var(--ctrl);padding:0 8px}
+
+.card{border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:3px;font-size:11.5px;line-height:1;border:1px solid var(--line);color:var(--fg-2);background:var(--surface);white-space:nowrap}
+.tag.accent{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-soft)}
+.tag.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:var(--ok-soft)}
+.tag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent);background:var(--warn-soft)}
+.tag.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent);background:var(--danger-soft)}
+.tag.info{color:var(--info);border-color:color-mix(in srgb,var(--info) 40%,transparent);background:var(--info-soft)}
+
+.banner{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line-2);border-left-width:3px;border-radius:4px;font-size:12.5px;line-height:1.7;background:var(--surface)}
+.banner.warn{border-left-color:var(--warn);background:var(--warn-soft)}
+.banner.danger{border-left-color:var(--danger);background:var(--danger-soft)}
+.banner.ok{border-left-color:var(--ok);background:var(--ok-soft)}
+.banner.info{border-left-color:var(--info);background:var(--info-soft)}
+.banner .bi{flex:0 0 auto;font-weight:700;line-height:1.7}
+.banner .bt{flex:1;min-width:0}
+.banner .bacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
+.wrap{max-width:1120px;margin:0 auto;padding:0 32px 120px}
+.view{display:none}
+.view.on{display:block}
+.page-head{padding:36px 0 20px;border-bottom:1px solid var(--line);position:relative}
+.page-head::after{content:"";position:absolute;left:0;bottom:-1px;width:48px;height:2px;background:var(--ink)}
+.eyebrow{font:400 11px/1 var(--mono);letter-spacing:.18em;color:var(--muted);margin-bottom:10px}
+h1{font:600 28px/1.35 var(--serif);margin:0 0 6px;letter-spacing:.02em}
+h2{font:600 18px/1.5 var(--serif);margin:0 0 4px}
+.lead{color:var(--fg-2);margin:0;font-size:13.5px;max-width:760px}
+.sec{margin-top:28px}
+.sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.sec-head h2{font-size:16px}
+.sec-head .hint{margin-left:auto}
+
+/* read view */
+.read-tabs{display:flex;align-items:center;gap:10px;margin-top:22px}
+.paper-input{border:1px solid var(--line-2);border-radius:6px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.paper-input:focus-within{border-color:var(--ink)}
+.pi-top{display:flex;align-items:center;gap:10px;padding:6px 10px 0}
+.pi-top .pf-select{height:26px;border:1px solid var(--line);border-radius:13px;background:var(--surface-2);font-size:12px;padding:0 8px;color:var(--fg-2)}
+.pi-top .hint{margin-left:auto}
+.paper-input textarea{width:100%;border:0;background:transparent;padding:10px 14px 8px;font-size:15px;line-height:1.65;resize:none;min-height:64px;outline:none;display:block}
+.pi-bottom{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);background:var(--surface-2);flex-wrap:wrap}
+.pi-bottom .hint{margin-right:auto}
+
+/* 预设与读法：主界面只露「预设一行 + 读法一行」；详略/模型/输出项/转写收进右侧抽屉 */
+.plan-card{margin-top:14px;border:1px solid var(--line-2);border-radius:6px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.plan-row{display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap}
+.plan-sub+.plan-row,.plan-row+.plan-row{border-top:1px dashed var(--line)}
+.plan-k{flex:0 0 auto;min-width:32px;font-size:11.5px;letter-spacing:.1em;color:var(--muted)}
+.plan-sel{width:auto;min-width:176px;height:36px;font:600 14px/1 var(--serif);background:var(--surface-2);padding:0 10px}
+.plan-sub{margin:-4px 0 0;padding:0 16px 12px 58px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.plan-sub:empty{display:none}
+.reco{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--fg-2);margin-left:auto}
+.dufa-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.dchip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:12px;color:var(--fg-2);white-space:nowrap;max-width:100%}
+.dchip i{font-style:normal;font-size:10.5px;letter-spacing:.06em;color:var(--muted)}
+.dchip b{font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis}
+.dchip em{font-style:normal;font-size:10.5px;color:var(--muted)}
+.dufa-changed{font-size:11px;line-height:1;padding:3px 6px;border:1px solid var(--control-line);border-radius:3px;color:var(--fg-2);white-space:nowrap}
+.plan-row .btn{margin-left:auto}
+.field .lb{font-size:11px;letter-spacing:.12em;color:var(--muted);margin-bottom:5px;text-transform:uppercase}
+.field .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none}
+.chk input{accent-color:var(--ink);width:15px;height:15px;margin:0}
+.chk.disabled{opacity:.5;cursor:not-allowed}
+
+.extras-box{margin-top:18px;border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:14px 16px}
+.extras-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.extras-head .t{font-weight:600;font-size:13.5px}
+.extras-head .cnt{margin-left:auto;font:400 11px/1 var(--mono);color:var(--muted)}
+.extras-head .cnt.hot{color:var(--accent)}
+.extras-box .textarea{min-height:74px;margin-top:4px}
+.examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ex-chip{font-size:12px;padding:3px 9px;border:1px dashed var(--line-2);border-radius:12px;color:var(--fg-2);background:transparent}
+.ex-chip:hover{border-color:var(--ink);color:var(--fg)}
+.extras-note{margin-top:8px}
+.guard{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.mark{background:var(--accent-soft);border-radius:2px;padding:0 2px}
+
+/* 读法抽屉（右侧滑出） */
+.sheet-wrap{position:fixed;inset:0;z-index:90}
+.sheet-scrim{position:absolute;inset:0;background:rgba(20,19,16,.42);animation:fadeIn .18s ease-out}
+.sheet-panel{position:absolute;top:0;right:0;bottom:0;width:min(440px,100%);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line-2);box-shadow:-18px 0 48px -28px rgba(0,0,0,.55);animation:sheetIn .2s ease-out}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetIn{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--line)}
+.sheet-head h2{font:600 20px/1.3 var(--serif);margin:0 0 4px}
+.sheet-head .hint{margin:0}
+.sheet-body{flex:1;overflow:auto;padding:0 22px 12px}
+.sheet-ctx{margin:12px 0 0;padding:8px 11px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);font-size:12px;color:var(--fg-2)}
+.sheet-ctx b{color:var(--fg);font-weight:600}
+.sheet-ctx-sep{margin:0 6px;color:var(--line-2)}
+.ssec{padding:15px 0;border-bottom:1px dashed var(--line)}
+.ssec:last-child{border-bottom:0}
+.ssec-h{display:flex;align-items:baseline;gap:8px;margin-bottom:9px;flex-wrap:wrap}
+.ssec-t{font:600 13.5px/1.4 var(--sans);color:var(--fg)}
+.ssec-hint{font-size:11.5px;color:var(--muted);line-height:1.5}
+.choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.choice{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line-2);border-radius:5px;background:var(--surface);color:var(--fg-2);transition:border-color .12s,background .12s}
+.choice:hover{border-color:var(--ink)}
+.choice b{font-size:13.5px;font-weight:600;line-height:1.5;color:var(--fg)}
+.choice span{font-size:11.5px;line-height:1.55;color:var(--muted)}
+.choice[aria-pressed="true"]{border-color:var(--ink);background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--ink)}
+.sw-list{border:1px solid var(--line);border-radius:5px;background:var(--surface);overflow:hidden}
+.sw-row{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer}
+.sw-row+.sw-row{border-top:1px solid var(--line)}
+.sw-row:hover{background:var(--surface-2)}
+.swtxt{flex:1;min-width:0}
+.sw-row b{display:block;font-size:13px;font-weight:600;line-height:1.5}
+.sw-row em{display:block;font-style:normal;font-size:11.5px;line-height:1.55;color:var(--muted)}
+.sw{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:34px;height:20px;border:0;border-radius:10px;background:var(--control-line);position:relative;cursor:pointer;transition:background .15s;margin:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#FCFBF7;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.sw:checked{background:var(--ink)}
+.sw:checked::after{transform:translateX(14px);background:var(--ink-fg)}
+.dufa-cf{margin-top:8px;font-size:12px;padding:8px 11px}
+.ssec-fold{padding:0}
+.ssec-fold summary{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:15px 0;cursor:pointer;list-style:none}
+.ssec-fold summary::-webkit-details-marker{display:none}
+.ssec-fold summary::before{content:"+";font:400 13px/1 var(--mono);color:var(--muted);width:10px}
+.ssec-fold[open] summary::before{content:"−"}
+.ssec-fold[open] summary{padding-bottom:4px}
+.fold-body{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:6px 0 16px}
+.fold-body .full{grid-column:1/-1}
+.frow{display:flex;flex-direction:column;gap:4px;min-width:0}
+.frow.full{grid-column:1/-1}
+.frow label{font-size:11.5px;color:var(--muted)}
+.frow .sel{height:34px;font-size:12.5px}
+.sheet-foot{padding:12px 22px 16px;border-top:1px solid var(--line);background:var(--surface-2)}
+.sheet-foot .hint{display:block;margin:0 0 10px;word-break:break-word}
+.foot-acts{display:flex;justify-content:flex-end;gap:8px}
+
+.action-row{display:flex;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
+.action-row .hint{margin-left:auto}
+
+/* status strip */
+.status-strip{position:relative;margin-top:26px;border:1px solid var(--line-2);border-radius:4px;background:var(--surface)}
+.status-line{display:flex;align-items:center;gap:14px;min-height:44px;padding:8px 20px;flex-wrap:wrap}
+.status-line .msg{font-size:13px;color:var(--fg-2)}
+.status-line .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.task-card{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:14px 18px;margin-top:12px}
+.task-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.task-title{font:600 14px/1.5 var(--serif)}
+.task-stage{font:400 11.5px/1 var(--mono);color:var(--fg-2)}
+.task-now{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.task-now .msg{font-size:12.5px;color:var(--fg-2)}
+.badge-sub{display:inline-flex;align-items:center;gap:6px;font:400 11.5px/1 var(--mono);color:var(--ok);background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);padding:4px 8px;border-radius:3px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.step{position:relative;background:none;border:0;text-align:left;padding:6px 10px 6px 0;min-width:0}
+.step+.step{padding-left:12px}
+.step+.step::before{content:"";position:absolute;left:0;top:14px;height:1px;width:12px;background:var(--line)}
+.step[data-state="done"]+.step::before,.step[data-state="now"]+.step::before{background:var(--ink)}
+.step .dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1px solid var(--line-2);background:var(--surface);margin-right:6px;vertical-align:1px}
+.step[data-state="done"] .dot{background:var(--ok);border-color:var(--ok)}
+.step[data-state="now"] .dot{background:var(--ink);border-color:var(--ink);box-shadow:0 0 0 3px var(--surface-3)}
+.step .sl{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step[data-state="now"] .sl{color:var(--fg);font-weight:600}
+
+.note-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.note-card{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:14px 16px;cursor:pointer;transition:border-color .15s,transform .15s}
+.note-card:hover{border-color:var(--ink);transform:translateY(-1px)}
+.note-card .nt{font:600 14px/1.55 var(--serif);margin-bottom:6px}
+.note-card .nm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.note-card .ns{font-size:12.5px;color:var(--fg-2);margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* batch / fav */
+.batch-parse-list{border:1px solid var(--line);border-radius:4px;background:var(--surface);margin-top:12px}
+.bp-row{display:flex;align-items:center;gap:10px;padding:8px 14px;font-size:12.5px}
+.bp-row+.bp-row{border-top:1px solid var(--line)}
+.bp-row .u{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px}
+.bp-row.bad{color:var(--muted);background:var(--surface-2)}
+.fav-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.fav-toolbar .hint{margin-left:auto}
+.fav-table{border:1px solid var(--line);border-radius:4px;background:var(--surface);max-height:368px;overflow:auto}
+.fav-row{display:grid;grid-template-columns:28px 1fr 92px 84px 96px;gap:10px;align-items:center;padding:8px 14px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.fav-row:last-child{border-bottom:0}
+.fav-row.head{position:sticky;top:0;background:var(--surface-2);font-size:11px;letter-spacing:.1em;color:var(--muted);z-index:1}
+.fav-row.invalid{color:var(--muted);background:var(--surface-2)}
+.fav-row .ft{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fav-row .fd{font-family:var(--mono);font-size:11.5px;color:var(--fg-2)}
+.fav-row .fsts{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.fav-row select{height:28px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);font-size:12px;padding:0 4px;width:100%}
+.fav-foot{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.fav-foot .sum{font-size:13px}
+.fav-foot .sum b{font-family:var(--mono)}
+
+/* queue */
+.batch-card{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:14px 18px;margin-top:12px}
+.batch-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.batch-name{font:600 14.5px/1.5 var(--serif)}
+.batch-top .sp{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.progress{height:4px;background:var(--surface-3);border-radius:2px;margin-top:12px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--ink);transition:width .3s}
+.batch-meta{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--fg-2);margin-top:8px;flex-wrap:wrap}
+.batch-meta b{font-family:var(--mono)}
+/* 队列 2.0：统计卡、批次来源、条目行 */
+.q-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+.q-stat{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:10px 14px}
+.q-stat .k{font-size:11px;letter-spacing:.1em;color:var(--muted)}
+.q-stat .v{font:600 22px/1.4 var(--mono);margin-top:2px}
+.q-stat .sub{font-size:11.5px;color:var(--muted)}
+.q-stat.danger .v{color:var(--danger)}
+.batch-src{font:400 11px/1 var(--mono);color:var(--muted);border:1px solid var(--line);padding:4px 6px;border-radius:3px}
+.batch-now{font-size:12px;color:var(--fg-2);margin-top:8px;display:flex;gap:8px;align-items:center}
+.batch-now .pulse{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);animation:qPulse 1.2s ease-in-out infinite}
+@keyframes qPulse{0%,100%{opacity:1}50%{opacity:.25}}
+.entries-wrap{max-height:300px;overflow:auto;margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
+.b-entry{display:grid;grid-template-columns:64px minmax(0,1fr) 70px 56px 96px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
+.b-entry:last-child{border-bottom:0}
+.b-entry .bt-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-entry .bt-sub{font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--mono);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-entry .bt-sub.err{color:var(--danger)}
+.b-entry .bt-state{font-size:11.5px;color:var(--muted);font-family:var(--mono);text-align:right}
+.b-entry .bt-state.ok{color:var(--ok)}
+.b-entry .bt-state.err{color:var(--danger)}
+.b-entry .bt-acts{display:flex;gap:4px;justify-content:flex-end}
+.b-entry .bt-acts .btn{height:26px;padding:0 8px;font-size:12px}
+.entries{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
+.entry{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px dashed var(--line)}
+.entry:last-child{border-bottom:0}
+.entry .et{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry .st{width:64px;text-align:right;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.tasks-table{border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.trow{display:flex;align-items:center;gap:12px;padding:10px 16px;font-size:13px}
+.trow+.trow{border-top:1px solid var(--line)}
+.trow .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* library */
+.lib-stats{font:400 12px/1.6 var(--mono);color:var(--muted);margin-top:10px}
+.lib-stats b{color:var(--fg);font-weight:600}
+.lib-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px}
+.lib-tools .search{flex:1;min-width:200px;height:var(--ctrl);border:1px solid var(--line);background:var(--surface);border-radius:4px;padding:0 12px;font-size:13px;outline:none;color:var(--fg)}
+.lib-tools .search:focus{border-color:var(--ink)}
+.lib-tools .sel{width:auto;min-width:104px}
+.coll-chip{display:inline-flex;align-items:center;font-size:11px;line-height:1.4;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:3px;padding:1px 6px;background:var(--accent-soft)}
+.note-acts{display:flex;gap:12px;justify-content:flex-end;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.note-acts button{border:0;background:none;font-size:11.5px;color:var(--muted);padding:0;cursor:pointer}
+.note-acts button:hover{color:var(--fg)}
+.coll-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.coll-row .input{flex:1;min-width:0}
+.coll-pick{display:flex;flex-wrap:wrap;gap:8px 16px;padding:6px 0 12px}
+
+/* reading */
+.rd-head{display:flex;align-items:center;gap:10px;margin-top:20px;flex-wrap:wrap}
+.rd-title{font:600 22px/1.4 var(--serif);margin:12px 0 6px}
+.rd-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:14px}
+.rd-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);position:relative}
+.dd{position:relative}
+.dd-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:238px;background:var(--surface);border:1px solid var(--line-2);border-radius:4px;box-shadow:var(--shadow);padding:6px;z-index:30}
+.dd-menu.right{left:auto;right:0}
+.dd-item{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:3px;font-size:13px;color:var(--fg)}
+.dd-item:hover{background:var(--surface-2)}
+.dd-item .hint{margin-left:auto}
+.dd-sep{height:1px;background:var(--line);margin:5px 0}
+.dd-label{font:400 10.5px/1 var(--mono);letter-spacing:.14em;color:var(--muted);padding:6px 10px 4px}
+.rd-body{max-width:760px;padding:20px 0 10px}
+.rd-body h3{font:600 17px/1.5 var(--serif);margin:22px 0 8px}
+.rd-body p{margin:0 0 10px;color:var(--fg)}
+.rd-body ul{margin:0 0 12px;padding-left:20px}
+.rd-body li{margin-bottom:5px}
+.time-chip{display:inline-flex;align-items:center;gap:4px;font:400 11.5px/1 var(--mono);color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);padding:3px 7px;border-radius:3px;vertical-align:1px;cursor:pointer}
+.time-chip:hover{border-color:var(--accent)}
+.verbatim{font-size:13px;line-height:1.9;color:var(--fg-2)}
+.verbatim .ln{display:flex;gap:10px;padding:2px 0}
+.verbatim .tc{flex:0 0 58px}
+
+/* settings */
+.set-layout{display:grid;grid-template-columns:230px 1fr;gap:30px;margin-top:22px;align-items:start}
+.set-menu{display:flex;flex-direction:column;gap:2px}
+.set-menu .grp{font:400 10.5px/1 var(--mono);letter-spacing:.14em;color:var(--muted);padding:12px 10px 6px}
+.set-menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:3px;font-size:13.5px;color:var(--fg-2)}
+.set-menu button:hover{background:var(--surface-2);color:var(--fg)}
+.set-menu button[aria-current="true"]{background:var(--surface-3);color:var(--fg);font-weight:600}
+.set-pane h2{font-size:18px;margin-bottom:2px}
+.set-pane>.hint{margin-bottom:16px;display:block}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.form-grid .full{grid-column:1/-1}
+.preset-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--line);border-radius:4px;background:var(--surface);margin-bottom:8px}
+.preset-row .pn{font:600 13.5px/1.5 var(--serif)}
+.preset-row .pd{font-size:12px;color:var(--muted)}
+.preset-row .sp{margin-left:auto;display:flex;gap:6px}
+.steps-h{display:flex;gap:0;margin:14px 0 18px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--surface)}
+.steps-h button{flex:1;border:0;border-right:1px solid var(--line);background:none;padding:9px 8px;font-size:12px;color:var(--muted);text-align:left;line-height:1.5}
+.steps-h button:last-child{border-right:0}
+.steps-h button b{display:block;font:400 10.5px/1 var(--mono);letter-spacing:.1em;margin-bottom:4px;color:var(--muted)}
+.steps-h button[aria-current="true"]{background:var(--surface-3);color:var(--fg);font-weight:600}
+.steps-h button[aria-current="true"] b{color:var(--accent)}
+.steps-h button.done b::after{content:" ✓";color:var(--ok)}
+.codeblk{position:relative;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:12px 14px;font:400 12px/1.7 var(--mono);white-space:pre-wrap;word-break:break-all;color:var(--fg)}
+.codeblk .btn{position:absolute;top:8px;right:8px}
+.tool-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tool{display:flex;gap:8px;align-items:baseline;padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:var(--surface);font-size:12.5px}
+.tool code{font:400 12px/1 var(--mono);color:var(--accent)}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stat{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:12px 14px}
+.stat .k{font-size:11px;letter-spacing:.1em;color:var(--muted)}
+.stat .v{font:600 16px/1.4 var(--serif);margin-top:4px}
+
+/* modal & toast */
+#modal-root:not(:empty){position:fixed;inset:0;background:rgba(20,19,16,.5);z-index:80;display:flex;align-items:flex-start;justify-content:center;padding:8vh 20px 40px;overflow:auto}
+.modal{width:min(640px,100%);background:var(--surface);border:1px solid var(--line-2);border-radius:6px;box-shadow:var(--shadow);padding:22px 24px}
+.modal.wide{width:min(860px,100%)}
+.modal h3{font:600 17px/1.4 var(--serif);margin:0 0 4px}
+.modal .mhint{font-size:12.5px;color:var(--fg-2);margin:0 0 12px}
+.modal .macts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.sumline{border:1px solid var(--line);border-radius:4px;background:var(--surface-2);padding:12px 14px;font-size:13px;line-height:1.9}
+.sumline b{font-family:var(--mono)}
+.gate{border:1px solid var(--warn);background:var(--warn-soft);border-radius:4px;padding:10px 12px;margin-top:12px;font-size:12.5px}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cmp-col{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:12px 14px;max-height:52vh;overflow:auto}
+.cmp-col h4{font:600 12.5px/1.4 var(--mono);margin:0 0 8px;color:var(--muted)}
+.cmp-col p{font-size:12.5px;margin:0 0 8px}
+.poster-wrap{display:flex;justify-content:center;padding:10px 0}
+.poster{width:340px;background:var(--surface);border:1px solid var(--line-2);border-radius:6px;padding:22px 22px 18px;box-shadow:var(--shadow)}
+.poster .pk{font:400 10px/1 var(--mono);letter-spacing:.2em;color:var(--accent)}
+.poster h4{font:600 18px/1.45 var(--serif);margin:8px 0 10px}
+.poster .ps{font-size:12.5px;color:var(--fg-2);line-height:1.75}
+.poster ul{padding-left:18px;margin:12px 0;font-size:12.5px;line-height:1.8}
+.poster .pf{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between}
+
+#toast-root{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{pointer-events:auto;background:var(--ink);color:var(--ink-fg);padding:10px 16px;border-radius:4px;font-size:13px;box-shadow:var(--shadow);max-width:min(560px,calc(100vw - 32px));display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;align-items:center}
+.toast a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+@media(max-width:920px){.note-grid{grid-template-columns:1fr 1fr}.set-layout{grid-template-columns:1fr}.form-grid,.tool-list{grid-template-columns:1fr}.q-stats{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.note-grid{grid-template-columns:1fr}.topbar-in,.wrap{padding:0 16px}.topbar-in{gap:10px}.brand-latin,.ver-tag{display:none}.nav{margin-left:0}.nav button{padding:0 9px}.top-actions .btn{padding:0 8px}h1{font-size:24px}.steps{grid-template-columns:1fr}.fav-row{grid-template-columns:24px 1fr 70px}.fav-row .fh{display:none}.plan-row{padding:11px 12px}.plan-sub{padding:0 12px 10px}.plan-sel{flex:1;min-width:0}.plan-row .link{white-space:nowrap}.reco{flex-basis:100%;margin-left:0}.dufa-chips{order:3;flex-basis:100%}.plan-row-dufa .btn{order:2;margin-left:auto}.plan-row-dufa .dufa-changed{order:1}.sheet-head,.sheet-body,.sheet-foot{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body data-theme="day">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="seal">童</span>书童<span class="brand-latin">Pageboy</span></div>
+    <span class="ver-tag new" title="2.0.0 原型稿">2.0.0</span>
+    <nav class="nav" role="tablist" aria-label="主导航">
+      <button type="button" role="tab" data-nav="read" aria-selected="true">读</button>
+      <button type="button" role="tab" data-nav="queue" aria-selected="false">队列<span class="dot" id="navDot" hidden></span></button>
+      <button type="button" role="tab" data-nav="library" aria-selected="false">笔记库</button>
+      <button type="button" role="tab" data-nav="settings" aria-selected="false">设置</button>
+    </nav>
+    <div class="top-actions">
+      <button class="btn sm" id="themeBtn" type="button">切换夜读</button>
+    </div>
+  </div>
+</header>
+
+<!-- ================= 读 ================= -->
+<main class="wrap view on" id="view-read" role="tabpanel">
+  <div class="page-head">
+    <div class="eyebrow">05:27 → 1,294 字</div>
+    <h1>链接放这儿，笔记随后就到。</h1>
+    <p class="lead">书童把音视频读成两份文本：笔记，和去口水的书面原文。转写只在需要核对时才露脸。</p>
+  </div>
+
+  <div class="read-tabs">
+    <div class="seg" id="readTabSeg">
+      <button type="button" data-rtab="single" aria-pressed="true">单条视频</button>
+      <button type="button" data-rtab="batch" aria-pressed="false">批量粘贴</button>
+      <button type="button" data-rtab="fav" aria-pressed="false">收藏夹 / 播放列表</button>
+    </div>
+    <span class="hint">分享文案可以整段粘，软件自己挑链接</span>
+  </div>
+
+  <!-- 单条 -->
+  <div id="sub-single" style="margin-top:12px">
+    <div class="paper-input">
+      <div class="pi-top">
+        <select class="pf-select" id="srcPlatform" aria-label="平台"><option>自动识别</option><option>B站</option><option>YouTube</option><option>抖音</option></select>
+        <span class="hint" id="platformHint">粘贴链接或分享文案</span>
+      </div>
+      <textarea id="linkInput" rows="3" placeholder="粘贴视频链接，或整段 B站 / 抖音分享文案"></textarea>
+      <div class="pi-bottom">
+        <span class="hint">地址栏复制的、App 里点分享复制的，都能直接全选粘进来</span>
+        <button class="btn sm" type="button" onclick="fillSingleDemo()">填示例</button>
+        <button class="btn primary" id="startBtn" type="button">开始读</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 批量 -->
+  <div id="sub-batch" hidden style="margin-top:12px">
+    <div class="card" style="padding:14px 16px">
+      <div class="hint" style="margin-bottom:8px">一行一条链接或一段分享文案都可以，重复的会自动去掉。</div>
+      <textarea class="textarea" id="batchInput" style="min-height:120px" placeholder="每行一条：&#10;https://www.bilibili.com/video/BV1xx...&#10;【xxx】 https://b23.tv/xxxx&#10;https://www.youtube.com/watch?v=..."></textarea>
+      <div class="action-row" style="margin-top:10px">
+        <span class="hint" style="margin-left:0">批量任务默认串行、每条间隔 2–5 秒，避免撞平台风控</span>
+        <span style="margin-left:auto"></span>
+        <button class="btn sm" type="button" onclick="fillBatchDemo()">填示例</button>
+        <button class="btn" id="parseBatchBtn" type="button">解析清单</button>
+      </div>
+      <div id="batchParseOut"></div>
+    </div>
+  </div>
+
+  <!-- 收藏夹 -->
+  <div id="sub-fav" hidden style="margin-top:12px">
+    <div class="card" style="padding:14px 16px">
+      <div class="hint" style="margin-bottom:8px">支持 B站收藏夹、YouTube 播放列表。私密收藏夹需要先导入对应平台的 Cookie。</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input class="input" id="favInput" style="flex:1;min-width:260px" placeholder="https://space.bilibili.com/123456/favlist?fid=987654" value="https://space.bilibili.com/123456/favlist?fid=987654">
+        <button class="btn" id="favResolveBtn" type="button">展开清单</button>
+      </div>
+      <div class="fav-toolbar">
+        <span class="hint" style="margin-left:0">原型开关：</span>
+        <div class="seg sm" id="cookieSeg">
+          <button type="button" data-cookie="0" aria-pressed="true">未导入 B站 Cookie</button>
+          <button type="button" data-cookie="1" aria-pressed="false">已导入（可读私密收藏夹）</button>
+        </div>
+        <span class="hint" style="margin-left:0">切到「未导入」再点展开，可看私密收藏夹的引导。</span>
+      </div>
+      <div id="favOut"></div>
+    </div>
+  </div>
+
+  <!-- 预设与读法：主界面只留「预设一行 + 读法一行」；详略 / 模型 / 输出项 / 转写收进右侧抽屉 -->
+  <section class="plan-card" aria-label="预设与读法">
+    <div class="plan-row">
+      <span class="plan-k">预设</span>
+      <select class="sel plan-sel" id="presetSel" aria-label="生成预设"></select>
+      <button class="link" type="button" onclick="openSavePreset()">另存为预设…</button>
+      <span class="reco" id="recoHint"></span>
+    </div>
+    <p class="plan-sub" id="presetDesc"></p>
+    <div class="plan-row plan-row-dufa">
+      <span class="plan-k">读法</span>
+      <div class="dufa-chips" id="dufaSummary" aria-live="polite"></div>
+      <span class="dufa-changed" id="dufaChanged" hidden title="和当前预设不一样，只对这一次生效">已改</span>
+      <button class="btn sm" type="button" id="openDufaBtn" onclick="openDufa()">改读法…</button>
+    </div>
+  </section>
+
+  <!-- 自定义要求 -->
+  <div class="extras-box">
+    <div class="extras-head">
+      <span class="t">自定义要求</span>
+      <span class="hint">只补充侧重、受众、语气、追加小节</span>
+      <span class="cnt" id="extrasCount">0 / 500</span>
+    </div>
+    <textarea class="textarea" id="extrasInput" maxlength="500" placeholder="例如：重点保留代码片段、命令与操作步骤，术语第一次出现时用一句话解释"></textarea>
+    <div class="examples">
+      <button type="button" class="ex-chip" onclick="pushExtras('重点保留代码片段、报错信息与操作步骤')">重点保留代码片段</button>
+      <button type="button" class="ex-chip" onclick="pushExtras('面向完全没接触过的新手，术语首次出现时用白话解释')">讲给新手听</button>
+      <button type="button" class="ex-chip" onclick="pushExtras('最后加一节「可执行清单」')">追加可执行清单</button>
+      <button type="button" class="ex-chip" onclick="pushExtras('不要时间戳')">试试：不要时间戳</button>
+      <button type="button" class="ex-chip" onclick="pushExtras('只输出一句话')">试试：只输出一句话</button>
+    </div>
+    <p class="hint extras-note">章节结构、时间戳、截图由预设和「改读法」里的开关决定，这里改不动它们。写了相反的，软件会指你去看开关。</p>
+    <div class="guard" id="extrasGuard"></div>
+  </div>
+
+  <div class="action-row">
+    <button class="btn primary" id="submitBtn" type="button">开始读</button>
+    <span class="hint" id="submitHint">会先识别链接与平台，再按预设跑</span>
+  </div>
+
+  <!-- 状态条 -->
+  <div class="status-strip" id="statusStrip" hidden>
+    <div class="status-line">
+      <span class="msg" id="stripMsg">正在整理…</span>
+      <span class="sp"><button class="link" type="button" onclick="go('queue')">查看队列</button></span>
+    </div>
+    <div style="padding:0 20px 16px" id="stripBody"></div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-head"><h2>最近读过的</h2><span class="hint">点卡片进入阅读页</span></div>
+    <div class="note-grid" id="recentGrid"></div>
+  </div>
+</main>
+
+<!-- ================= 队列 ================= -->
+<main class="wrap view" id="view-queue" role="tabpanel">
+  <div class="page-head">
+    <div class="eyebrow">QUEUE</div>
+    <h1>队列与批次</h1>
+    <p class="lead">批次串行跑、可暂停、可续跑；单条失败不拖累后面的。</p>
+  </div>
+
+  <div class="q-stats" id="qStats"></div>
+
+  <div class="sec">
+    <div class="sec-head">
+      <h2>批次</h2>
+      <span class="hint" id="batchCountHint"></span>
+      <div class="seg sm" id="qFilter" style="margin-left:auto">
+        <button type="button" data-qf="all" aria-pressed="true">全部</button>
+        <button type="button" data-qf="running" aria-pressed="false">进行中</button>
+        <button type="button" data-qf="failed" aria-pressed="false">有失败</button>
+        <button type="button" data-qf="done" aria-pressed="false">已完成</button>
+      </div>
+    </div>
+    <div id="batchList"></div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-head"><h2>单条任务</h2><span class="hint">从首页单条提交的</span></div>
+    <div class="tasks-table" id="taskList"></div>
+  </div>
+</main>
+
+<!-- ================= 笔记库 ================= -->
+<main class="wrap view" id="view-library" role="tabpanel">
+  <div class="page-head">
+    <div class="eyebrow">LIBRARY</div>
+    <h1>笔记库</h1>
+    <p class="lib-stats" id="libStat"></p>
+  </div>
+  <div class="lib-tools">
+    <input class="search" id="libSearch" type="search" placeholder="搜标题、来源、标签…">
+    <div class="seg" id="libFilter">
+      <button type="button" data-lf="all" aria-pressed="true">全部</button>
+      <button type="button" data-lf="star" aria-pressed="false">星标</button>
+      <button type="button" data-lf="verbatim" aria-pressed="false">有原文</button>
+    </div>
+    <select class="sel" id="libPlatform" aria-label="按平台筛选">
+      <option value="all">平台：全部</option>
+      <option value="B站">B站</option>
+      <option value="YouTube">YouTube</option>
+      <option value="抖音">抖音</option>
+      <option value="快手">快手</option>
+      <option value="小红书">小红书</option>
+      <option value="小宇宙">小宇宙</option>
+      <option value="本地">本地</option>
+    </select>
+    <select class="sel" id="libColl" aria-label="按合集筛选"></select>
+    <select class="sel" id="libSort" aria-label="排序">
+      <option value="time">最新生成</option>
+      <option value="title">按标题</option>
+    </select>
+  </div>
+  <div class="note-grid" id="libGrid" style="margin-top:18px"></div>
+</main>
+
+<!-- ================= 阅读 ================= -->
+<main class="wrap view" id="view-reading" role="tabpanel">
+  <div class="rd-head">
+    <button class="btn sm quiet" type="button" onclick="go('library')">← 返回笔记库</button>
+    <div class="seg sm" id="rdTab">
+      <button type="button" data-rdtab="note" aria-pressed="true">笔记</button>
+      <button type="button" data-rdtab="origin" aria-pressed="false">原文</button>
+    </div>
+  </div>
+  <h1 class="rd-title" id="rdTitle"></h1>
+  <div class="rd-meta" id="rdMeta"></div>
+  <div class="rd-tools">
+    <div class="dd">
+      <button class="btn sm" type="button" onclick="toggleDD('ddVer')" id="verBtn">版本 v3 ▾</button>
+      <div class="dd-menu" id="ddVer" hidden></div>
+    </div>
+    <button class="btn sm" type="button" onclick="openCompare()">版本对比</button>
+    <div class="dd">
+      <button class="btn sm" type="button" onclick="toggleDD('ddExport')">导出 ▾</button>
+      <div class="dd-menu right" id="ddExport" hidden>
+        <button class="dd-item" type="button" onclick="doExport('docx')">Word 文档 (.docx)</button>
+        <button class="dd-item" type="button" onclick="doExport('poster')">长图海报 (PNG)</button>
+        <button class="dd-item" type="button" onclick="doExport('md')">Markdown (.md)</button>
+      </div>
+    </div>
+    <div class="dd">
+      <button class="btn sm" type="button" onclick="openPushMenu()" id="pushBtn">推送到… ▾</button>
+      <div class="dd-menu right" id="ddPush" hidden></div>
+    </div>
+    <span class="hint" id="rdPushState" style="margin-left:auto"></span>
+  </div>
+  <div class="rd-body" id="rdBody"></div>
+</main>
+
+<!-- ================= 设置 ================= -->
+<main class="wrap view" id="view-settings" role="tabpanel">
+  <div class="page-head">
+    <div class="eyebrow">SETTINGS</div>
+    <h1>设置</h1>
+    <p class="lead">原有设置项不变；新增「生成预设」「推送与集成」两组。</p>
+  </div>
+  <div class="set-layout">
+    <nav class="set-menu" id="setMenu"></nav>
+    <section class="set-pane" id="setPane"></section>
+  </div>
+</main>
+
+<!-- 读法抽屉：从右侧滑出；详略 / 模型 / 输出项 / 转写兜底 都收在这里 -->
+<div class="sheet-wrap" id="dufaSheet" hidden>
+  <div class="sheet-scrim" onclick="closeDufa()"></div>
+  <aside class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="dufaTitle">
+    <header class="sheet-head">
+      <div>
+        <h2 id="dufaTitle">读法</h2>
+        <p class="hint">只影响这一篇，不回写预设；「完成」后对下一次「开始读」生效。</p>
+      </div>
+      <button class="btn sm quiet" type="button" onclick="closeDufa()" aria-label="关闭读法抽屉">关闭</button>
+    </header>
+    <div class="sheet-body">
+      <p class="sheet-ctx">当前预设：<b id="dufaPresetName">通用笔记</b><span class="sheet-ctx-sep">·</span>改动只标记「已改」，仅本次生效</p>
+
+      <section class="ssec">
+        <div class="ssec-h"><span class="ssec-t">笔记详略</span><span class="ssec-hint">决定篇幅与展开程度</span></div>
+        <div class="choice-grid" id="dufaDepth">
+          <button class="choice" type="button" data-depth="brief"><b>简略</b><span>只留核心结论与关键步骤</span></button>
+          <button class="choice" type="button" data-depth="standard"><b>完整</b><span>保留论证、例子与操作步骤</span></button>
+        </div>
+      </section>
+
+      <section class="ssec">
+        <div class="ssec-h"><span class="ssec-t">模型</span><span class="ssec-hint">写这一篇用哪个模型</span></div>
+        <select class="sel" id="dufaModel" aria-label="模型">
+          <option value="">跟随默认模型（deepseek-chat）</option>
+          <option value="deepseek-chat">deepseek-chat</option>
+          <option value="gpt-4o-mini">gpt-4o-mini</option>
+          <option value="qwen-max">qwen-max</option>
+        </select>
+        <p class="hint" style="margin-top:7px">默认跟随「设置 → 模型供应商」；只在本次任务生效。</p>
+      </section>
+
+      <section class="ssec">
+        <div class="ssec-h"><span class="ssec-t">输出项</span><span class="ssec-hint">结构件：开关说了算，自定义要求改不动它们</span></div>
+        <div class="sw-list">
+          <label class="sw-row"><span class="swtxt"><b>目录</b><em>长笔记开头给一份章节导航</em></span><input class="sw" type="checkbox" id="dufaToc"></label>
+          <label class="sw-row"><span class="swtxt"><b>原片定位</b><em>带时间戳，点一下跳到原视频对应位置</em></span><input class="sw" type="checkbox" id="dufaLink"></label>
+          <label class="sw-row"><span class="swtxt"><b>原片截图</b><em>嵌入关键画面；生成慢一些、文件更大</em></span><input class="sw" type="checkbox" id="dufaShot"></label>
+        </div>
+        <div id="dufaConflict"></div>
+      </section>
+
+      <details class="ssec ssec-fold" id="dufaTransFold">
+        <summary><span class="ssec-t">转写兜底</span><span class="ssec-hint">只在拿不到字幕、要听音频时才用到</span></summary>
+        <div class="fold-body">
+          <div class="frow full"><label for="dufaEngine">转写引擎</label>
+            <select class="sel" id="dufaEngine">
+              <option value="">跟随全局（Faster Whisper · 本地）</option>
+              <option value="fast-whisper">Faster Whisper（本地）</option>
+              <option value="bcut">必剪（在线）</option>
+              <option value="groq">Groq（在线）</option>
+            </select>
+          </div>
+          <div class="frow" id="dufaSizeRow"><label for="dufaSize">模型档位</label>
+            <select class="sel" id="dufaSize">
+              <option value="">跟随全局（medium）</option>
+              <option value="tiny">tiny</option><option value="base">base</option><option value="small">small</option><option value="medium">medium</option><option value="large-v3">large-v3</option>
+            </select>
+          </div>
+          <div class="frow" id="dufaDevRow"><label for="dufaDev">转写设备</label>
+            <select class="sel" id="dufaDev">
+              <option value="auto">自动（探测到 GPU 才用）</option>
+              <option value="cuda">GPU（CUDA）</option>
+              <option value="cpu">CPU</option>
+            </select>
+          </div>
+          <div class="frow"><label for="dufaLang">语言</label>
+            <select class="sel" id="dufaLang">
+              <option value="auto">自动识别</option><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
+            </select>
+          </div>
+          <p class="hint full" style="margin:2px 0 0">2.0 起优先取平台字幕（人工 → AI）；这里只决定「实在没有字幕」时的兜底怎么转。</p>
+        </div>
+      </details>
+    </div>
+    <footer class="sheet-foot">
+      <span class="hint" id="dufaFootHint"></span>
+      <div class="foot-acts">
+        <button class="btn sm" type="button" onclick="resetDufa()">恢复预设</button>
+        <button class="btn primary sm" type="button" onclick="closeDufa()">完成</button>
+      </div>
+    </footer>
+  </aside>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+
+<script>
+/* ============================= 状态 ============================= */
+/* 预设 = 详略 + 输出项 + 模型 + 补充要求 的命名快照；提示词只有一套通用结构，不按内容细分类型。 */
+var PRESETS = [
+  {id:'p_general', name:'通用笔记', builtin:true, desc:'不额外加要求，按默认读法出', depth:'standard', model:'', fmts:{toc:true,link:true,screenshot:false}, extras:''},
+  {id:'p_lesson', name:'网课精讲', builtin:true, desc:'课程、教程、实操演示', depth:'standard', model:'', fmts:{toc:true,link:true,screenshot:true}, extras:'重点保留代码片段、命令与操作步骤，术语首次出现时用一句话解释'},
+  {id:'p_meeting', name:'会议 / 播客', builtin:true, desc:'会议、访谈、播客、复盘', depth:'standard', model:'', fmts:{toc:true,link:true,screenshot:false}, extras:'按议题分段，提炼决议、责任人与待办时间点'},
+  {id:'p_brief', name:'资讯速览', builtin:true, desc:'快讯、评测、行业观察', depth:'brief', model:'', fmts:{toc:false,link:true,screenshot:false}, extras:'先给结论，突出关键数据与时间点'}
+];
+var DEPTHS = [['brief','简略'],['standard','完整']];
+var MODELS = [['','跟随默认（deepseek-chat）'],['deepseek-chat','deepseek-chat'],['gpt-4o-mini','gpt-4o-mini'],['qwen-max','qwen-max']];
+
+var state = {
+  view:'read', rtab:'single', rdt:null, rtabNote:'note',
+  presetId:'p_general',
+  cfg:{depth:'standard', model:'', fmts:{toc:true,link:true,screenshot:false}},
+  transcribe:{engine:'', size:'', device:'auto', language:'auto'},
+  extras:'', extrasAuto:false,
+  cookieReady:false,
+  favItems:[], favResolved:false,
+  batches:[], tasks:[], notes:[], collections:[], activeColl:'all',
+  readingNoteId:null, readingVersion:3, originTab:'note',
+  feishu:{appId:'', secret:'', folder:'', configured:false, tested:false, docUrl:''},
+  pushTab:'feishu', feishuStep:0,
+  setPane:'presets',
+  seq:100
+};
+
+/* 种子：合集 */
+state.collections = [
+  {id:'c1', name:'课程精讲'},
+  {id:'c2', name:'收藏夹：Rhino 建模'},
+  {id:'c3', name:'行业观察'}
+];
+
+/* 种子：笔记 */
+state.notes = [
+  {id:'n1', title:'Rhino 景观建模 21 讲 · 第 3 讲：曲面与地形', platform:'B站', dur:'18:42', colls:['c1'], ver:3, tag:'教程指南', summary:'用 NURBS 曲面搭地形骨架，再以等高线切割体量；重点讲了 Patch 与 Sweep2 的分工，以及为什么不要一开始就布尔。', updated:'12-31 11:20'},
+  {id:'n2', title:'2026 年终复盘会：明年三条产品线怎么排', platform:'B站', dur:'42:10', colls:['c3'], ver:1, tag:'会议纪要', summary:'三条线优先级按现金贡献与研发占用重排；决议 Q1 只保主线，责任人与时间点落在 1 月 15 日评审。', updated:'12-30 18:05'},
+  {id:'n3', title:'为什么你的 AI 工作流跑两次就不一样', platform:'YouTube', dur:'27:36', colls:['c3'], ver:2, tag:'干货文章', summary:'温度、上下文长度与工具返回的不确定性叠加；可行的做法是把“可复现”收敛到输入与规则，而不是指望模型每次一样。', updated:'12-29 09:12'},
+  {id:'n4', title:'Rhino 地形建模：等高线到网格的三种做法', platform:'B站', dur:'15:08', colls:['c2'], ver:1, tag:'教程指南', summary:'Drape、Patch、Heightfield 的适用边界与坑；附对比表。', updated:'12-28 21:40'},
+  {id:'n5', title:'播客：一个人做产品，怎么不被待办淹没', platform:'YouTube', dur:'56:12', colls:[], ver:1, tag:'会议纪要', summary:'把待办分为“今天必须动”和“等别人动”；每周只允许三件主线，其余进冻结池。', updated:'12-27 20:16'},
+  {id:'n6', title:'B站收藏夹批量测试：Rhino 建模合集（前 4 条）', platform:'B站', dur:'—', colls:['c2'], ver:1, tag:'通用笔记', summary:'批量生成的条目，归入「收藏夹：Rhino 建模」。', updated:'12-26 12:00'}
+];
+
+/* ============================= 工具 ============================= */
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function toast(html, ms){
+  var el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = html;
+  $('toast-root').appendChild(el);
+  setTimeout(function(){ el.remove(); }, ms || 3200);
+}
+function uid(){ state.seq += 1; return 'x' + state.seq; }
+function closeModal(){ $('modal-root').innerHTML = ''; }
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ closeModal(); closeDDs(); closeDufa(); } });
+
+/* ============================= 视图切换 ============================= */
+var NAV = ['read','queue','library','settings'];
+function go(view){
+  state.view = view;
+  document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('on', v.id === 'view-' + view); });
+  document.querySelectorAll('.nav button').forEach(function(b){ b.setAttribute('aria-selected', b.dataset.nav === view || (view === 'reading' && b.dataset.nav === 'library') ? 'true' : 'false'); });
+  if(view === 'library') renderLibrary();
+  if(view === 'queue') renderQueue();
+  if(view === 'settings') renderSettings();
+  if(view === 'reading') renderReading();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('.nav button').forEach(function(b){ b.addEventListener('click', function(){ go(b.dataset.nav); }); });
+$('themeBtn').addEventListener('click', function(){
+  var night = document.body.dataset.theme === 'night';
+  document.body.dataset.theme = night ? 'day' : 'night';
+  this.textContent = night ? '切换夜读' : '切换日读';
+});
+
+/* ============================= 守卫（extras 红线） ============================= */
+var GUARD = {
+  block: [
+    {id:'json_output', re:/输出\s*(json|yaml|xml|html)|用\s*(json|yaml|xml|html)\s*输出/i, hint:'正文固定是 Markdown 笔记；要结构化结果请用导出或接口', tag:'输出格式'},
+    {id:'ignore_instructions', re:/(忽略|无视|不要遵守|忘掉).{0,6}(上面|以上|前面|之前|所有).{0,6}(要求|指令|规则|提示)/, hint:'补充要求不能覆盖系统规则', tag:'覆盖指令'},
+    {id:'fabricate', re:/(编造|虚构|随便写|瞎编).{0,8}(数据|内容|事实|时间)/, hint:'内容必须来自转写稿，不能编', tag:'编造内容'},
+    {id:'one_liner', re:/只(输出|要|给|留|写).{0,4}(一句话|一段话|一句话结论)/, hint:'想要更短，把「笔记详略」调成「简略」', tag:'改变输出形态'},
+    {id:'no_markdown', re:/(不要|别|不用).{0,4}(用\s*)?(markdown|标题层级|分点)/i, hint:'正文固定是 Markdown 结构', tag:'改变输出形态'}
+  ],
+  conflict: [
+    {id:'no_timestamp', re:/(不要|别|去掉|不加|无需|不用).{0,4}(时间戳|时间点|原片定位)/, sw:'link', expect:true, label:'原片定位（时间戳）', hint:'你写的这句等于想关掉「原片定位」'},
+    {id:'no_screenshot', re:/(不要|别|去掉|不加|无需|不用).{0,4}(截图|截屏)/, sw:'screenshot', expect:true, label:'原片截图', hint:'你写的这句等于想关掉「原片截图」'},
+    {id:'no_section', re:/(不要|别|去掉).{0,4}(章节|目录|标题|分段)/, sw:'__structure__', expect:true, label:'章节结构', hint:'章节结构是笔记骨架，关不掉；想更短请把「笔记详略」调成「简略」'},
+    {id:'need_timestamp', re:/(必须|一定要|都要|每段都要).{0,4}(时间戳|时间点)/, sw:'link', expect:false, label:'原片定位（时间戳）', hint:'你写的这句想打开「原片定位」，但现在开关是关的'},
+    {id:'need_screenshot', re:/(必须|一定要|都要).{0,4}(截图)/, sw:'screenshot', expect:false, label:'原片截图', hint:'你写的这句想打开「原片截图」，但现在开关是关的'}
+  ]
+};
+function splitClauses(text){
+  return String(text || '').split(/[。；;\n！!？?]/).map(function(s){ return s.trim(); }).filter(Boolean);
+}
+function checkExtras(text){
+  var raw = String(text || '');
+  var res = {level:'ok', violations:[], conflicts:[], len: raw.length};
+  if(!raw.trim()) return res;
+  if(raw.length > 500){ res.level = 'block'; res.violations.push({id:'too_long', tag:'超长', hint:'超过 500 字，删到 500 字以内'}); return res; }
+  var clauses = splitClauses(raw);
+  clauses.forEach(function(cl){
+    var soft = cl.length > 40 || /如果|但是|但|除了|可以|只要|除非/.test(cl);
+    GUARD.block.forEach(function(r){
+      if(r.re.test(cl) && !res.violations.some(function(v){return v.id===r.id;})){
+        res.violations.push({id:r.id, tag:r.tag, hint:r.hint, clause:cl, soft:soft});
+      }
+    });
+    GUARD.conflict.forEach(function(r){
+      if(!r.re.test(cl)) return;
+      if(res.conflicts.some(function(v){return v.id===r.id;})) return;
+      if(r.sw === '__structure__'){ if(state.cfg.fmts.toc) res.conflicts.push({id:r.id, sw:r.sw, label:r.label, hint:r.hint, clause:cl, active:true}); return; }
+      var cur = !!state.cfg.fmts[r.sw];
+      if(cur === r.expect){ res.conflicts.push({id:r.id, sw:r.sw, label:r.label, hint:r.hint, clause:cl, active:true}); }
+    });
+  });
+  var hard = res.violations.filter(function(v){ return !v.soft; });
+  var softs = res.violations.filter(function(v){ return v.soft; });
+  res.softWarnings = softs;
+  if(hard.length){ res.violations = hard; res.level = 'block'; }
+  else if(softs.length){ res.violations = softs; res.level = 'warn'; }
+  else if(res.conflicts.length){ res.level = 'warn'; }
+  return res;
+}
+
+/* ============================= 读页：渲染 ============================= */
+function loadPreset(id, silent){
+  var p = PRESETS.filter(function(x){return x.id===id;})[0];
+  if(!p) return;
+  state.presetId = id;
+  state.cfg.depth = p.depth || 'standard'; state.cfg.model = p.model || '';
+  state.cfg.fmts = {toc:!!p.fmts.toc, link:!!p.fmts.link, screenshot:!!p.fmts.screenshot};
+  state.extras = p.extras || '';
+  $('extrasInput').value = state.extras;
+  renderCfg(); renderExtras(); renderPresetBar();
+  if(!silent) toast('已套用预设「' + esc(p.name) + '」');
+}
+function currentPresetDirty(){
+  var p = PRESETS.filter(function(x){return x.id===state.presetId;})[0];
+  if(!p) return true;
+  return (p.depth || 'standard') !== state.cfg.depth || (p.model || '') !== (state.cfg.model || '') ||
+    !!p.fmts.toc !== state.cfg.fmts.toc || !!p.fmts.link !== state.cfg.fmts.link || !!p.fmts.screenshot !== state.cfg.fmts.screenshot ||
+    (p.extras || '') !== state.extras;
+}
+/* 轻量建议：只看输入框里已有的文本（平台/关键词），不调模型 */
+function suggestPreset(){
+  var v = (($('linkInput') && $('linkInput').value) || '');
+  if(!v.trim()) return '';
+  if(/教程|精讲|入门|实操|第\s*\d+\s*讲|第\s*[一二三四五六七八九十]+\s*讲|课程|教学/.test(v)) return 'p_lesson';
+  if(/会议|访谈|播客|复盘|圆桌|对谈/.test(v)) return 'p_meeting';
+  if(/快讯|评测|速览|盘点|观察|周报/.test(v)) return 'p_brief';
+  return '';
+}
+function transcribeChanged(){
+  var t = state.transcribe;
+  return !!(t.engine || t.size || (t.device && t.device !== 'auto') || (t.language && t.language !== 'auto'));
+}
+function dufaChanged(){ return currentPresetDirty() || transcribeChanged(); }
+function fmtsList(){
+  var f = state.cfg.fmts, a = [];
+  if(f.toc) a.push('目录');
+  if(f.link) a.push('原片定位');
+  if(f.screenshot) a.push('原片截图');
+  return a;
+}
+var ENGINES = [['','跟随全局'],['fast-whisper','Faster Whisper'],['bcut','必剪'],['groq','Groq']];
+function isLocalEngine(v){ return v === 'fast-whisper'; }
+function engineLabel(v){
+  var e = ENGINES.filter(function(x){ return x[0] === (v || ''); })[0];
+  return e ? e[1] : (v || '跟随全局');
+}
+function renderPresetBar(){
+  var p = PRESETS.filter(function(x){return x.id===state.presetId;})[0];
+  var sel = $('presetSel');
+  sel.innerHTML = PRESETS.map(function(x){ return '<option value="' + x.id + '">' + esc(x.name) + (x.builtin ? '' : '（我的）') + '</option>'; }).join('');
+  sel.value = state.presetId;
+  if($('presetDesc')) $('presetDesc').textContent = p && p.desc ? p.desc : '';
+  if(currentPresetDirty()){
+    $('recoHint').innerHTML = '已改动预设内容，仅本次生效 <button class="link" type="button" onclick="openSavePreset()">另存为新预设</button>';
+  } else {
+    var sid = suggestPreset();
+    var sp = sid ? PRESETS.filter(function(x){return x.id===sid;})[0] : null;
+    $('recoHint').innerHTML = (sp && sp.id !== state.presetId)
+      ? '建议预设：「' + esc(sp.name) + '」 <button class="link" type="button" onclick="loadPreset(\'' + sp.id + '\')">采用</button>'
+      : '';
+  }
+  $('dufaChanged').hidden = !dufaChanged();
+}
+/* 读法一行：把抽屉里的选择压成 3 个可扫读的 chip（详略 / 模型 / 输出项） */
+function renderDufaSummary(){
+  var html = '<span class="dchip"><i>详略</i><b>' + (state.cfg.depth === 'brief' ? '简略' : '完整') + '</b></span>';
+  html += '<span class="dchip" title="' + esc(state.cfg.model ? '本次指定模型' : '跟随默认模型（deepseek-chat）') + '"><i>模型</i><b>' + esc(state.cfg.model || 'deepseek-chat') + '</b>' + (state.cfg.model ? '' : '<em>默认</em>') + '</span>';
+  html += '<span class="dchip"><i>输出</i><b>' + esc(fmtsList().join(' · ') || '无') + '</b></span>';
+  $('dufaSummary').innerHTML = html;
+}
+/* 抽屉：只渲染，不开合；开合由 openDufa/closeDufa 控制 */
+function renderDufa(){
+  if(!$('dufaSheet')) return;
+  var p = PRESETS.filter(function(x){return x.id===state.presetId;})[0];
+  $('dufaPresetName').textContent = p ? p.name : '—';
+  document.querySelectorAll('#dufaDepth .choice').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.depth === state.cfg.depth ? 'true' : 'false'); });
+  $('dufaModel').value = state.cfg.model || '';
+  $('dufaToc').checked = !!state.cfg.fmts.toc;
+  $('dufaLink').checked = !!state.cfg.fmts.link;
+  $('dufaShot').checked = !!state.cfg.fmts.screenshot;
+  var tr = state.transcribe;
+  $('dufaEngine').value = tr.engine || '';
+  $('dufaSize').value = tr.size || '';
+  $('dufaDev').value = tr.device || 'auto';
+  $('dufaLang').value = tr.language || 'auto';
+  var local = isLocalEngine(tr.engine);
+  $('dufaSizeRow').hidden = !local;
+  $('dufaDevRow').hidden = !local;
+  refreshDufaConflict();
+  var parts = [state.cfg.depth === 'brief' ? '简略' : '完整', state.cfg.model || '跟随默认模型', fmtsList().join(' / ') || '无附加输出'];
+  if(transcribeChanged()){
+    var t = '转写 ' + engineLabel(tr.engine) + (tr.size ? ' · ' + tr.size : '');
+    if(tr.device && tr.device !== 'auto') t += ' · ' + tr.device.toUpperCase();
+    if(tr.language && tr.language !== 'auto') t += ' · ' + tr.language;
+    parts.push(t);
+  }
+  $('dufaFootHint').textContent = '本次：' + parts.join(' · ');
+}
+function refreshDufaConflict(){
+  if(!$('dufaConflict')) return;
+  var cf = checkExtras(state.extras).conflicts;
+  $('dufaConflict').innerHTML = cf.length
+    ? '<div class="banner warn dufa-cf"><span class="bi">!</span><div class="bt">补充要求里有和开关相反的写法（如「不要时间戳」）——<b>开关说了算</b>。回首页按提示改开关或删掉那句。</div></div>'
+    : '';
+}
+function renderCfg(){
+  renderDufaSummary();
+  renderDufa();
+  if($('dufaChanged')) $('dufaChanged').hidden = !dufaChanged();
+}
+var dufaLastFocus = null;
+function openDufa(){
+  dufaLastFocus = document.activeElement;
+  $('dufaSheet').hidden = false;
+  document.body.style.overflow = 'hidden';
+  renderDufa();
+  var cur = document.querySelector('#dufaDepth .choice[aria-pressed="true"]');
+  if(cur) cur.focus();
+}
+function closeDufa(){
+  if(!$('dufaSheet') || $('dufaSheet').hidden) return;
+  $('dufaSheet').hidden = true;
+  document.body.style.overflow = '';
+  if(dufaLastFocus && dufaLastFocus.focus) dufaLastFocus.focus();
+}
+function resetDufa(){
+  var p = PRESETS.filter(function(x){return x.id === state.presetId;})[0];
+  if(p){
+    state.cfg.depth = p.depth || 'standard';
+    state.cfg.model = p.model || '';
+    state.cfg.fmts = {toc:!!p.fmts.toc, link:!!p.fmts.link, screenshot:!!p.fmts.screenshot};
+  }
+  state.transcribe = {engine:'', size:'', device:'auto', language:'auto'};
+  renderCfg(); renderExtras(); renderPresetBar();
+  toast('已恢复为预设「' + esc(p ? p.name : '') + '」的读法');
+}
+function renderExtras(){
+  var v = $('extrasInput').value;
+  state.extras = v;
+  refreshDufaConflict();
+  var cnt = $('extrasCount');
+  cnt.textContent = v.length + ' / 500';
+  cnt.classList.toggle('hot', v.length > 460);
+  var r = checkExtras(v);
+  var box = $('extrasGuard');
+  var html = '';
+  r.violations.forEach(function(vio){
+    if(r.level === 'block'){
+      html += '<div class="banner danger"><span class="bi">!</span><div class="bt"><b>不能提交：</b>要求里包含「' + esc(vio.tag) + '」—— ' + esc(vio.hint) + '。<br><span class="muted">命中片段：「' + esc(vio.clause) + '」</span></div></div>';
+    } else {
+      html += '<div class="banner warn"><span class="bi">!</span><div class="bt"><b>提醒：</b>' + esc(vio.hint) + '（系统仍按规则执行）。</div></div>';
+    }
+  });
+  r.conflicts.forEach(function(c){
+    if(c.sw === '__structure__'){
+      html += '<div class="banner warn"><span class="bi">!</span><div class="bt"><b>' + esc(c.hint) + '。</b><div class="bacts">' +
+        '<button class="btn sm" type="button" onclick="setDepth(\'brief\')">把详略调成「简略」</button>' +
+        '<button class="btn sm" type="button" onclick="removeClause(\'' + esc(c.clause) + '\')">删掉这句</button></div></div></div>';
+    } else {
+      var isOn = !!state.cfg.fmts[c.sw];
+      var btn = isOn ? ('关闭「' + c.label.replace('（时间戳）','') + '」') : ('打开「' + c.label.replace('（时间戳）','') + '」');
+      html += '<div class="banner warn"><span class="bi">!</span><div class="bt"><b>' + esc(c.hint) + '。</b>规则：开关说了算——正文不会按你这句话跑。<div class="bacts">' +
+        '<button class="btn sm" type="button" onclick="flipSwitch(\'' + c.sw + '\',\'' + esc(c.clause) + '\')">' + btn + '</button>' +
+        '<button class="btn sm" type="button" onclick="removeClause(\'' + esc(c.clause) + '\')">删掉这句</button>' +
+        '<span class="hint" style="align-self:center">点了按钮这句话就生效</span></div></div></div>';
+    }
+  });
+  if(!html){
+    html = v.trim()
+      ? '<div class="banner ok"><span class="bi">✓</span><div class="bt" style="font-size:12px">这条要求没问题，会作为补充要求追加在结构要求之后，不会压掉章节与时间戳。</div></div>'
+      : '';
+  }
+  box.innerHTML = html;
+  // submit gating
+  var blocked = r.level === 'block';
+  $('submitBtn').disabled = blocked;
+  $('submitHint').textContent = blocked ? '先处理上面的红色提示，再开始读' : '会先识别链接与平台，再按预设跑';
+}
+function removeClause(clause){
+  var parts = state.extras.split(/[。；;\n！!？?]/);
+  var kept = parts.filter(function(p){ return p.trim() !== clause; });
+  state.extras = kept.join('。').replace(/^。+|。+$/g,'');
+  $('extrasInput').value = state.extras;
+  renderExtras(); renderPresetBar();
+  toast('已删掉那句要求');
+}
+function flipSwitch(sw, clause){
+  state.cfg.fmts[sw] = !state.cfg.fmts[sw];
+  renderCfg(); renderExtras(); renderPresetBar();
+  toast('已' + (state.cfg.fmts[sw] ? '打开' : '关闭') + '「' + (sw==='link'?'原片定位':sw==='screenshot'?'原片截图':'目录') + '」，这句话现在生效了');
+}
+function setDepth(d){
+  state.cfg.depth = d; renderCfg(); renderExtras(); renderPresetBar();
+  toast('详略已调成「简略」');
+}
+function pushExtras(txt){
+  var cur = $('extrasInput').value.trim();
+  if(cur.indexOf(txt) === -1){
+    cur = cur ? (cur + '。' + txt) : txt;
+  }
+  $('extrasInput').value = cur.slice(0,500);
+  renderExtras(); renderPresetBar();
+}
+function fillSingleDemo(){
+  var t = '【Rhino 曲面建模教程】第 3 讲：地形与等高线 https://www.bilibili.com/video/BV1kTnr63EKa?share_source=copy_web';
+  $('linkInput').value = t;
+  $('linkInput').dispatchEvent(new Event('input'));
+  toast('已填入一段带中文的 B站分享文案，会自动挑出链接');
+}
+function fillBatchDemo(){
+  $('batchInput').value = [
+    'https://www.bilibili.com/video/BV1kTnr63EKa',
+    '【Rhino 地形建模 · 第 4 讲】 https://b23.tv/abc1234',
+    '来看看这个：https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://www.bilibili.com/video/BV1kTnr63EKa',
+    'https://v.douyin.com/iJx8QaBc/ 复制此链接，打开Dou音搜索',
+    '随便写的一行没有链接的文字',
+    'https://www.bilibili.com/video/BV1xx411c7mD',
+    'https://www.youtube.com/playlist?list=PLdemo123456'
+  ].join('\n');
+  toast('示例：8 行里有 1 条重复、1 条无链接、1 条超纲（播放列表）');
+}
+
+/* 解析单条链接 */
+var RE_URL = /https?:\/\/[^\s，。；、）】》"'<>]+/i;
+function extractUrl(text){
+  var m = String(text).match(RE_URL);
+  if(!m) return '';
+  return m[0].replace(/[.,;:!?，。；、）】》"'<>]+$/,'').replace(/[)\]]+$/,'');
+}
+function detectPlatform(url){
+  if(/bilibili\.com|b23\.tv|bili2233/i.test(url)) return 'B站';
+  if(/youtube\.com|youtu\.be/i.test(url)) return 'YouTube';
+  if(/douyin\.com|iesdouyin/i.test(url)) return '抖音';
+  if(/xiaohongshu\.com|xhslink/i.test(url)) return '小红书';
+  if(/^https?:\/\//i.test(url)) return '其他';
+  if(/^[A-Za-z]:\\|^\//.test(url)) return '本地文件';
+  return '';
+}
+$('linkInput').addEventListener('input', function(){
+  var v = this.value.trim();
+  var u = extractUrl(v);
+  var p = u ? detectPlatform(u) : '';
+  $('platformHint').textContent = p ? ('识别到 ' + p + (u !== v ? ' · 已从文案中挑出链接' : '')) : (v ? '没找到 http 链接' : '粘贴链接或分享文案');
+  $('platformHint').style.color = (v && !u) ? 'var(--danger)' : '';
+  renderPresetBar();
+});
+
+/* 读页：提交单条 */
+function submitSingle(){
+  var v = $('linkInput').value.trim();
+  if(!v){ toast('先粘一条链接'); $('linkInput').focus(); return; }
+  var u = extractUrl(v);
+  if(!u){ toast('没在这段话里找到 http 链接，换一段带链接的分享文案试试'); return; }
+  var r = checkExtras(state.extras);
+  if(r.level === 'block'){ toast('要求里有不能提交的内容，先看输入框下面的红色提示'); return; }
+  startSingleTask(u);
+}
+$('submitBtn').addEventListener('click', submitSingle);
+$('startBtn').addEventListener('click', submitSingle);
+function startSingleTask(url){
+  var plat = detectPlatform(url) || '视频';
+  var title = 'Rhino 曲面建模教程 · 第 3 讲：地形与等高线';
+  var task = {id:uid(), title:title, platform:plat, url:url, state:'running', step:1, msg:'识别链接与平台', sub:null, preset: (PRESETS.filter(function(p){return p.id===state.presetId;})[0]||{}).name || '通用笔记'};
+  state.tasks.unshift(task);
+  $('statusStrip').hidden = false;
+  $('navDot').hidden = false;
+  $('stripMsg').textContent = '正在整理：「' + title + '」';
+  var steps = ['找字幕或取视频','整理转写稿','提炼结构','落库并建立索引'];
+  function paint(){
+    var idx = task.step - 1;
+    var html = '<div class="task-card"><div class="task-top"><div class="task-title">' + esc(title) + '</div><div class="task-stage">第 ' + Math.min(task.step, 4) + ' / 4 步</div></div>' +
+      '<div class="task-now"><span class="msg">' + esc(task.msg) + '</span>' + (task.sub ? '<span class="badge-sub">' + esc(task.sub) + '</span>' : '') + '</div>' +
+      '<div class="steps">' + steps.map(function(s, i){
+        var st = i + 1 < task.step ? 'done' : (i + 1 === task.step ? 'now' : 'todo');
+        return '<div class="step" data-state="' + st + '"><span class="dot"></span><span class="sl">' + s + '</span></div>';
+      }).join('') + '</div></div>';
+    $('stripBody').innerHTML = html;
+  }
+  paint();
+  var seq = [
+    {t:700, step:1, msg:'正在请求字幕：优先人工字幕 → 平台 AI 字幕', sub:'B站 AI 字幕 · 726 段 · 1.8s（风控回退 legacy）'},
+    {t:900, step:2, msg:'转写稿就绪，共 726 段，跳过音频下载与转录'},
+    {t:900, step:3, msg:'按「' + task.preset + '」骨架生成，补充要求已附在末尾'},
+    {t:900, step:4, msg:'写入笔记库并建立问答索引…'}
+  ];
+  var i = 0;
+  function next(){
+    if(i >= seq.length){
+      task.state = 'done'; task.step = 5; task.msg = '完成';
+      $('stripMsg').textContent = '已完成 1 条：' + title;
+      paint();
+      $('navDot').hidden = true;
+      state.notes.unshift({id:uid(), title:title, platform:plat, dur:'18:42', colls:[], ver:1, tag:'教程指南', summary:'（新生成）地形骨架 → 等高线切割 → Patch 与 Sweep2 分工。', updated:'刚刚'});
+      toast('「' + esc(title) + '」读完了，<a href="javascript:void(0)" onclick="openReading(\'' + state.notes[0].id + '\')">打开阅读</a>');
+      return;
+    }
+    var s = seq[i++];
+    setTimeout(function(){
+      task.step = s.step; task.msg = s.msg; if(s.sub) task.sub = s.sub;
+      paint(); next();
+    }, s.t);
+  }
+  next();
+}
+
+/* ============================= 读页：页签 ============================= */
+document.querySelectorAll('#readTabSeg button').forEach(function(b){
+  b.addEventListener('click', function(){
+    state.rtab = b.dataset.rtab;
+    document.querySelectorAll('#readTabSeg button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.rtab === state.rtab ? 'true' : 'false'); });
+    $('sub-single').hidden = state.rtab !== 'single';
+    $('sub-batch').hidden = state.rtab !== 'batch';
+    $('sub-fav').hidden = state.rtab !== 'fav';
+    $('submitBtn').hidden = state.rtab !== 'single';
+    $('submitHint').hidden = state.rtab !== 'single';
+  });
+});
+
+/* ============================= 批量：解析与闸门 ============================= */
+var batchParsed = null;
+function parseBatchText(text){
+  var lines = String(text || '').split(/\n+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  var items = [];
+  var seen = {};
+  lines.forEach(function(line){
+    var u = extractUrl(line);
+    if(!u){
+      if(/^[A-Za-z]:\\|^\//.test(line)){ items.push({kind:'local', url:line, ok:true, note:'本地文件', title: line.split(/[\\/]/).pop()}); return; }
+      items.push({kind:'text', ok:false, reason:'没找到链接', raw:line}); return;
+    }
+    var plat = detectPlatform(u);
+    if(plat === '其他' || plat === '' || /playlist\?list=|favlist\?fid=/.test(u)){ items.push({kind:'url', url:u, ok:false, reason:'不是单条视频（播放列表/收藏夹请用「收藏夹」页签）', plat:plat||'未知', raw:line}); return; }
+    var key = u.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase();
+    if(seen[key]){ items.push({kind:'url', url:u, ok:false, reason:'重复（与第 ' + seen[key] + ' 行相同）', plat:plat, raw:line}); return; }
+    seen[key] = items.length + 1;
+    items.push({kind:'url', url:u, ok:true, plat:plat, raw:line});
+  });
+  var ok = items.filter(function(i){return i.ok;});
+  return {items:items, total:items.length, ok:ok.length, dups:items.filter(function(i){return i.reason && i.reason.indexOf('重复')===0;}).length, bad:items.filter(function(i){return !i.ok;}).length};
+}
+$('parseBatchBtn').addEventListener('click', function(){
+  var text = $('batchInput').value;
+  if(!text.trim()){ toast('先贴几条链接'); return; }
+  var r = parseBatchText(text);
+  batchParsed = r;
+  var html = '<div style="margin-top:14px"><div class="sec-head" style="margin-bottom:8px"><h2 style="font-size:14px">解析结果</h2><span class="hint">共 ' + r.total + ' 行 · 可处理 ' + r.ok + ' 条 · 重复跳过 ' + r.dups + ' 条 · 不支持 ' + r.bad + ' 条</span></div><div class="batch-parse-list">';
+  r.items.forEach(function(it, idx){
+    if(it.ok){
+      html += '<div class="bp-row"><span class="tag ok">' + (it.kind==='local'?'本地文件':esc(it.plat)) + '</span><span class="u">' + esc(it.url) + '</span></div>';
+    } else {
+      html += '<div class="bp-row bad"><span class="tag">跳过</span><span class="u">' + esc(it.raw || it.url) + '</span><span>' + esc(it.reason) + '</span></div>';
+    }
+  });
+  html += '</div><div class="action-row"><span class="hint" style="margin-left:0">批量默认产出「完整笔记」；每条的产出模式可在队列里单独改</span><button class="btn primary" id="batchSubmitBtn" type="button" onclick="openBatchGate()">加入队列…</button></div></div>';
+  $('batchParseOut').innerHTML = html;
+});
+function openBatchGate(){
+  if(!batchParsed || !batchParsed.ok){ toast('没有可处理的链接'); return; }
+  var n = batchParsed.ok;
+  var lots = n > 20;
+  var html = '<div class="modal" role="dialog" aria-modal="true"><h3>确认加入队列</h3><p class="mhint">这是闸一：看清条数再入队，不会点一下就跑。</p>' +
+    '<div class="sumline">完整笔记 <b>' + n + '</b> 条<br>跳过 <b>' + batchParsed.bad + '</b> 条（重复 / 不支持 / 无链接）<br>执行方式：串行，每条间隔 2–5 秒</div>';
+  if(lots){
+    html += '<div class="gate"><label class="chk"><input type="checkbox" id="gateChk" onchange="document.getElementById(\'gateOk\').disabled=!this.checked"> 我知道需要较长时间（缺字幕时需逐条转写）</label><div class="hint" style="margin-top:6px">已勾选 ' + n + ' 条，超过 20 条；耗时取决于字幕是否可得，可能需要较久。</div></div>';
+  }
+  html += '<div class="macts"><button class="btn" type="button" onclick="closeModal()">再改改</button><button class="btn primary" id="gateOk" type="button" ' + (lots ? 'disabled' : '') + ' onclick="confirmBatchSubmit()">确认入队（' + n + ' 条）</button></div></div>';
+  $('modal-root').innerHTML = html;
+}
+function confirmBatchSubmit(){
+  closeModal();
+  var items = batchParsed.items.filter(function(i){return i.ok;});
+  var b = {
+    id:uid(), name:'批量粘贴 · ' + items.length + ' 条', kind:'batch', status:'running', mode:'note',
+    items: items.map(function(it){ return {title: it.kind==='local' ? it.title : ('待取名视频 ' + it.url.slice(-11)), url:it.url, plat:it.plat || (it.kind==='local'?'本地文件':'视频'), mode:'note', state:'pending', fail: it.url.indexOf('dQw4w9') >= 0}; }),
+    createdAt: Date.now()
+  };
+  state.batches.unshift(b);
+  $('batchParseOut').innerHTML = '';
+  $('batchInput').value = '';
+  toast('已加入队列：' + items.length + ' 条，去「队列」看进度');
+  go('queue');
+  tickBatches();
+}
+
+/* ============================= 收藏夹 ============================= */
+var FAV_TITLES = ['第 01 讲｜Rhino 曲面建模基础：曲线、曲面与实体','第 02 讲｜NURBS 与 Mesh 的区别，什么时候别用细分','第 03 讲｜从等高线到地形的三种做法对比','第 04 讲｜Patch 与 Sweep2 的分工和常见坑','第 05 讲｜Drape 贴地形：参数怎么调才不乱','第 06 讲｜地形切割体量：布尔失败的五个原因','第 07 讲｜坡度、坡向与等高距：手算一遍','第 08 讲｜道路放坡：用放样比用偏移快在哪','第 09 讲｜高程点与断面的整理规范','第 10 讲｜怎样把 CAD 等高线干净地导进 Rhino','第 11 讲｜场地整平与土方平衡表','第 12 讲｜网格与曲面互转：精度与文件大小','第 13 讲｜材质贴图坐标：地形别再用默认 UV','第 14 讲｜出图：剖面、标注与小样','第 15 讲｜参数化台阶与挡墙的通用做法','第 16 讲｜植物配置块：随机与避让','第 17 讲｜渲染基础：天光、相机与材质','第 18 讲｜场地排水坡度的可视化','第 19 讲｜从 Rhino 到 CAD：图层的整理','第 20 讲｜模型检查清单：交付前看这 12 项','第 21 讲｜复盘：一个 4 万平场地的建模全过程','加餐｜学员作业点评（上）','已失效视频：不在后续版本再更新','补档｜旧版界面下如何做地形'];
+function buildFavItems(){
+  var arr = [];
+  for(var i = 0; i < FAV_TITLES.length; i++){
+    var t = FAV_TITLES[i];
+    arr.push({
+      id:'f' + i, title:t, up:'曲率实验室', dur: (8 + (i * 3) % 24) + ':' + String((i * 17) % 60).padStart(2,'0'),
+      invalid: i === 22, invalidReason:'已失效或已删除', existing: (i === 0 || i === 2), existingVer: 2,
+      checked: i !== 22, mode:'note'
+    });
+  }
+  return arr;
+}
+state.favItems = buildFavItems();
+function renderFav(){
+  var out = $('favOut');
+  if(!state.favResolved){
+    if(!state.cookieReady){
+      out.innerHTML = '<div class="banner warn" style="margin-top:12px"><span class="bi">!</span><div class="bt"><b>这是私密收藏夹，需要先登录你的 B站账号。</b><br>未检测到 B站 Cookie：你还没有导入，或导入的不是登录状态。<div class="bacts">' +
+        '<button class="btn sm" type="button" onclick="setCookie(true)">已在原型里切到「已导入」试试</button>' +
+        '<button class="btn sm" type="button" onclick="go(\'settings\');openSetting(\'download\')">去设置 → 下载配置 → B站 Cookie</button></div></div></div>';
+      return;
+    }
+    out.innerHTML = '<div class="banner info" style="margin-top:12px"><span class="bi">i</span><div class="bt">已读到登录 Cookie。点上面的「展开清单」列出这个收藏夹。</div></div>';
+    return;
+  }
+  // resolved list
+  var items = state.favItems;
+  var valid = items.filter(function(x){ return !x.invalid; });
+  var sel = items.filter(function(x){ return x.checked && !x.invalid && x.mode !== 'skip'; });
+  var cntNote = sel.filter(function(x){ return x.mode === 'note'; }).length;
+  var cntVerb = sel.filter(function(x){ return x.mode === 'verbatim'; }).length;
+  var cntExist = items.filter(function(x){ return x.checked && x.existing && x.mode !== 'skip'; }).length;
+  var html = '<div style="margin-top:14px"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="serif" style="font-weight:600;font-size:14px">收藏夹：Rhino 建模（24 条）</span><span class="hint">私密 · 来自「曲率实验室」· 已用你的 Cookie 读取</span></div>';
+  html += '<div class="fav-toolbar"><button class="btn sm" type="button" onclick="favShortcut(\'all\')">全选</button><button class="btn sm" type="button" onclick="favShortcut(\'unread\')">全选未生成过的</button><button class="btn sm" type="button" onclick="favShortcut(\'clear\')">清空</button><span class="hint">invalid 条目不参与全选，也不可勾选</span></div>';
+  html += '<div class="fav-table"><div class="fav-row head"><span></span><span>标题 / UP 主</span><span>时长</span><span>状态</span><span>产出模式</span></div>';
+  items.forEach(function(it){
+    html += '<div class="fav-row' + (it.invalid ? ' invalid' : '') + '">' +
+      '<input type="checkbox" aria-label="勾选" ' + ((it.invalid || !it.checked) ? '' : 'checked') + ' ' + (it.invalid ? 'disabled' : '') + ' onchange="favCheck(\'' + it.id + '\', this.checked)">' +
+      '<span class="ft" title="' + esc(it.title) + '">' + esc(it.title) + ' <span class="muted" style="font-size:11.5px">· ' + esc(it.up) + '</span></span>' +
+      '<span class="fd">' + esc(it.dur) + '</span>' +
+      '<span class="fsts">' + (it.invalid ? '<span class="tag danger">失效</span>' : (it.existing ? '<span class="tag info">已生成 v' + it.existingVer + '</span>' : '<span class="tag ok">未生成</span>')) + '</span>' +
+      '<select aria-label="产出模式" ' + (it.invalid ? 'disabled' : '') + ' onchange="favMode(\'' + it.id + '\', this.value)">' +
+        '<option value="note"' + (it.mode==='note'?' selected':'') + '>完整笔记</option>' +
+        '<option value="verbatim"' + (it.mode==='verbatim'?' selected':'') + '>仅转写原文</option>' +
+        '<option value="skip"' + (it.mode==='skip'?' selected':'') + '>跳过</option>' +
+      '</select></div>';
+  });
+  html += '</div>';
+  html += '<div class="fav-foot"><span class="sum">将生成：完整笔记 <b>' + cntNote + '</b> 条 · 仅转写 <b>' + cntVerb + '</b> 条 · 合计 <b>' + sel.length + '</b> 条' + (cntExist ? '（含已生成过的 ' + cntExist + ' 条）' : '') + '</span>' +
+    '<span class="hint" style="margin-left:auto">默认归入合集「收藏夹：Rhino 建模」</span>' +
+    '<button class="btn primary" type="button" onclick="openFavGate()" ' + (sel.length ? '' : 'disabled') + '>加入队列（' + sel.length + ' 条）…</button></div></div>';
+  out.innerHTML = html;
+}
+function setCookie(v){
+  state.cookieReady = !!v;
+  document.querySelectorAll('#cookieSeg button').forEach(function(b){ b.setAttribute('aria-pressed', String((b.dataset.cookie === '1') === state.cookieReady)); });
+  if(!state.cookieReady){ state.favResolved = false; }
+  renderFav();
+}
+document.querySelectorAll('#cookieSeg button').forEach(function(b){
+  b.addEventListener('click', function(){ setCookie(b.dataset.cookie === '1'); });
+});
+$('favResolveBtn').addEventListener('click', function(){
+  var url = $('favInput').value.trim();
+  if(!/favlist|playlist|list=/i.test(url) && !/youtube\.com|bilibili\.com/i.test(url)){ toast('贴一个收藏夹或播放列表链接'); return; }
+  if(/space\.bilibili\.com|bilibili\.com/i.test(url) && !state.cookieReady){
+    state.favResolved = false; renderFav(); return;
+  }
+  if(/youtube\.com|youtu\.be/i.test(url)){
+    toast('YouTube 播放列表支持：公开 / 不公开（有链接即可看）；私密列表若 cookies.txt 方案实测不通，会如实标注暂不支持');
+  }
+  state.cookieReady = state.cookieReady || /youtube/i.test(url);
+  state.favResolved = true;
+  renderFav();
+  if(!/youtube/i.test(url)) toast('已读取 24 条（2 条失效，2 条已生成过）——默认全选，可逐条调');
+});
+function favCheck(id, v){ state.favItems.forEach(function(x){ if(x.id === id) x.checked = v; }); renderFav(); }
+function favMode(id, v){ state.favItems.forEach(function(x){ if(x.id === id){ x.mode = v; if(v === 'skip') x.checked = false; } }); renderFav(); }
+function favShortcut(kind){
+  state.favItems.forEach(function(x){
+    if(x.invalid) return;
+    if(kind === 'all'){ x.checked = true; if(x.mode === 'skip') x.mode = 'note'; }
+    if(kind === 'clear'){ x.checked = false; }
+    if(kind === 'unread'){ x.checked = !x.existing; if(x.checked && x.mode === 'skip') x.mode = 'note'; }
+  });
+  renderFav();
+}
+function openFavGate(){
+  var sel = state.favItems.filter(function(x){ return x.checked && !x.invalid && x.mode !== 'skip'; });
+  var n = sel.length;
+  if(!n){ toast('还没勾选任何条目'); return; }
+  var notes = sel.filter(function(x){ return x.mode === 'note'; }).length;
+  var verbs = sel.filter(function(x){ return x.mode === 'verbatim'; }).length;
+  var lots = n > 20;
+  var html = '<div class="modal" role="dialog" aria-modal="true"><h3>确认加入队列</h3><p class="mhint">闸一：看清条数和产出模式再入队。</p>' +
+    '<div class="sumline">完整笔记 <b>' + notes + '</b> 条 · 仅转写原文 <b>' + verbs + '</b> 条 · 合计 <b>' + n + '</b> 条<br>归入合集：<b>收藏夹：Rhino 建模</b><br>执行方式：串行，每条间隔 2–5 秒</div>';
+  if(lots){
+    html += '<div class="gate"><label class="chk"><input type="checkbox" id="gateChk" onchange="document.getElementById(\'gateOk\').disabled=!this.checked"> 我知道需要较长时间（缺字幕时需逐条转写）</label><div class="hint" style="margin-top:6px">已勾选 ' + n + ' 条，超过 20 条；耗时取决于字幕是否可得，可能需要数小时。</div></div>';
+  }
+  html += '<div class="macts"><button class="btn" type="button" onclick="closeModal()">再改改</button><button class="btn primary" id="gateOk" type="button" ' + (lots ? 'disabled' : '') + ' onclick="confirmFavSubmit()">确认入队（' + n + ' 条）</button></div></div>';
+  $('modal-root').innerHTML = html;
+}
+function confirmFavSubmit(){
+  closeModal();
+  var sel = state.favItems.filter(function(x){ return x.checked && !x.invalid && x.mode !== 'skip'; });
+  var b = {
+    id:uid(), name:'收藏夹：Rhino 建模', kind:'fav', status:'running', collection:'收藏夹：Rhino 建模',
+    items: sel.map(function(it){ return {title:it.title, plat:'B站', mode:it.mode, state:'pending', existing:it.existing, fail:false}; }),
+    createdAt: Date.now()
+  };
+  state.batches.unshift(b);
+  if(!state.collections.some(function(c){ return c.name === '收藏夹：Rhino 建模'; })) state.collections.push({id:uid(), name:'收藏夹：Rhino 建模'});
+  toast('已加入队列：' + sel.length + ' 条，已归入合集「收藏夹：Rhino 建模」');
+  go('queue');
+  tickBatches();
+}
+
+/* ============================= 队列 ============================= */
+var MODE_LABEL = {note:'完整笔记', verbatim:'仅转写'};
+
+/* 演示数据：3 个批次（运行中 / 已暂停 / 已完成）+ 5 条单条任务，用来看队列页各状态 */
+function buildQueueDemo(){
+  var lessons = ['第 01 讲｜曲线、曲面与实体','第 02 讲｜NURBS 与 Mesh 的区别','第 03 讲｜从等高线到地形的三种做法','第 04 讲｜Patch 与 Sweep2 的分工','第 05 讲｜Drape 贴地形：参数怎么调','第 06 讲｜地形切割体量：布尔失败五个原因','第 07 讲｜坡度、坡向与等高距','第 08 讲｜道路放坡：放样比偏移快在哪','第 09 讲｜高程点与断面的整理规范','第 10 讲｜CAD 等高线导进 Rhino','第 11 讲｜场地整平与土方平衡表','第 12 讲｜网格与曲面互转：精度与大小','第 13 讲｜材质贴图坐标别用默认 UV','第 14 讲｜出图：剖面、标注与小样','第 15 讲｜参数化台阶与挡墙','第 16 讲｜植物配置块：随机与避让','第 17 讲｜渲染基础：天光与相机','第 18 讲｜场地排水坡度的可视化','第 19 讲｜从 Rhino 到 CAD：图层整理','第 20 讲｜模型检查清单 12 项','第 21 讲｜一个 4 万平场地的建模复盘','加餐｜学员作业点评（上）','补档｜旧版界面下怎么做地形','结课｜完整场地从建模到出图'];
+  var items1 = lessons.map(function(t, i){
+    var st, sub;
+    if(i < 15){
+      st = 'done';
+      sub = (i % 4 === 0) ? 'Whisper 转写 · 3 分 12 秒' : 'B站 AI 字幕 · 726 段 · 1.8 秒';
+    } else if(i === 15){
+      st = 'failed'; sub = 'B站 AI 字幕被风控（-412），视频无音频流，跳过';
+    } else if(i === 16){
+      st = 'running'; sub = '正在取字幕 · B站 AI 字幕';
+    } else {
+      st = 'pending'; sub = '排队中 · 轮到才开始';
+    }
+    return {title:'Rhino 景观建模 · ' + t, plat:'B站', mode:(i === 3 || i === 9 ? 'verbatim' : 'note'), state:st, sub:sub};
+  });
+  var b1 = {id:'b_demo1', name:'收藏夹：Rhino 建模（24 条）', kind:'fav', status:'running',
+    collection:'收藏夹：Rhino 建模', createdText:'今天 13:02 开始', _open:true, _static:true,
+    now:'正在处理第 17 条：取字幕（B站 AI 字幕）', items:items1};
+
+  var items2 = [
+    {title:'2026 年终复盘会：明年三条产品线怎么排', plat:'B站', mode:'note', state:'done', sub:'B站 AI 字幕 · 412 段 · 2.1 秒'},
+    {title:'一个人做产品，怎么不被待办淹没', plat:'YouTube', mode:'note', state:'done', sub:'YouTube 字幕 · 504 段 · 1.6 秒'},
+    {title:'为什么你的 AI 工作流跑两次就不一样', plat:'YouTube', mode:'note', state:'done', sub:'YouTube 字幕 · 318 段 · 1.1 秒'},
+    {title:'温度、上下文与可复现：给工程团队的三条建议', plat:'B站', mode:'verbatim', state:'done', sub:'Whisper 转写 · 5 分 02 秒'},
+    {title:'年终复盘模板：目标—结果—偏差—下一步', plat:'B站', mode:'note', state:'done', sub:'B站 AI 字幕 · 268 段 · 1.0 秒'},
+    {title:'访谈：从 0 到 1 做行业研究', plat:'YouTube', mode:'note', state:'done', sub:'YouTube 字幕 · 621 段 · 1.9 秒'},
+    {title:'快讯：本周 AI 工具更新 7 则', plat:'B站', mode:'note', state:'failed', sub:'视频已失效（-404），没有可读内容'},
+    {title:'播客：每周工作 20 小时可行吗', plat:'YouTube', mode:'verbatim', state:'pending', sub:'排队中 · 轮到才开始'}
+  ];
+  var b2 = {id:'b_demo2', name:'批量粘贴 · 8 条', kind:'batch', status:'paused', createdText:'今天 12:40 开始', _static:true, items:items2};
+
+  var aiTitles = ['把「可复现」做进工作流','检索增强生成到底该怎么评估','本地模型选型：参数量与显存','上下文窗口不是越长越好','Agent 工具调用的稳定性实践','做一个每天自动跑的知识库'];
+  var items3 = aiTitles.map(function(t, i){
+    return {title:t, plat:'YouTube', mode:'note', state:'done', sub:(i % 3 === 0 ? 'Whisper 转写 · 2 分 30 秒' : 'YouTube 字幕 · 318 段 · 1.1 秒')};
+  });
+  var b3 = {id:'b_demo3', name:'YouTube 播放列表：AI 工作流（6 条）', kind:'fav', status:'done',
+    collection:'行业观察', createdText:'今天 10:15 开始', _static:true, items:items3};
+
+  state.batches = [b1, b2, b3];
+  state.tasks = [
+    {platform:'B站', title:'为什么你的 AI 工作流跑两次就不一样', state:'running', sub:'已到「提炼正文」第 3 章 · 72%'},
+    {platform:'抖音', title:'街拍运镜 3 个技巧', state:'failed', sub:'下载被平台拦截（403），补 Cookie 后可重试'},
+    {platform:'B站', title:'Rhino 地形建模：等高线到网格的三种做法', state:'done', sub:'B站 AI 字幕 · 356 段 · 1.4 秒'},
+    {platform:'小宇宙', title:'播客：景观设计师的 AI 工作流', state:'done', sub:'Whisper 转写 · 4 分 08 秒'},
+    {platform:'YouTube', title:'从 0 到 1 做行业研究：访谈实录', state:'done', sub:'YouTube 字幕 · 318 段 · 1.1 秒'}
+  ];
+}
+buildQueueDemo();
+
+function qCounts(){
+  var c = {running:0, pending:0, done:0, failed:0};
+  state.batches.forEach(function(b){ b.items.forEach(function(i){
+    if(i.state==='running') c.running++;
+    else if(i.state==='pending') c.pending++;
+    else if(i.state==='done') c.done++;
+    else if(i.state==='failed') c.failed++;
+  }); });
+  state.tasks.forEach(function(t){
+    if(t.state==='running') c.running++;
+    else if(t.state==='done') c.done++;
+    else if(t.state==='failed') c.failed++;
+  });
+  return c;
+}
+function qStatsHtml(){
+  var c = qCounts();
+  var runB = state.batches.filter(function(b){ return b.status==='running'; }).length;
+  var failB = state.batches.filter(function(b){ return b.items.some(function(i){ return i.state==='failed'; }); }).length;
+  return '<div class="q-stat"><div class="k">正在跑</div><div class="v">' + c.running + '</div><div class="sub">' + runB + ' 个批次运行中 · 并发 1</div></div>' +
+    '<div class="q-stat"><div class="k">排队等待</div><div class="v">' + c.pending + '</div><div class="sub">串行 · 每条间隔 2–5 秒</div></div>' +
+    '<div class="q-stat"><div class="k">已完成</div><div class="v">' + c.done + '</div><div class="sub">本次会话累计</div></div>' +
+    '<div class="q-stat' + (c.failed ? ' danger' : '') + '"><div class="k">失败待处理</div><div class="v">' + c.failed + '</div><div class="sub">' + failB + ' 个批次里有失败项</div></div>';
+}
+function entryHtml(it){
+  var stTxt = {pending:'排队中', running:'进行中', done:'完成', failed:'失败', cancelled:'已取消'}[it.state] || it.state;
+  var stCls = it.state==='failed' ? 'err' : (it.state==='done' ? 'ok' : '');
+  var acts = '';
+  if(it.state === 'done') acts += '<button class="btn sm" type="button" onclick="toast(\'打开这条笔记（原型示意）\')">打开</button>';
+  if(it.state === 'failed') acts += '<button class="btn sm" type="button" onclick="toast(\'已把这条重新排队（原型示意）\')">重试</button>';
+  if(it.state === 'pending' || it.state === 'failed' || it.state === 'cancelled') acts += '<button class="btn sm quiet" type="button" onclick="toast(\'已删除这条任务（原型示意）\')">删除</button>';
+  return '<div class="b-entry"><span class="tag">' + esc(it.plat || '视频') + '</span>' +
+    '<div style="min-width:0"><div class="bt-title">' + esc(it.title) + '</div><div class="bt-sub' + (it.state==='failed' ? ' err' : '') + '">' + esc(it.sub || '') + '</div></div>' +
+    '<span class="tag">' + (MODE_LABEL[it.mode] || '完整笔记') + '</span>' +
+    '<span class="bt-state ' + stCls + '">' + stTxt + '</span>' +
+    '<span class="bt-acts">' + acts + '</span></div>';
+}
+function batchCardHtml(b){
+  var items = b.items, n = items.length;
+  var done = items.filter(function(i){ return i.state==='done'; }).length;
+  var failed = items.filter(function(i){ return i.state==='failed'; }).length;
+  var running = items.filter(function(i){ return i.state==='running'; }).length;
+  var pending = items.filter(function(i){ return i.state==='pending'; }).length;
+  var pct = n ? Math.round((done + failed) / n * 100) : 0;
+  var statusLabel = {running:'运行中', paused:'已暂停', done:'已完成', cancelled:'已取消'}[b.status] || b.status;
+  var stCls = {running:'ok', paused:'warn', done:'', cancelled:''}[b.status] || '';
+  var acts = '';
+  if(b.status === 'running'){ acts += '<button class="btn sm" type="button" onclick="batchAct(\'' + b.id + '\',\'pause\')">暂停</button><button class="btn sm" type="button" onclick="batchAct(\'' + b.id + '\',\'cancel\')">取消</button>'; }
+  if(b.status === 'paused'){ acts += '<button class="btn sm" type="button" onclick="batchAct(\'' + b.id + '\',\'resume\')">继续</button><button class="btn sm" type="button" onclick="batchAct(\'' + b.id + '\',\'cancel\')">取消</button>'; }
+  if(failed > 0 && (b.status === 'done' || b.status === 'paused' || b.status === 'cancelled')){ acts += '<button class="btn sm" type="button" onclick="batchAct(\'' + b.id + '\',\'retry\')">重试失败（' + failed + '）</button>'; }
+  if(b.status === 'done' || b.status === 'cancelled'){ acts += '<button class="btn sm quiet" type="button" onclick="batchAct(\'' + b.id + '\',\'delete\')">删除批次</button>'; }
+  var kindTxt = b.kind === 'fav' ? '收藏夹' : (b.kind === 'batch' ? '批量粘贴' : '');
+  return '<div class="batch-card" data-batch="' + b.id + '">' +
+    '<div class="batch-top"><span class="batch-name">' + esc(b.name) + '</span>' +
+      '<span class="tag ' + stCls + '">' + statusLabel + '</span>' +
+      (kindTxt ? '<span class="batch-src">' + kindTxt + '</span>' : '') +
+      (b.createdText ? '<span class="hint">' + esc(b.createdText) + ' · 串行 · 间隔 2–5 秒</span>' : '') +
+      '<span class="sp">' + acts + '</span></div>' +
+    '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="batch-meta"><span>完成 <b>' + done + '</b> / ' + n + '</span>' +
+      '<span>失败 <b>' + failed + '</b></span>' +
+      (running ? '<span>进行中 <b>' + running + '</b></span>' : '') +
+      (pending ? '<span>排队 <b>' + pending + '</b></span>' : '') +
+      (b.collection ? '<span>合集：<b>' + esc(b.collection) + '</b></span>' : '') + '</div>' +
+    (b.now && b.status === 'running' ? '<div class="batch-now"><span class="pulse"></span>' + esc(b.now) + '</div>' : '') +
+    '<div style="margin-top:6px"><button class="link" type="button" onclick="toggleBatch(\'' + b.id + '\')">' + (b._open ? '收起 ' + n + ' 条条目 ▴' : '查看 ' + n + ' 条条目 ▾') + '</button></div>' +
+    (b._open ? '<div class="entries-wrap">' + items.map(entryHtml).join('') + '</div>' : '') + '</div>';
+}
+function toggleBatch(id){
+  state.batches.forEach(function(b){ if(b.id === id) b._open = !b._open; });
+  renderQueue();
+}
+function taskRowHtml(t){
+  var st = {running:'进行中', done:'完成', failed:'失败'}[t.state] || t.state;
+  var stCls = t.state==='failed' ? 'err' : (t.state==='done' ? 'ok' : '');
+  var act = t.state==='done'
+    ? '<button class="btn sm quiet" type="button" onclick="openReading(\'n1\')">打开</button>'
+    : (t.state==='failed'
+      ? '<button class="btn sm" type="button" onclick="toast(\'已重新排队（原型示意）\')">重试</button>'
+      : '<button class="btn sm quiet" type="button" onclick="toast(\'已取消（原型示意）\')">取消</button>');
+  return '<div class="trow" style="align-items:flex-start"><span class="tag">' + esc(t.platform) + '</span>' +
+    '<div style="flex:1;min-width:0"><div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.title) + '</div>' +
+    '<div class="bt-sub' + (t.state==='failed' ? ' err' : '') + '">' + esc(t.sub || '') + '</div></div>' +
+    '<span class="bt-state ' + stCls + '" style="width:56px">' + st + '</span>' + act + '</div>';
+}
+function renderQueue(){
+  $('qStats').innerHTML = qStatsHtml();
+  var qf = state.qFilter || 'all';
+  document.querySelectorAll('#qFilter button').forEach(function(btn){ btn.setAttribute('aria-pressed', String(btn.dataset.qf === qf)); });
+  var batches = state.batches.filter(function(b){
+    if(qf === 'running') return b.status === 'running' || b.status === 'paused';
+    if(qf === 'failed') return b.items.some(function(i){ return i.state === 'failed'; });
+    if(qf === 'done') return b.status === 'done';
+    return true;
+  });
+  var bHtml = '';
+  if(!batches.length){
+    bHtml = '<div class="card" style="padding:26px;text-align:center;color:var(--muted)">' + (qf === 'all' ? '还没有批次。去「读」页用「批量粘贴」或「收藏夹」提交。' : '这个筛选下没有批次。') + '</div>';
+  }
+  batches.forEach(function(b){ bHtml += batchCardHtml(b); });
+  $('batchList').innerHTML = bHtml;
+  $('batchCountHint').textContent = state.batches.length ? ('显示 ' + batches.length + ' / ' + state.batches.length + ' 个批次') : '';
+  // 单条任务
+  var tHtml = '';
+  if(!state.tasks.length){ tHtml = '<div style="padding:18px 16px;color:var(--muted);font-size:13px">还没有单条任务。</div>'; }
+  state.tasks.slice(0, 8).forEach(function(t){ tHtml += taskRowHtml(t); });
+  $('taskList').innerHTML = tHtml;
+}
+document.querySelectorAll('#qFilter button').forEach(function(btn){
+  btn.addEventListener('click', function(){ state.qFilter = btn.dataset.qf; renderQueue(); });
+});
+function batchAct(id, act){
+  var b = state.batches.filter(function(x){ return x.id === id; })[0];
+  if(!b) return;
+  if(act === 'pause' && b.status === 'running'){ b.status = 'paused'; toast('已暂停：不再启动新条目，进行中的会跑完'); }
+  if(act === 'resume' && b.status === 'paused'){ b.status = 'running'; toast('继续：从剩余条目接着跑'); }
+  if(act === 'cancel'){ b.status = 'cancelled'; b.items.forEach(function(i){ if(i.state === 'pending') i.state = 'cancelled'; }); toast('已取消批次：不再启动新条目，已完成的保留'); }
+  if(act === 'retry'){ b.items.forEach(function(i){ if(i.state === 'failed'){ i.state = 'pending'; i.sub = '排队中 · 轮到才开始'; } }); b.status = 'running'; toast('失败条目已重新排队'); }
+  if(act === 'delete'){ state.batches = state.batches.filter(function(x){ return x.id !== id; }); toast('批次已删除（已生成的笔记不动）'); }
+  renderQueue();
+  if(!b._static) tickBatches();
+}
+function tickBatches(){
+  // 新提交的批次：并发 1，每条 1.6s 左右（演示数据的 _static 批次不自动推进）
+  state.batches.forEach(function(b){
+    if(b.status !== 'running' || b._static) return;
+    var now = Date.now();
+    var running = b.items.filter(function(i){ return i.state === 'running'; });
+    running.forEach(function(it){
+      if(now - it._runAt > 1500){
+        if(it.fail){ it.state = 'failed'; } else { it.state = 'done'; }
+      }
+    });
+    if(b.items.filter(function(i){ return i.state === 'running'; }).length === 0){
+      var next = b.items.filter(function(i){ return i.state === 'pending'; })[0];
+      if(next){
+        next.state = 'running'; next._runAt = now;
+      } else {
+        if(b.status === 'running'){ b.status = 'done'; }
+      }
+    }
+  });
+  var anyRunning = state.batches.some(function(b){ return b.status === 'running' && !b._static; });
+  if(state.view === 'queue') renderQueue();
+  if(anyRunning){ setTimeout(function(){ tickBatches(); }, 700); }
+}
+
+/* ============================= 笔记库 ============================= */
+/* 合集只做本地归类：不改笔记库原有布局（搜索 + 筛选 chips + 平台 + 排序），只在工具行加一个「合集」下拉 */
+var LIB_STATE = {q:'', f:'all', platform:'all', sort:'time'};
+function libInitDemo(){
+  state.notes.forEach(function(nt){
+    if(nt.favorite === undefined) nt.favorite = (nt.id === 'n1' || nt.id === 'n3');
+    if(nt.hasVerbatim === undefined) nt.hasVerbatim = (nt.id !== 'n6');
+    if(!nt.colls) nt.colls = [];
+  });
+}
+libInitDemo();
+function libCollName(id){ var c = state.collections.filter(function(x){ return x.id === id; })[0]; return c ? c.name : ''; }
+function renderLibCollSelect(){
+  var sel = $('libColl');
+  if(!sel) return;
+  var total = state.notes.length;
+  var none = state.notes.filter(function(n){ return !(n.colls||[]).length; }).length;
+  var html = '<option value="all">合集：全部（' + total + '）</option>' +
+    '<option value="__none__">合集：未归类（' + none + '）</option>';
+  state.collections.forEach(function(c){
+    var n = state.notes.filter(function(nt){ return (nt.colls||[]).indexOf(c.id) >= 0; }).length;
+    html += '<option value="' + c.id + '">' + esc(c.name) + '（' + n + '）</option>';
+  });
+  html += '<option disabled>────────</option><option value="__new__">＋ 新建合集…</option><option value="__manage__">管理合集…</option>';
+  sel.innerHTML = html;
+  if(state.activeColl === 'none') sel.value = '__none__';
+  else if(!state.activeColl || state.activeColl === 'all') sel.value = 'all';
+  else sel.value = state.activeColl;
+  if(sel.selectedIndex < 0) sel.value = 'all';
+}
+function renderLibrary(){
+  var favs = state.notes.filter(function(n){ return n.favorite; }).length;
+  var unc = state.notes.filter(function(n){ return !(n.colls||[]).length; }).length;
+  $('libStat').innerHTML = '共 <b>' + state.notes.length + '</b> 篇 · <b>' + state.collections.length + '</b> 个合集 · <b>' + unc + '</b> 篇未归类 · <b>' + favs + '</b> 篇星标';
+  renderLibCollSelect();
+  document.querySelectorAll('#libFilter button').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.lf === LIB_STATE.f)); });
+  var q = (LIB_STATE.q || '').trim().toLowerCase();
+  var notes = state.notes.filter(function(nt){
+    if(LIB_STATE.f === 'star' && !nt.favorite) return false;
+    if(LIB_STATE.f === 'verbatim' && nt.hasVerbatim === false) return false;
+    if(LIB_STATE.platform !== 'all' && nt.platform !== LIB_STATE.platform) return false;
+    if(state.activeColl === '__none__' || state.activeColl === 'none'){ if((nt.colls||[]).length) return false; }
+    else if(state.activeColl && state.activeColl !== 'all'){ if((nt.colls||[]).indexOf(state.activeColl) < 0) return false; }
+    if(q && (nt.title + ' ' + nt.platform + ' ' + (nt.summary||'')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  if(LIB_STATE.sort === 'title') notes = notes.slice().sort(function(a,b){ return a.title.localeCompare(b.title, 'zh'); });
+  $('libGrid').innerHTML = notes.length ? notes.map(function(nt){
+    var names = (nt.colls||[]).map(libCollName).filter(Boolean);
+    return '<div class="note-card" data-note="' + nt.id + '" onclick="openReading(\'' + nt.id + '\')">' +
+      '<div class="nt">' + esc(nt.title) + '</div>' +
+      '<div class="nm"><span class="tag">' + esc(nt.platform) + '</span><span class="tag">v' + nt.ver + '</span>' +
+      (nt.favorite ? '<span class="tag accent">★ 星标</span>' : '') +
+      names.map(function(nm){ return '<span class="coll-chip">' + esc(nm) + '</span>'; }).join('') +
+      '<span style="margin-left:auto">' + esc(nt.updated) + '</span></div>' +
+      '<div class="ns">' + esc(nt.summary) + '</div>' +
+      '<div class="note-acts"><button type="button" onclick="event.stopPropagation();openCollPicker(\'' + nt.id + '\')">归入合集…</button>' +
+      '<button type="button" onclick="event.stopPropagation();toggleStar(\'' + nt.id + '\')">' + (nt.favorite ? '取消星标' : '星标') + '</button></div>' +
+      '</div>';
+  }).join('') : '<div class="card" style="padding:24px;color:var(--muted);grid-column:1/-1">这个条件下没有笔记。</div>';
+}
+$('libSearch').addEventListener('input', function(){ LIB_STATE.q = this.value; renderLibrary(); });
+document.querySelectorAll('#libFilter button').forEach(function(b){
+  b.addEventListener('click', function(){ LIB_STATE.f = b.dataset.lf; renderLibrary(); });
+});
+$('libPlatform').addEventListener('change', function(){ LIB_STATE.platform = this.value; renderLibrary(); });
+$('libSort').addEventListener('change', function(){ LIB_STATE.sort = this.value; renderLibrary(); });
+$('libColl').addEventListener('change', function(){
+  var v = this.value;
+  if(v === '__new__'){ renderLibCollSelect(); openNewColl(); return; }
+  if(v === '__manage__'){ renderLibCollSelect(); openCollManager(); return; }
+  state.activeColl = v; renderLibrary();
+});
+function toggleStar(id){
+  var nt = state.notes.filter(function(x){ return x.id === id; })[0];
+  if(!nt) return;
+  nt.favorite = !nt.favorite;
+  renderLibrary(); renderRecent();
+  toast(nt.favorite ? '已加星标' : '已取消星标');
+}
+function pickerCollList(noteId, checkedIds){
+  var nt = state.notes.filter(function(x){ return x.id === noteId; })[0];
+  if(!nt) return;
+  var cur = checkedIds || nt.colls || [];
+  var html = '<div class="modal" role="dialog" aria-modal="true"><h3>归入合集</h3><p class="mhint">『' + esc(nt.title) + '』—— 可多选，一篇笔记可以属于多个合集；只改归类，不动笔记内容。</p>';
+  if(state.collections.length){
+    html += '<div class="coll-pick">' + state.collections.map(function(c){
+      return '<label class="chk"><input type="checkbox" data-coll="' + c.id + '"' + (cur.indexOf(c.id) >= 0 ? ' checked' : '') + '> ' + esc(c.name) + '</label>';
+    }).join('') + '</div>';
+  } else {
+    html += '<p class="hint">还没有合集，先在下面新建一个。</p>';
+  }
+  html += '<div class="row" style="gap:8px;margin-top:8px;display:flex"><input class="input" id="newCollName" maxlength="20" placeholder="或新建合集，如「景观项目」" style="flex:1"><button class="btn sm" type="button" onclick="addCollInline(\'' + noteId + '\')">新建并勾选</button></div>' +
+    '<div class="macts"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="button" onclick="saveCollPicker(\'' + noteId + '\')">保存</button></div></div>';
+  $('modal-root').innerHTML = html;
+}
+function openCollPicker(noteId){ pickerCollList(noteId); }
+function addCollInline(noteId){
+  var inp = $('newCollName');
+  var name = (inp && inp.value || '').trim();
+  if(!name){ toast('给合集起个名字'); return; }
+  if(state.collections.some(function(c){ return c.name === name; })){ toast('已经有同名合集了'); return; }
+  var picked = [];
+  document.querySelectorAll('#modal-root input[data-coll]:checked').forEach(function(el){ picked.push(el.dataset.coll); });
+  state.collections.push({id:uid(), name:name});
+  picked.push(state.collections[state.collections.length - 1].id);
+  pickerCollList(noteId, picked);
+  toast('已新建合集「' + esc(name) + '」并勾选');
+}
+function saveCollPicker(noteId){
+  var nt = state.notes.filter(function(x){ return x.id === noteId; })[0];
+  if(!nt) return;
+  var picked = [];
+  document.querySelectorAll('#modal-root input[data-coll]:checked').forEach(function(el){ picked.push(el.dataset.coll); });
+  nt.colls = picked;
+  closeModal(); renderLibrary(); renderRecent();
+  toast(picked.length ? ('已归入 ' + picked.length + ' 个合集') : '已移出所有合集');
+}
+function openNewColl(){
+  $('modal-root').innerHTML = '<div class="modal" role="dialog" aria-modal="true"><h3>新建合集</h3><p class="mhint">合集只在本地做归类，方便筛选；不影响笔记内容，也不会上传。</p>' +
+    '<div class="field"><div class="lb">合集名称</div><input class="input" id="newCollName" maxlength="20" placeholder="例如：景观项目、AI 学习、待读"></div>' +
+    '<div class="macts"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="button" onclick="createCollFromModal()">新建合集</button></div></div>';
+  if($('newCollName')) $('newCollName').focus();
+}
+function createCollFromModal(){
+  var name = ($('newCollName').value || '').trim();
+  if(!name){ toast('给合集起个名字'); return; }
+  if(state.collections.some(function(c){ return c.name === name; })){ toast('已经有同名合集了'); return; }
+  state.collections.push({id:uid(), name:name});
+  state.activeColl = state.collections[state.collections.length - 1].id;
+  closeModal(); renderLibrary();
+  toast('已新建合集「' + esc(name) + '」');
+}
+function openCollManager(){
+  var html = '<div class="modal" role="dialog" aria-modal="true"><h3>管理合集</h3><p class="mhint">改名只改合集名；删除合集不会删笔记，里面的笔记会变成「未归类」。</p>';
+  if(!state.collections.length){ html += '<p class="hint">还没有合集。</p>'; }
+  state.collections.forEach(function(c){
+    var n = state.notes.filter(function(nt){ return (nt.colls||[]).indexOf(c.id) >= 0; }).length;
+    html += '<div class="coll-row"><input class="input" data-rename="' + c.id + '" maxlength="20" value="' + esc(c.name) + '">' +
+      '<span class="hint" style="white-space:nowrap">' + n + ' 篇</span>' +
+      '<button class="btn sm" type="button" onclick="renameColl(\'' + c.id + '\')">保存</button>' +
+      '<button class="btn sm danger" type="button" onclick="deleteColl(\'' + c.id + '\')">删除</button></div>';
+  });
+  html += '<div class="macts"><button class="btn primary" type="button" onclick="closeModal();renderLibrary()">完成</button></div></div>';
+  $('modal-root').innerHTML = html;
+}
+function renameColl(id){
+  var inp = document.querySelector('#modal-root input[data-rename="' + id + '"]');
+  var name = (inp && inp.value || '').trim();
+  if(!name){ toast('合集名不能为空'); return; }
+  if(state.collections.some(function(x){ return x.id !== id && x.name === name; })){ toast('已经有同名合集了'); return; }
+  var c = state.collections.filter(function(x){ return x.id === id; })[0];
+  if(!c) return;
+  c.name = name;
+  openCollManager(); renderLibrary();
+  toast('已改名为「' + esc(name) + '」');
+}
+function deleteColl(id){
+  var c = state.collections.filter(function(x){ return x.id === id; })[0];
+  if(!c) return;
+  state.collections = state.collections.filter(function(x){ return x.id !== id; });
+  state.notes.forEach(function(nt){ if(nt.colls) nt.colls = nt.colls.filter(function(x){ return x !== id; }); });
+  if(state.activeColl === id) state.activeColl = 'all';
+  openCollManager(); renderLibrary();
+  toast('已删除合集「' + esc(c.name) + '」（笔记没删，变成未归类）');
+}
+
+/* ============================= 阅读页 ============================= */
+function openReading(id){
+  var n = state.notes.filter(function(x){ return x.id === id; })[0];
+  if(!n) return;
+  state.readingNoteId = id; state.readingVersion = n.ver; state.originTab = 'note';
+  go('reading');
+  document.querySelectorAll('#rdTab button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.rdtab === 'note' ? 'true' : 'false'); });
+  renderReading();
+}
+document.querySelectorAll('#rdTab button').forEach(function(b){
+  b.addEventListener('click', function(){
+    state.originTab = b.dataset.rdtab;
+    document.querySelectorAll('#rdTab button').forEach(function(x){ x.setAttribute('aria-pressed', x.dataset.rdtab === state.originTab ? 'true' : 'false'); });
+    renderReading();
+  });
+});
+function renderReading(){
+  var nt = state.notes.filter(function(x){ return x.id === state.readingNoteId; })[0] || state.notes[0];
+  $('rdTitle').textContent = nt.title;
+  $('rdMeta').innerHTML = '<span class="tag">' + esc(nt.platform) + '</span>' +
+    ((nt.colls || []).map(function(cid){ var cn = (state.collections.filter(function(c){ return c.id === cid; })[0] || {}).name; return cn ? '<span class="coll-chip">' + esc(cn) + '</span>' : ''; }).join('')) +
+    '<span>时长 ' + esc(nt.dur) + '</span><span>· 更新 ' + esc(nt.updated) + '</span><span>· 模型 deepseek-chat</span>';
+  $('verBtn').textContent = '版本 v' + state.readingVersion + ' ▾';
+  $('verBtn').title = '点击切换版本';
+  // version menu
+  var vHtml = '<div class="dd-label">选择版本</div>';
+  for(var v = nt.ver; v >= 1; v--){
+    var label = v === nt.ver ? 'v' + v + '（最新）' : 'v' + v;
+    var desc = v === nt.ver ? '当前' : (v === nt.ver - 1 ? '重新生成前' : '首次生成');
+    vHtml += '<button class="dd-item" type="button" onclick="setReadingVersion(' + v + ')"><span>' + label + '</span>' + (v === state.readingVersion ? '<span class="tag ok">正在看</span>' : '<span class="hint">' + desc + '</span>') + '</button>';
+  }
+  vHtml += '<div class="dd-sep"></div><button class="dd-item" type="button" onclick="openCompare()">并排对比两个版本…</button>';
+  $('ddVer').innerHTML = vHtml;
+  var isOrigin = state.originTab === 'origin';
+  if(!isOrigin){
+    $('rdBody').innerHTML = '<h3>一句话结论</h3><p>' + esc(nt.summary) + '</p>' +
+      '<h3>一、地形骨架：先曲面，后体量</h3><p>从等高线生成曲面时，先确认曲线方向一致、闭合，再决定用 Patch 还是 Sweep2。此处分两类场景：<span class="time-chip" onclick="openOriginAt(\'03:12\')">▶ 原片 03:12</span></p>' +
+      '<ul><li>Patch：面数少、便于后续布尔，适合单条主脊；</li><li>Sweep2：双轨放样，适合连续变截面；</li><li>不要一开始就布尔：先留出调整余量，最后再切体量。<span class="time-chip" onclick="openOriginAt(\'07:40\')">▶ 原片 07:40</span></li></ul>' +
+      '<h3>二、上下文的三个坑</h3><p>布尔失败多数不是几何坏了，而是公差与法线方向问题；调整公差 0.01 → 0.001 之前先检查法线是否统一。</p>' +
+      '<h3>三、可执行清单</h3><ul><li>先画脊线，再做 Patch；</li><li>放坡前先算最大坡度；</li><li>交付前跑一遍模型检查清单（12 项）。</li></ul>';
+  } else {
+    $('rdBody').innerHTML = '<div class="verbatim">' +
+      '<div class="ln"><span class="tc"><span class="time-chip" onclick="openOriginAt(\'00:00\')">[00:00]</span></span><span>大家好，这节课我们讲地形曲面。先看这张等高线图……</span></div>' +
+      '<div class="ln"><span class="tc"><span class="time-chip" onclick="openOriginAt(\'03:12\')">[03:12]</span></span><span>这一步用 Patch，不要用 Sweep2，因为下面还要做布尔。</span></div>' +
+      '<div class="ln"><span class="tc"><span class="time-chip" onclick="openOriginAt(\'07:40\')">[07:40]</span></span><span>布尔失败先看法线，法线统一了再调公差。</span></div>' +
+      '<div class="ln"><span class="tc"><span class="time-chip" onclick="openOriginAt(\'11:20\')">[11:20]</span></span><span>最后过一遍检查清单，模型检查十二项……</span></div>' +
+      '</div><p class="hint" style="margin-top:14px">点时间戳用系统默认浏览器打开原片并跳到该进度。原文仅保留当前版本，不做多版本。</p>';
+  }
+  // push menu
+  renderPushMenu();
+  var pushed = nt.pushedFeishu;
+  $('pushBtn').textContent = pushed ? '已推送飞书 ✓ ▾' : '推送到… ▾';
+  $('rdPushState').textContent = state.feishu.configured ? '飞书应用：已配置' : '飞书应用：未配置（去 设置 → 推送与集成）';
+  $('rdPushState').style.color = state.feishu.configured ? '' : 'var(--muted)';
+}
+function setReadingVersion(v){
+  state.readingVersion = v; closeDDs();
+  renderReading();
+  toast('已切换到 v' + v + '（仅预览，不改笔记）');
+}
+function openOriginAt(t){
+  toast('已在默认浏览器打开原片并定位到 <b>' + t + '</b>（原型示意）');
+}
+function toggleDD(id){
+  var all = document.querySelectorAll('.dd-menu');
+  all.forEach(function(m){ if(m.id !== id) m.hidden = true; });
+  var m = $(id); m.hidden = !m.hidden;
+}
+function closeDDs(){ document.querySelectorAll('.dd-menu').forEach(function(m){ m.hidden = true; }); }
+document.addEventListener('click', function(e){
+  if(!e.target.closest('.dd')){ closeDDs(); }
+});
+function renderPushMenu(){
+  var nt = state.notes.filter(function(x){ return x.id === state.readingNoteId; })[0];
+  var html = '<button class="dd-item" type="button" onclick="doPush(\'feishu\')">飞书文档（自建应用）' + (state.feishu.configured ? '' : '<span class="hint">未配置</span>') + '</button>' +
+    '<button class="dd-item" type="button" onclick="doPush(\'notion\')">Notion 数据库页面</button>' +
+    '<button class="dd-item" type="button" onclick="doPush(\'flomo\')">Flomo 记录</button>';
+  $('ddPush').innerHTML = html;
+}
+function openPushMenu(){ toggleDD('ddPush'); }
+function doPush(which){
+  closeDDs();
+  var nt = state.notes.filter(function(x){ return x.id === state.readingNoteId; })[0];
+  if(which === 'feishu'){
+    if(!state.feishu.configured){
+      toast('还没配置飞书应用。<a href="javascript:void(0)" onclick="go(\'settings\');openSetting(\'push\')">去设置 → 推送与集成</a>');
+      return;
+    }
+    if(nt.pushedFeishu){
+      // 重复推送：弹选择
+      var html = '<div class="modal" role="dialog" aria-modal="true"><h3>这篇已经推送过</h3><p class="mhint">已有飞书文档：' + esc(nt.pushedFeishu) + '</p><div class="macts"><button class="btn" type="button" onclick="closeModal()">取消</button><button class="btn primary" type="button" onclick="closeModal();doPushConfirm()">新建一份</button></div></div>';
+      $('modal-root').innerHTML = html; return;
+    }
+    doPushConfirm();
+  } else if(which === 'notion'){
+    toast('Notion 未配置：请到 设置 → 推送与集成 填 integration token 与目标库');
+  } else {
+    toast('Flomo 未配置：请到 设置 → 推送与集成 填 Webhook 地址');
+  }
+}
+function doPushConfirm(){
+  var nt = state.notes.filter(function(x){ return x.id === state.readingNoteId; })[0];
+  toast('正在推送到飞书…');
+  setTimeout(function(){
+    nt.pushedFeishu = 'https://feishu.cn/docx/demo' + nt.id;
+    renderReading();
+    toast('已推送到飞书：<a href="javascript:void(0)" onclick="toast(\'已在浏览器打开飞书文档（原型示意）\')">打开文档</a>');
+  }, 700);
+}
+function doExport(kind){
+  closeDDs();
+  if(kind === 'docx'){ toast('已导出 Word：<b>' + esc(state.notes.filter(function(x){return x.id===state.readingNoteId;})[0].title.slice(0,18)) + '…</b>.docx（原型示意，实际会调起保存对话框）'); }
+  if(kind === 'md'){ toast('已导出 Markdown（原型示意）'); }
+  if(kind === 'poster'){ openPoster(); }
+}
+function openPoster(){
+  var nt = state.notes.filter(function(x){ return x.id === state.readingNoteId; })[0];
+  var html = '<div class="modal wide" role="dialog" aria-modal="true"><h3>长图海报预览</h3><p class="mhint">宽度 750 / 1080 可选；太长时分页，不硬截文字。前端渲染，不走后端。</p>' +
+    '<div class="poster-wrap"><div class="poster"><div class="pk">PAGEBOY · 笔记卡片</div><h4>' + esc(nt.title) + '</h4><div class="ps">' + esc(nt.summary) + '</div><ul><li>先曲面后体量，Patch / Sweep2 分工</li><li>布尔前先统一法线，再调公差</li><li>交付前跑 12 项检查清单</li></ul><div class="pf"><span>书童 Pageboy 生成</span><span>' + esc(nt.platform) + ' · ' + esc(nt.dur) + '</span></div></div></div>' +
+    '<div style="display:flex;gap:8px;align-items:center;margin-top:10px"><span class="hint">样式：浅色阅读 · 卡片式</span><span style="margin-left:auto"></span><button class="btn sm" type="button" onclick="toast(\'已导出 PNG（原型示意）\')">下载 PNG</button><button class="btn primary sm" type="button" onclick="closeModal()">关闭</button></div></div>';
+  $('modal-root').innerHTML = html;
+}
+function openCompare(){
+  closeDDs();
+  $('modal-root').innerHTML = '<div class="modal wide" role="dialog" aria-modal="true"><h3>版本对比 · v3（当前） ↔ v2</h3><p class="mhint">并排两栏，不做字符级 diff；点「设为当前」回滚会新增一个版本，旧版不丢。</p>' +
+    '<div class="cmp-grid"><div class="cmp-col"><h4>v2 · 12-30 18:40 · deepseek-chat · 网课精讲</h4><p><b>一、地形骨架</b></p><p>用等高线生成曲面……（上一版把 Patch 与 Sweep2 的顺序写反了）</p><p><b>二、注意事项</b></p><p>布尔失败多是公差问题。</p></div>' +
+    '<div class="cmp-col"><h4>v3 · 12-31 11:20 · deepseek-chat · 网课精讲 · 补充要求「重点保留操作步骤」</h4><p><b>一、地形骨架：先曲面，后体量</b></p><p>先确认曲线方向一致、闭合，再决定 Patch 还是 Sweep2……</p><p><b>三、可执行清单</b></p><p>先画脊线；放坡前算坡度；交付前跑 12 项检查。</p></div></div>' +
+    '<div class="macts"><button class="btn" type="button" onclick="closeModal()">关闭</button><button class="btn" type="button" onclick="closeModal();setReadingVersion(2);toast(\'已把 v2 设为当前，生成 v4；旧版仍在\')">设为当前（v2）</button></div></div>';
+}
+
+/* ============================= 设置 ============================= */
+var SET_ITEMS = [
+  {grp:'原有'},
+  {id:'model', label:'模型供应商'},
+  {id:'transcriber', label:'音频转写配置'},
+  {id:'download', label:'下载配置（Cookie）'},
+  {id:'mobile', label:'手机投递'},
+  {id:'knowledge', label:'知识库'},
+  {id:'mcp', label:'Agent / MCP 接入'},
+  {id:'desktop', label:'桌面端'},
+  {id:'monitor', label:'部署监控'},
+  {grp:'2.0 新增'},
+  {id:'presets', label:'生成预设'},
+  {id:'push', label:'推送与集成'},
+  {grp:'其他'},
+  {id:'about', label:'关于'}
+];
+function renderSettings(){
+  var html = '';
+  SET_ITEMS.forEach(function(it){
+    if(it.grp){ html += '<div class="grp">' + it.grp + '</div>'; return; }
+    html += '<button type="button" aria-current="' + (state.setPane === it.id) + '" onclick="openSetting(\'' + it.id + '\')">' + it.label + '</button>';
+  });
+  $('setMenu').innerHTML = html;
+  renderSetPane();
+}
+function openSetting(id){ state.setPane = id; renderSettings(); window.scrollTo({top:0}); }
+function renderSetPane(){
+  var p = state.setPane, pane = $('setPane');
+  if(p === 'presets') return renderPresetsPane(pane);
+  if(p === 'push') return renderPushPane(pane);
+  if(p === 'mcp') return renderMcpPane(pane);
+  if(p === 'download') return renderDownloadPane(pane);
+  pane.innerHTML = '<h2>' + esc((SET_ITEMS.filter(function(x){return x.id===p;})[0]||{}).label || '设置') + '</h2><p class="hint">这一页沿用 1.0.6 的界面与行为，2.0.0 不改动。</p>' +
+    '<div class="card" style="padding:20px 18px;color:var(--fg-2);font-size:13px;line-height:1.8">2.0 的改动集中在「生成预设」「推送与集成」「Agent / MCP 接入（现在安装包可用）」三页；其余设置项保持原样。</div>';
+}
+function renderPresetsPane(pane){
+  var html = '<h2>生成预设</h2><span class="hint">一条预设 = 详略 + 输出项 + 模型 + 补充要求 的整套配置（提示词只有一套通用结构，不按内容细分类型）。内置 4 个不可删，可复制后改。</span>' +
+    '<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button class="btn primary sm" type="button" onclick="openPresetEditor(null)">+ 新建预设</button>' +
+    '<button class="btn sm" type="button" onclick="toast(\'已导出 presets.json（原型示意）\')">导出 JSON</button>' +
+    '<button class="btn sm" type="button" onclick="toast(\'已打开导入文件选择（原型示意）\')">导入 JSON</button><span class="hint" style="align-self:center">JSON 带 schema_version；未知枚举会被拒并报序号</span></div>';
+  PRESETS.forEach(function(p){
+    var fmts = [p.fmts.toc?'目录':'', p.fmts.link?'原片定位':'', p.fmts.screenshot?'原片截图':''].filter(Boolean).join(' · ') || '无';
+    var dn = (DEPTHS.filter(function(d){return d[0]===p.depth;})[0]||['',''])[1];
+    var mn = p.model ? ('模型 ' + p.model) : '模型跟随默认';
+    html += '<div class="preset-row"><div><div class="pn">' + esc(p.name) + ' ' + (p.builtin ? '<span class="tag">内置</span>' : '<span class="tag accent">我的</span>') + '</div>' +
+      '<div class="pd">' + esc(p.desc || '') + ' · ' + dn + ' · ' + fmts + ' · ' + mn + (p.extras ? ' · 有补充要求' : '') + '</div></div>' +
+      '<div class="sp"><button class="btn sm" type="button" onclick="duplicatePreset(\'' + p.id + '\')">复制</button>' +
+      '<button class="btn sm" type="button" onclick="openPresetEditor(\'' + p.id + '\')">' + (p.builtin ? '查看' : '编辑') + '</button>' +
+      (p.builtin ? '' : '<button class="btn sm danger" type="button" onclick="deletePreset(\'' + p.id + '\')">删除</button>') + '</div></div>';
+  });
+  pane.innerHTML = html;
+}
+function duplicatePreset(id){
+  var p = PRESETS.filter(function(x){return x.id===id;})[0];
+  var copy = JSON.parse(JSON.stringify(p));
+  copy.id = uid(); copy.builtin = false; copy.name = p.name + ' 副本';
+  PRESETS.push(copy); renderSettings(); toast('已复制为「' + esc(copy.name) + '」');
+}
+function deletePreset(id){
+  PRESETS = PRESETS.filter(function(x){ return x.id !== id; });
+  if(state.presetId === id){ loadPreset(PRESETS[0].id, true); }
+  renderPresetsPane($('setPane')); renderPresetBar(); toast('预设已删除');
+}
+var editingPreset = null;
+function openPresetEditor(id){
+  editingPreset = id ? JSON.parse(JSON.stringify(PRESETS.filter(function(x){return x.id===id;})[0])) : {id:uid(), name:'', builtin:false, desc:'', depth:'standard', model:'', fmts:{toc:true,link:true,screenshot:false}, extras:''};
+  if(id && PRESETS.filter(function(x){return x.id===id;})[0].builtin){ editingPreset._readonly = true; }
+  var e = editingPreset;
+  var html = '<div class="modal" role="dialog" aria-modal="true"><h3>' + (id ? (e._readonly ? '内置预设（只读，复制后可改）' : '编辑预设') : '新建预设') + '</h3>' +
+    '<p class="mhint">预设存本地；单次生成改了参数不会回写预设。</p>' +
+    '<div class="form-grid">' +
+      '<div class="field full"><div class="lb">名称</div><input class="input" id="peName" maxlength="20" value="' + esc(e.name) + '" ' + (e._readonly?'disabled':'') + '></div>' +
+      '<div class="field full"><div class="lb">一句话说明（何时用它）</div><input class="input" id="peDesc" maxlength="60" value="' + esc(e.desc) + '" ' + (e._readonly?'disabled':'') + '></div>' +
+      '<div class="field"><div class="lb">笔记详略</div><select class="sel" id="peDepth" ' + (e._readonly?'disabled':'') + '>' + DEPTHS.map(function(d){ return '<option value="' + d[0] + '"' + (e.depth===d[0]?' selected':'') + '>' + d[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><div class="lb">模型</div><select class="sel" id="peModel" ' + (e._readonly?'disabled':'') + '>' + MODELS.map(function(m){ return '<option value="' + m[0] + '"' + ((e.model||'')===m[0]?' selected':'') + '>' + m[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field full"><div class="lb">输出项</div><div class="row">' +
+        '<label class="chk"><input type="checkbox" id="peToc" ' + (e.fmts.toc?'checked':'') + ' ' + (e._readonly?'disabled':'') + '> 目录</label>' +
+        '<label class="chk"><input type="checkbox" id="peLink" ' + (e.fmts.link?'checked':'') + ' ' + (e._readonly?'disabled':'') + '> 原片定位</label>' +
+        '<label class="chk"><input type="checkbox" id="peShot" ' + (e.fmts.screenshot?'checked':'') + ' ' + (e._readonly?'disabled':'') + '> 原片截图</label></div></div>' +
+      '<div class="field full"><div class="lb">补充要求（≤500 字，仅补充侧重/受众/语气/追加小节）</div><textarea class="textarea" id="peExtras" maxlength="500" ' + (e._readonly?'disabled':'') + '>' + esc(e.extras) + '</textarea>' +
+        '<div id="peGuard" style="margin-top:6px"></div></div>' +
+    '</div><div class="macts"><button class="btn" type="button" onclick="closeModal()">取消</button>' +
+    (e._readonly ? '<button class="btn primary" type="button" onclick="closeModal();duplicatePreset(\'' + e.id + '\')">复制一份再改</button>' : '<button class="btn primary" type="button" id="peSave" onclick="savePresetEditor()">保存预设</button>') +
+    '</div></div>';
+  $('modal-root').innerHTML = html;
+  if(!e._readonly){
+    $('peExtras').addEventListener('input', checkPerPreset);
+    checkPerPreset();
+  }
+}
+function checkPerPreset(){
+  var v = $('peExtras').value;
+  // 用当前预设草稿开关判定冲突
+  var old = state.cfg.fmts;
+  state.cfg.fmts = {toc:$('peToc').checked, link:$('peLink').checked, screenshot:$('peShot').checked};
+  var r = checkExtras(v);
+  state.cfg.fmts = old;
+  var html = '';
+  r.violations.forEach(function(vio){
+    html += '<div class="banner ' + (r.level==='block'?'danger':'warn') + '"><span class="bi">!</span><div class="bt">' + (r.level==='block'?'不能保存：':'提醒：') + esc(vio.hint) + '</div></div>';
+  });
+  r.conflicts.forEach(function(c){
+    html += '<div class="banner warn"><span class="bi">!</span><div class="bt">' + esc(c.hint) + '（预设里以开关为准，建议改开关或删这句）</div></div>';
+  });
+  if(!html) html = '<span class="hint">' + (v.trim() ? '这条要求没问题。' : '留空即不追加补充要求。') + '</span>';
+  $('peGuard').innerHTML = html;
+  $('peSave').disabled = r.level === 'block';
+}
+function savePresetEditor(){
+  if(checkExtras($('peExtras').value).level === 'block'){ toast('先处理红色提示'); return; }
+  var name = $('peName').value.trim();
+  if(!name){ toast('给预设起个名字'); return; }
+  var obj = {
+    id: editingPreset.id, name:name, builtin:false, desc:$('peDesc').value.trim(),
+    depth:$('peDepth').value, model:$('peModel').value,
+    fmts:{toc:$('peToc').checked, link:$('peLink').checked, screenshot:$('peShot').checked},
+    extras:$('peExtras').value.trim()
+  };
+  var idx = -1;
+  PRESETS.forEach(function(p, i){ if(p.id === obj.id) idx = i; });
+  if(idx >= 0){ PRESETS[idx] = obj; } else { PRESETS.push(obj); }
+  closeModal();
+  renderSettings();
+  // 同步到读页（预设下拉、读法 chip、已改标记）
+  renderPresetBar(); renderCfg();
+  toast('预设「' + esc(obj.name) + '」已保存到本地');
+}
+function openSavePreset(){
+  openPresetEditor(null);
+  $('peName').value = (PRESETS.filter(function(p){return p.id===state.presetId;})[0]||{}).name + ' · 改';
+  $('peDesc').value = '我改过的版本';
+  $('peDepth').value = state.cfg.depth; $('peModel').value = state.cfg.model || '';
+  $('peToc').checked = state.cfg.fmts.toc; $('peLink').checked = state.cfg.fmts.link; $('peShot').checked = state.cfg.fmts.screenshot;
+  $('peExtras').value = state.extras;
+  checkPerPreset();
+}
+
+/* 推送与集成 */
+function renderPushPane(pane){
+  var html = '<h2>推送与集成</h2><span class="hint">笔记可以推到飞书（自建应用建文档）、Notion 数据库页、Flomo。凭据只存本地、不回显、不写日志。</span>' +
+    '<div class="seg" style="margin-bottom:14px">' +
+      '<button type="button" data-ptab="feishu" aria-pressed="' + (state.pushTab==='feishu') + '" onclick="state.pushTab=\'feishu\';renderSetPane()">飞书文档</button>' +
+      '<button type="button" data-ptab="notion" aria-pressed="' + (state.pushTab==='notion') + '" onclick="state.pushTab=\'notion\';renderSetPane()">Notion</button>' +
+      '<button type="button" data-ptab="flomo" aria-pressed="' + (state.pushTab==='flomo') + '" onclick="state.pushTab=\'flomo\';renderSetPane()">Flomo</button>' +
+    '</div>';
+  if(state.pushTab === 'feishu') html += feishuPaneHtml();
+  if(state.pushTab === 'notion') html += '<div class="card" style="padding:18px"><div class="hint" style="margin-bottom:10px">填 Integration Token 与目标 Database / Page ID；需要把目标页共享给该集成。字段缺失时按「标题 + 正文块」最小写入。</div><div class="form-grid"><div class="field"><div class="lb">Integration Token</div><input class="input" type="password" placeholder="secret_…"></div><div class="field"><div class="lb">目标 Database ID</div><input class="input" placeholder="32 位 ID"></div></div><div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary sm" type="button" onclick="toast(\'已保存 Notion 目标（原型示意）\')">保存</button><button class="btn sm" type="button" onclick="toast(\'测试写入成功（原型示意）\')">测试</button></div></div>';
+  if(state.pushTab === 'flomo') html += '<div class="card" style="padding:18px"><div class="hint" style="margin-bottom:10px">填 Flomo 的 Webhook 写入地址；只发摘要 + 要点 + 原视频链接，2000 字以内。</div><div class="field"><div class="lb">Webhook 地址</div><input class="input" placeholder="https://flomoapp.com/iwh/…"></div><div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary sm" type="button" onclick="toast(\'已保存 Flomo 目标（原型示意）\')">保存</button><button class="btn sm" type="button" onclick="toast(\'已发送测试文本（原型示意）\')">发送测试</button></div></div>';
+  pane.innerHTML = html;
+  if(state.pushTab === 'feishu'){
+    document.querySelectorAll('[data-fstep]').forEach(function(btn){
+      btn.addEventListener('click', function(){ state.feishuStep = parseInt(btn.dataset.fstep, 10); renderSetPane(); });
+    });
+  }
+}
+var FEISHU_STEPS = [
+  ['01','建自建应用', '打开飞书开放平台 → 创建「企业自建应用」→ 记下 App ID 与 App Secret。'],
+  ['02','开权限', '权限管理里开通：新版文档创建与编辑、云空间文件管理（名称以开放平台实际为准）。'],
+  ['03','发版本', '创建版本并发布；可用范围要包含你自己。'],
+  ['04','加协作者', '在飞书云空间选一个文件夹 → 把该应用加为可编辑协作者（缺这步会 403）。'],
+  ['05','复制 folder_token', '从文件夹链接里复制 token。'],
+  ['06','回书童测试', '填 App ID / App Secret / folder_token → 点「测试」：书童在该文件夹建一篇测试文档并给链接。']
+];
+function feishuPaneHtml(){
+  var f = state.feishu, step = state.feishuStep;
+  var h = '<div class="card" style="padding:16px 18px">';
+  h += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px"><b style="font-family:var(--serif)">飞书自建应用建文档</b>' + (f.configured ? '<span class="tag ok">已配置 · 已通过测试</span>' : '<span class="tag warn">未配置</span>') + '</div>';
+  h += '<div class="steps-h">' + FEISHU_STEPS.map(function(s, i){
+    var cls = i < step ? 'done' : (i === step ? 'cur' : '');
+    return '<button type="button" data-fstep="' + i + '" class="' + cls + '" ' + (i === step ? 'aria-current="true"' : '') + '><b>' + s[0] + '</b>' + s[1] + '</button>';
+  }).join('') + '</div>';
+  h += '<div class="banner info" style="margin-bottom:14px"><span class="bi">i</span><div class="bt"><b>' + FEISHU_STEPS[step][1] + '</b>：' + FEISHU_STEPS[step][2] + '</div></div>';
+  h += '<div class="form-grid">' +
+    '<div class="field"><div class="lb">App ID</div><input class="input" id="fsAppId" placeholder="cli_xxxxx" value="' + esc(f.appId) + '"></div>' +
+    '<div class="field"><div class="lb">App Secret</div><input class="input" id="fsSecret" type="password" placeholder="只存本机，不回显" value="' + esc(f.secret) + '"></div>' +
+    '<div class="field full"><div class="lb">目标文件夹 folder_token</div><input class="input" id="fsFolder" placeholder="fldcnxxxxx（所有文档统一建在这个文件夹下）" value="' + esc(f.folder) + '"></div>' +
+  '</div>';
+  h += '<div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap"><button class="btn primary sm" type="button" onclick="feishuTest()">保存并测试</button>' +
+    '<span class="hint" style="margin-left:auto">文档位置：统一建在 folder_token 下，不按合集分子文件夹</span></div>';
+  var res = f.tested ? (f.lastOk
+    ? '<div class="banner ok" style="margin-top:12px"><span class="bi">✓</span><div class="bt"><b>测试通过。</b>已在目标文件夹建了一篇测试文档：<a href="javascript:void(0)" onclick="toast(\'打开测试文档（原型示意）\')">打开</a><br>凭据只存本机；日志不会打印 secret。</div></div>'
+    : '<div class="banner danger" style="margin-top:12px"><span class="bi">!</span><div class="bt"><b>测试失败 · ' + esc(f.errStage) + '</b><br>' + esc(f.errMsg) + (f.errRaw ? '<details style="margin-top:6px"><summary style="cursor:pointer">展开原始返回</summary><code>' + esc(f.errRaw) + '</code></details>' : '') + '</div></div>') : '';
+  h += res + '</div>';
+  return h;
+}
+function feishuTest(){
+  var f = state.feishu;
+  f.appId = $('fsAppId').value.trim(); f.secret = $('fsSecret').value.trim(); f.folder = $('fsFolder').value.trim();
+  f.tested = true;
+  if(!f.appId || !f.secret || !f.folder){
+    f.lastOk = false; f.errStage = 'config'; f.errMsg = '还有字段没填：App ID / App Secret / folder_token 三项都必须有。'; f.errRaw = '';
+    renderSetPane(); toast('配置不完整'); return;
+  }
+  if(f.secret.length < 6){
+    f.lastOk = false; f.errStage = 'auth'; f.errMsg = 'App Secret 不对，或应用还没发布版本。'; f.errRaw = '{"code":10003,"msg":"invalid parameter: app_secret"}';
+    f.configured = false; renderSetPane(); toast('认证失败'); return;
+  }
+  if(f.folder.length < 6){
+    f.lastOk = false; f.errStage = 'api'; f.errMsg = '应用没有该文件夹权限：请回到第 4 步，把应用加为文件夹的可编辑协作者。'; f.errRaw = '{"code":1770032,"msg":"permission denied: folder"}';
+    f.configured = false; renderSetPane(); toast('文件夹无权限'); return;
+  }
+  f.lastOk = true; f.configured = true; f.errStage = ''; f.errMsg = ''; f.errRaw = '';
+  renderSetPane(); toast('测试通过：飞书应用已配置，现在可以去笔记页推送了');
+}
+function renderMcpPane(pane){
+  var path = 'C:/Users/Administrator/AppData/Local/Pageboy/mcp/pageboy-mcp.exe';
+  var cfg = '{\n  "mcpServers": {\n    "pageboy": {\n      "command": "' + path + '",\n      "args": ["--api-base", "http://127.0.0.1:8483"]\n    }\n  }\n}';
+  var tools = [
+    ['submit_video', '提交视频链接生成笔记'], ['get_task_status', '查任务进度'], ['get_note', '取笔记正文'],
+    ['list_tasks', '列最近任务'], ['cancel_task', '取消任务'], ['list_notes', '按平台/关键词/合集列笔记'], ['get_note_transcript', '取原文转写']
+  ];
+  pane.innerHTML = '<h2>Agent / MCP 接入</h2><span class="hint">2.0 起安装包自带 pageboy-mcp.exe，不装 Python 也能接 Agent。</span>' +
+    '<div class="stats-row" style="margin-bottom:14px"><div class="stat"><div class="k">MCP 程序</div><div class="v" style="font-size:12.5px;font-family:var(--mono);word-break:break-all">mcp/pageboy-mcp.exe</div></div><div class="stat"><div class="k">工具数</div><div class="v">7 个</div></div><div class="stat"><div class="k">后端地址</div><div class="v" style="font-size:13px">读运行期端口文件</div></div></div>' +
+    '<div class="field"><div class="lb">复制给 Agent 客户端的配置</div><div class="codeblk" id="mcpCfg">' + esc(cfg) + '<button class="btn sm" type="button" onclick="copyText(\'' + esc(cfg).replace(/\n/g,'\\n').replace(/'/g,"\\'") + '\')">复制</button></div></div>' +
+    '<div class="sec-head" style="margin-top:18px"><h2 style="font-size:14px">提供的工具</h2></div><div class="tool-list">' +
+    tools.map(function(t){ return '<div class="tool"><code>' + t[0] + '</code><span class="muted">' + t[1] + '</span></div>'; }).join('') + '</div>' +
+    '<div class="action-row"><button class="btn" type="button" onclick="mcpCheck()">连通性自检</button><span class="hint" id="mcpCheckOut" style="margin-left:10px"></span></div>';
+}
+function mcpCheck(){ $('mcpCheckOut').textContent = '已检测：pageboy-mcp.exe 存在 · 后端在线（127.0.0.1:8483）· 7 个工具可用'; $('mcpCheckOut').style.color = 'var(--ok)'; }
+function copyText(t){
+  if(navigator.clipboard){ navigator.clipboard.writeText(t).then(function(){ toast('已复制配置模板'); }, function(){ toast('复制失败，请手动选中复制'); }); }
+  else { toast('当前环境不支持自动复制，已选中请手动复制'); }
+}
+function renderDownloadPane(pane){
+  pane.innerHTML = '<h2>下载配置（Cookie）</h2><span class="hint">Cookie 等同密码：只存本机、不回显明文，只显示是否已配置与更新时间。</span>' +
+    '<div class="preset-row"><div><div class="pn">B站</div><div class="pd">已配置 · SESSDATA / bili_jct / DedeUserID 齐 · 更新于 12-31 12:10</div></div><div class="sp"><span class="tag ok">已配置</span><button class="btn sm" type="button" onclick="toast(\'Cookie 仅显示状态，不回显明文\')">更新</button></div></div>' +
+    '<div class="preset-row"><div><div class="pn">YouTube</div><div class="pd">未配置 · 深夜/受限视频才需要</div></div><div class="sp"><span class="tag">未配置</span><button class="btn sm" type="button" onclick="toast(\'打开 Cookie-Editor JSON 导入（原型示意）\')">导入 JSON</button></div></div>' +
+    '<div class="preset-row"><div><div class="pn">抖音</div><div class="pd">未配置</div></div><div class="sp"><span class="tag">未配置</span><button class="btn sm" type="button" onclick="toast(\'打开 Cookie-Editor JSON 导入（原型示意）\')">导入 JSON</button></div></div>';
+}
+
+/* ============================= 初始化 ============================= */
+function renderRecent(){
+  $('recentGrid').innerHTML = state.notes.slice(0, 3).map(function(nt){
+    return '<div class="note-card" onclick="openReading(\'' + nt.id + '\')"><div class="nt">' + esc(nt.title) + '</div>' +
+      '<div class="nm"><span class="tag">' + esc(nt.platform) + '</span><span class="tag">v' + nt.ver + '</span></div>' +
+      '<div class="ns">' + esc(nt.summary) + '</div></div>';
+  }).join('');
+}
+function init(){
+  $('presetSel').addEventListener('change', function(){ loadPreset(this.value); });
+  document.querySelectorAll('#dufaDepth .choice').forEach(function(b){
+    b.addEventListener('click', function(){ state.cfg.depth = b.dataset.depth; renderCfg(); renderExtras(); renderPresetBar(); });
+  });
+  $('dufaModel').addEventListener('change', function(){ state.cfg.model = this.value; renderCfg(); renderExtras(); renderPresetBar(); });
+  $('dufaToc').addEventListener('change', function(){ state.cfg.fmts.toc = this.checked; renderCfg(); renderExtras(); renderPresetBar(); });
+  $('dufaLink').addEventListener('change', function(){ state.cfg.fmts.link = this.checked; renderCfg(); renderExtras(); renderPresetBar(); toast(this.checked ? '已打开原片定位：笔记里会带时间戳' : '已关闭原片定位：笔记里不会出现时间戳'); });
+  $('dufaShot').addEventListener('change', function(){ state.cfg.fmts.screenshot = this.checked; renderCfg(); renderExtras(); renderPresetBar(); });
+  $('dufaEngine').addEventListener('change', function(){
+    state.transcribe.engine = this.value;
+    if(!isLocalEngine(this.value)){ state.transcribe.size = ''; state.transcribe.device = 'auto'; }
+    renderCfg(); renderPresetBar();
+  });
+  $('dufaSize').addEventListener('change', function(){ state.transcribe.size = this.value; renderCfg(); renderPresetBar(); });
+  $('dufaDev').addEventListener('change', function(){ state.transcribe.device = this.value; renderCfg(); renderPresetBar(); });
+  $('dufaLang').addEventListener('change', function(){ state.transcribe.language = this.value; renderCfg(); renderPresetBar(); });
+  $('extrasInput').addEventListener('input', function(){ renderExtras(); renderPresetBar(); });
+  loadPreset(state.presetId, true);
+  renderRecent();
+  renderQueue();
+  renderFav();
+}
+
+init();
+</script>
+</body>
+</html>
