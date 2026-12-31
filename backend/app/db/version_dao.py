@@ -170,6 +170,48 @@ def delete_versions_of_document(document_id: str) -> int:
         return 0
 
 
+def backfill_v1_for_existing_documents() -> int:
+    """2.0 升级回填：给 1.x 时代已有正文的文档补记 v1（source=upgrade）。
+
+    只处理「没有任何版本行」的文档，幂等：回填过的文档不会重复记。
+    返回本次回填的文档数（失败返回 0，不影响启动）。
+    """
+    try:
+        from app.db.models.documents import Document
+        from sqlalchemy.orm import Session as _S
+
+        with _session() as db:
+            rows = (
+                db.query(Document)
+                .outerjoin(DocumentVersion, DocumentVersion.document_id == Document.document_id)
+                .filter(
+                    Document.content.isnot(None),
+                    func.length(Document.content) > 0,
+                    DocumentVersion.id.is_(None),
+                )
+                .all()
+            )
+            count = 0
+            for doc in rows:
+                db.add(
+                    DocumentVersion(
+                        document_id=doc.document_id,
+                        version_no=1,
+                        content_md=doc.content or "",
+                        meta_json=json.dumps({"source": "upgrade"}, ensure_ascii=False),
+                        created_at=doc.updated_at or _now(),
+                    )
+                )
+                count += 1
+            if count:
+                db.commit()
+                logger.info(f"升级回填：{count} 篇旧文档已补记 v1")
+            return count
+    except Exception as e:
+        logger.warning(f"旧文档版本回填失败（不影响启动）: {e}")
+        return 0
+
+
 def latest_version_no(document_id: str) -> int:
     with _session() as db:
         value = (

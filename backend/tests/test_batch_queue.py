@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.db import batch_dao, task_dao
+from app.services import batch_runner
 from app.routers import batches as batches_router
 
 URL1 = "https://www.bilibili.com/video/BV1xx411c7mD"
@@ -22,13 +23,13 @@ def client():
     return TestClient(app)
 
 
-def _make_batch_with_tasks(n: int, status: str = "pending"):
+def _make_batch_with_tasks(n: int, status: str = "pending", prefix: str = "bt"):
     batch = batch_dao.create_batch("测试批次", total=n, interval_min_ms=0, interval_max_ms=0)
     ids = []
     for i in range(n):
         record, _, _ = task_dao.create_task(
-            task_id=f"bt_{i}",
-            video_id=f"BV{i}",
+            task_id=f"{prefix}_{i}",
+            video_id=f"BV_{prefix}_{i}",
             platform="bilibili",
             video_url=f"https://www.bilibili.com/video/BV{i}",
             params={"quality": "medium", "platform": "bilibili"},
@@ -209,3 +210,97 @@ class TestRestartRecovery:
         assert batch_dao.get_batch(batch["id"])["status"] == "paused"
         # 幂等：再跑一遍不炸
         batch_dao.pause_all_running()
+
+
+class TestInterruptedResume:
+    def test_resume_requeues_interrupted(self):
+        """回归：重启后 INTERRUPTED 条目必须被「继续」重新排队。
+
+        曾经 bug：INTERRUPTED 不在 UNFINISHED_STATUSES，resume 后 runner
+        不提交它们，批次直接 done，条目永远卡在中断。
+        """
+        batch, ids = _make_batch_with_tasks(2, prefix="itp")
+        batch_dao._set_status(batch["id"], "running")
+        # 模拟重启恢复：两条任务都被标为 INTERRUPTED
+        with task_dao._session() as db:
+            from app.db.models.tasks import Task as TaskModel
+
+            db.query(TaskModel).filter(TaskModel.task_id.in_(ids)).update(
+                {TaskModel.status: "INTERRUPTED"}, synchronize_session=False
+            )
+            db.commit()
+
+        batch_dao.resume_batch(batch["id"])
+
+        rows = task_dao.get_tasks_by_ids(ids)
+        statuses = sorted(t["status"] for t in rows)
+        assert statuses == ["PENDING", "PENDING"], f"中断条目应重新排队，实际 {statuses}"
+
+        # runner 推进后两条都会被提交（不重不漏）
+        submitted = []
+        runner = batch_runner.BatchRunner()
+        runner._submit = lambda batch_id, task_id: submitted.append(task_id)  # noqa: GL08
+        runner._advance(batch_dao.get_batch(batch["id"]))
+        assert len(submitted) == 1  # concurrency=1，一次推一条
+        assert submitted[0] in ids
+
+    def test_retry_failed_covers_interrupted(self):
+        """retry_failed 也要覆盖 INTERRUPTED 条目。"""
+        batch, ids = _make_batch_with_tasks(1, prefix="rtf")
+        batch_dao._set_status(batch["id"], "running")
+        with task_dao._session() as db:
+            from app.db.models.tasks import Task as TaskModel
+
+            db.query(TaskModel).filter(TaskModel.task_id.in_(ids)).update(
+                {TaskModel.status: "INTERRUPTED"}, synchronize_session=False
+            )
+            db.commit()
+        result = batch_dao.retry_failed(batch["id"])
+        assert result["retried"] == 1
+        rows = task_dao.get_tasks_by_ids(ids)
+        assert rows[0]["status"] == "PENDING"
+        batch_dao._set_status(batch["id"], "paused")
+
+
+class TestSyncFailureGuard:
+    def test_sync_failure_marks_task_failed(self):
+        """回归：run_note_task 同步抛错（如未配模型）时任务必须标 FAILED，
+        否则 runner 会无限重提（热循环）。"""
+        import uuid
+
+        from app.db.models.tasks import Task as TaskModel
+
+        prefix = f"sg_{uuid.uuid4().hex[:6]}"
+        batch = batch_dao.create_batch("同步失败防护", total=1, interval_min_ms=0, interval_max_ms=0)
+        rec, _, _ = task_dao.create_task(
+            task_id=f"{prefix}_0", video_id=f"BV_{prefix}", platform="bilibili",
+            video_url=f"https://www.bilibili.com/video/{prefix}",
+            params={"quality": "medium", "platform": "bilibili"}, dedupe=False,
+        )
+        batch_dao.attach_task(batch["id"], rec["task_id"], 1)
+        batch_dao.mark_running(batch["id"])
+
+        import app.routers.note as note_router
+
+        original = note_router.run_note_task
+        try:
+            def boom(*a, **kw):
+                raise RuntimeError("请选择模型和提供者")
+
+            note_router.run_note_task = boom
+            runner = batch_runner.BatchRunner()
+            runner._submit(batch["id"], rec["task_id"])
+            # 线程异步执行：轮询等待终态
+            deadline = time.time() + 5
+            status = None
+            while time.time() < deadline:
+                with task_dao._session() as db:
+                    row = db.query(TaskModel).filter(TaskModel.task_id == rec["task_id"]).first()
+                    status = row.status
+                if status == "FAILED":
+                    break
+                time.sleep(0.1)
+            assert status == "FAILED", f"同步失败必须标 FAILED，实际 {status}"
+        finally:
+            note_router.run_note_task = original
+        batch_dao._set_status(batch["id"], "paused")

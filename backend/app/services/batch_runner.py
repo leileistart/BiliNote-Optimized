@@ -129,8 +129,14 @@ class BatchRunner:
                     output_mode=params.get("output_mode"),
                 )
             except Exception as e:
-                # 单条失败不改批次状态：run_note_task 内部已标 FAILED，这里只记日志
                 logger.exception(f"批次任务执行异常 (task_id={task_id}): {e}")
+                # 兜底：run_note_task 的同步校验类失败（如「请选择模型和提供者」）
+                # 在进入任务状态机前就抛出，任务停在 PENDING → runner 无限重提。
+                # 这里把未终态的任务标 FAILED，让批次正常推进（失败隔离）。
+                try:
+                    batch_dao.mark_task_failed_if_unfinished(task_id, str(e))
+                except Exception:
+                    logger.exception(f"兜底标记任务失败异常 (task_id={task_id})")
 
         thread = threading.Thread(target=_run, name=f"batch-task-{task_id[:8]}", daemon=True)
         thread.start()

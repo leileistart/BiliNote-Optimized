@@ -283,3 +283,27 @@ def _update_batch_collection(batch_id: int, collection_id: int):
             text("UPDATE batches SET collection_id = :c WHERE id = :b"),
             {"c": collection_id, "b": batch_id},
         )
+
+
+class TestBilibiliNullData:
+    def test_resolve_raises_need_login_when_data_null(self, monkeypatch):
+        """回归：B站对无权/私密收藏夹匿名请求返回 code=0 + data=null，
+        不得当成空文件夹，要引导去配 Cookie。"""
+        import app.services.playlist_service as svc
+
+        class FakeResp:
+            status_code = 200
+
+            def json(self):
+                return {"code": 0, "message": "OK", "data": None}
+
+        monkeypatch.setattr(svc.httpx, "get", lambda *a, **k: FakeResp())
+        try:
+            svc.resolve_bilibili_favlist("999999999999")
+            raised = False
+        except svc.PlaylistError as e:
+            raised = True
+            assert e.code == "NEED_LOGIN"
+            assert "Cookie" in e.message
+            assert e.need_cookie is True
+        assert raised, "data=null 必须抛 NEED_LOGIN，而不是返回空清单"

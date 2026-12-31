@@ -95,3 +95,26 @@ class TestCascade:
         assert len(version_dao.list_versions("doc_del")) == 2
         document_dao.delete_document("doc_del")
         assert version_dao.list_versions("doc_del") == []
+
+
+class TestUpgradeBackfill:
+    def test_backfill_v1_for_legacy_documents(self):
+        """2.0 升级回填：无版本行的旧文档补记 v1（source=upgrade），幂等。"""
+        document_dao.upsert_document(document_id="doc_legacy", task_id="doc_legacy", content="旧正文")
+        # 模拟旧文档：先把 upsert 自动记的版本行清掉
+        version_dao.delete_versions_of_document("doc_legacy")
+        assert version_dao.list_versions("doc_legacy") == []
+
+        count = version_dao.backfill_v1_for_existing_documents()
+        assert count >= 1
+        versions = version_dao.list_versions("doc_legacy")
+        assert [v["version_no"] for v in versions] == [1]
+        full = version_dao.get_version("doc_legacy", 1)
+        assert full["content_md"] == "旧正文"
+        assert full["meta"]["source"] == "upgrade"
+
+        # 幂等：再跑一次不会重复记
+        count2 = version_dao.backfill_v1_for_existing_documents()
+        assert count2 == 0
+        assert len(version_dao.list_versions("doc_legacy")) == 1
+        version_dao.delete_versions_of_document("doc_legacy")

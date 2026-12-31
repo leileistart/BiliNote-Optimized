@@ -174,3 +174,45 @@ class TestPushDocument:
         resp = client.get(f"/api/push/records?target_id={flomo_target['id']}")
         items = resp.json()["data"]["items"]
         assert items and all(r["target_id"] == flomo_target["id"] for r in items)
+
+class TestSecretParsing:
+    @pytest.fixture()
+    def doc(self):
+        created = document_dao.upsert_document(
+            document_id="doc_secret", task_id="doc_secret",
+            title="secret解析测试", content="# secret解析测试\n\n正文",
+        )
+        yield created
+        document_dao.delete_document("doc_secret")
+
+    def test_push_parses_secret_json_to_dict(self, client, doc, flomo_target, monkeypatch):
+        """回归：push 端点必须把 secret_json 字符串解析成 dict 再传服务层。
+
+        曾经 bug：路由读 target["secret"]（不存在），secret 永远为空，
+        真实凭据也会报「缺少 App ID 或 App Secret」。
+        """
+        import app.services.push_service as svc
+
+        captured = {}
+
+        def fake_flomo(target_id, config, secret, title, key_points, source_url):
+            captured["secret"] = secret
+            return {"external_id": "memo-9", "external_url": "https://v.flomoapp.com/m9"}
+
+        monkeypatch.setattr(svc, "flomo_push", fake_flomo)
+        resp = client.post("/api/push/documents/doc_secret", json={"target_id": flomo_target["id"]})
+        assert resp.json()["code"] == 0
+        assert captured["secret"].get("webhook")  # secret 已被解析成 dict
+
+    def test_push_never_echoes_secret(self, client, doc, flomo_target, monkeypatch):
+        import app.services.push_service as svc
+
+        def boom(*a, **k):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(svc, "flomo_push", boom)
+        resp = client.post("/api/push/documents/doc_secret", json={"target_id": flomo_target["id"]})
+        body = resp.text
+        webhook = json.loads(flomo_target["secret_json"]).get("webhook") if isinstance(flomo_target.get("secret_json"), str) else (flomo_target.get("secret") or {}).get("webhook")
+        if webhook:
+            assert webhook not in body

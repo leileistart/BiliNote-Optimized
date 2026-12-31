@@ -67,6 +67,10 @@ def run_migrations(note_dir: Optional[str] = None, force_backfill: bool = False)
     set_meta(SCHEMA_VERSION_KEY, SCHEMA_VERSION)
     ensure_task_compat_columns()
     result = backfill_note_results(note_dir=note_dir, force=force_backfill)
+    # 2.0 升级：给 1.x 时代已有正文的文档补记 v1，让版本下拉能看到起点
+    from app.db.version_dao import backfill_v1_for_existing_documents
+
+    result["backfill_v1_documents"] = backfill_v1_for_existing_documents()
     logger.info(f"数据迁移检查完成：schema={SCHEMA_VERSION}, 回填={result}")
     return result
 

@@ -205,6 +205,28 @@ def pause_batch(batch_id: int) -> Optional[dict]:
 
 
 def resume_batch(batch_id: int) -> Optional[dict]:
+    """继续批次：置 running，并把本批次 INTERRUPTED 条目（服务重启残留）重新排队。
+
+    不重不漏：INTERRUPTED 条目在 UNFINISHED_STATUSES 之外，runner 不会提交它们，
+    必须在这里重置为 PENDING，「继续」才有意义。
+    """
+    with _session() as db:
+        count = (
+            db.query(Task)
+            .filter(Task.batch_id == batch_id, Task.status == "INTERRUPTED")
+            .update(
+                {
+                    Task.status: "PENDING",
+                    Task.error_code: None,
+                    Task.error_message: None,
+                    Task.updated_at: _now(),
+                },
+                synchronize_session=False,
+            )
+        )
+        db.commit()
+        if count:
+            logger.info(f"批次 {batch_id} 继续：{count} 个中断条目已重新排队")
     return _set_status(batch_id, "running")
 
 
@@ -227,14 +249,17 @@ def cancel_batch(batch_id: int) -> Optional[dict]:
 
 
 def retry_failed(batch_id: int) -> Optional[dict]:
-    """把该批 FAILED 条目重置为 PENDING 并重新排队。"""
+    """把该批 FAILED / INTERRUPTED 条目重置为 PENDING 并重新排队。"""
     with _session() as db:
         row = db.query(Batch).filter(Batch.id == batch_id).first()
         if not row:
             return None
         count = (
             db.query(Task)
-            .filter(Task.batch_id == batch_id, Task.status == "FAILED")
+            .filter(
+                Task.batch_id == batch_id,
+                Task.status.in_(["FAILED", "INTERRUPTED"]),
+            )
             .update(
                 {
                     Task.status: "PENDING",
@@ -414,3 +439,28 @@ def _set_status(batch_id: int, status: str) -> Optional[dict]:
         db.commit()
         db.refresh(row)
         return _to_dict(row)
+
+
+def mark_task_failed_if_unfinished(task_id: str, message: str) -> bool:
+    """兜底：把仍处于未终态的任务标为 FAILED（批次执行器同步失败防护）。"""
+    from app.db import task_dao as _task_dao
+
+    with _session() as db:
+        count = (
+            db.query(Task)
+            .filter(
+                Task.task_id == task_id,
+                Task.status.in_(sorted(_task_dao.UNFINISHED_STATUSES)),
+            )
+            .update(
+                {
+                    Task.status: "FAILED",
+                    Task.error_code: "BATCH_SUBMIT_FAILED",
+                    Task.error_message: message,
+                    Task.updated_at: _now(),
+                },
+                synchronize_session=False,
+            )
+        )
+        db.commit()
+        return bool(count)

@@ -117,6 +117,15 @@ def resolve_bilibili_favlist(fid: str, *, limit: int = DEFAULT_LIMIT) -> dict:
         code = int(body.get("code") or 0)
         if code != 0:
             raise _risk_or_auth_message(code, str(body.get("message") or ""))
+        if body.get("data") is None and pn == 1:
+            # B站近年对「私密收藏夹 / 无权访问 / 链接不正确」的匿名请求不再返回
+            # 错误码，而是 code=0 + data=null（实测 2026-12）。按需要 Cookie 引导。
+            raise PlaylistError(
+                "NEED_LOGIN",
+                "B站没有返回这个收藏夹的内容：常见原因是它不是公开的（需登录 Cookie 才能看到），"
+                "或链接不正确 / 已被删除。请先到 设置 → 下载器 → B站 导入 Cookie 后重试",
+                need_cookie=True,
+            )
         data = body.get("data") or {}
         info = data.get("info") or {}
         title = str(info.get("title") or title)

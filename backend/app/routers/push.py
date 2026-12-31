@@ -45,7 +45,17 @@ def _push_markdown_to_target(target: dict, title: str, content_md: str, source_u
 
     ttype = target["type"]
     config = target.get("config") or {}
-    secret = target.get("secret") or {}
+    # get_target(with_secret=True) 返回 secret_json 字符串；解析成 dict 供服务层使用
+    import json as _json
+
+    secret_raw = target.get("secret_json")
+    if isinstance(secret_raw, str) and secret_raw.strip():
+        try:
+            secret = _json.loads(secret_raw)
+        except ValueError:
+            secret = {}
+    else:
+        secret = secret_raw if isinstance(secret_raw, dict) else {}
     if ttype == "feishu":
         return feishu_push(target["id"], config, secret, title, content_md)
     if ttype == "notion":
