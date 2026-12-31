@@ -38,6 +38,10 @@ class Task(Base):
     # 生成参数快照（JSON），重试时直接回放；不包含任何 API Key
     params_json = Column(Text, nullable=True)
 
+    # FR-34：批次归属（老库由 ensure_task_compat_columns 幂等补列）
+    batch_id = Column(Integer, nullable=True, index=True)
+    batch_seq = Column(Integer, nullable=True)  # 批内序号，1 起递增，决定执行顺序
+
     created_at = Column(DateTime, nullable=False)
     updated_at = Column(DateTime, nullable=False)
     started_at = Column(DateTime, nullable=True)

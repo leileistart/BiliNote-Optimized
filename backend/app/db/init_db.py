@@ -19,6 +19,8 @@ from app.db.models.presets import Preset  # noqa: F401
 from app.db.models.document_versions import DocumentVersion  # noqa: F401
 # FR-30：推送目标与推送流水
 from app.db.models.push import PushRecord, PushTarget  # noqa: F401
+# FR-34：批量队列批次表
+from app.db.models.batches import Batch  # noqa: F401
 from app.db.engine import get_engine, Base
 
 

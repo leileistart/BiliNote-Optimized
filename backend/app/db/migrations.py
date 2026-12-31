@@ -75,6 +75,9 @@ def run_migrations(note_dir: Optional[str] = None, force_backfill: bool = False)
 _TASK_COLUMNS = {
     "run_id": ("VARCHAR(64)", None),
     "last_progress_at": ("DATETIME", None),
+    # FR-34：批次归属
+    "batch_id": ("INTEGER", None),
+    "batch_seq": ("INTEGER", None),
 }
 
 
@@ -97,6 +100,9 @@ def ensure_task_compat_columns(engine: Optional[Engine] = None) -> List[str]:
             added.append(name)
     if added:
         logger.info(f"tasks 表已补列：{', '.join(added)}")
+    # 批次筛选走 batch_id 等值查询，老库补列后补一个索引（新库 create_all 已带）
+    with target_engine.begin() as conn:
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_tasks_batch_id ON tasks (batch_id)"))
     return added
 
 

@@ -33,6 +33,7 @@ import TranscribeOptions, {
   type TranscribeOptionsValue,
 } from '@/components/TranscribeOptions'
 import NoteCover, { cardStatText, formatCardDuration } from '@/components/NoteCover'
+import BatchSheet from '@/components/batch/BatchSheet'
 
 /**
  * 书童 · 生成页（工作台首页），2.0 界面（D-14）。
@@ -268,6 +269,7 @@ const InboxPage: FC = () => {
   const [uploading, setUploading] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [dufaOpen, setDufaOpen] = useState(false)
+  const [batchOpen, setBatchOpen] = useState(false)
   // 读法：详略 / 模型 / 输出项在抽屉改；内容形态 / 下载质量 / 视频理解沿用 1.0.6 定稿常量
   const noteStyleType: NoteStyleType = 'general'
   const [noteDepth, setNoteDepth] = useState<NoteDepth>('standard')
@@ -585,6 +587,14 @@ const InboxPage: FC = () => {
             title={guard?.level === 'block' ? '自定义要求包含不可执行的指令，先改一下再提交' : undefined}
           >
             {submitting ? '正在读…' : '开始读'}
+          </button>
+          <button
+            type="button"
+            className="pb-btn pb-btn-outline"
+            onClick={() => setBatchOpen(true)}
+            title="多行粘贴批量入队 / 收藏夹整批"
+          >
+            批量
           </button>
         </div>
 
@@ -1151,6 +1161,9 @@ const InboxPage: FC = () => {
             </div>
           </div>
         )}
+
+        {/* FR-34 / FR-35 · 批量入队（多行粘贴 / 收藏夹整批） */}
+        {batchOpen && <BatchSheet onClose={() => setBatchOpen(false)} />}
       </div>
     </div>
   )

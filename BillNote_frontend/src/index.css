@@ -2372,3 +2372,41 @@ body {
   border: 1px solid var(--pb-line); border-radius: 10px; background: var(--pb-bg, transparent);
 }
 .pb-read .poster-preview .poster-card { transform-origin: top left; }
+
+/* FR-34 批次分区（队列页） */
+.batch-section { margin-top: 20px; }
+.batch-section .sub-head-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.batch-section .batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.batch-card { border: 1px solid var(--pb-line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.batch-card .batch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.batch-card .batch-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.batch-card .batch-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-tag { font: 500 11px/1 var(--pb-sans); border: 1px solid var(--pb-line); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.batch-tag.ok { color: var(--pb-ok, #3a9e5f); border-color: var(--pb-ok, #3a9e5f); }
+.batch-tag.warn { color: #b3542e; border-color: #b3542e; }
+.batch-tag.muted { color: var(--pb-muted); }
+.batch-progress { display: flex; align-items: center; gap: 10px; }
+.batch-progress .track { flex: 1 1 auto; height: 4px; border-radius: 999px; background: var(--pb-line); overflow: hidden; }
+.batch-progress .fill { display: block; height: 100%; background: var(--pb-accent, #a4472a); transition: width .4s ease; }
+.batch-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.batch-entry { display: flex; align-items: baseline; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--pb-line); font-size: 13px; }
+.batch-entry .ix { color: var(--pb-muted); flex: 0 0 auto; }
+.batch-entry .tt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.batch-entry .tt .err { color: var(--pb-err, #c04a3a); }
+.batch-entry .st { flex: 0 0 auto; color: var(--pb-fg-2, var(--pb-fg)); }
+
+/* FR-34/35 批量入队抽屉 */
+.batch-textarea { width: 100%; box-sizing: border-box; font: 400 13px/1.7 var(--pb-sans); padding: 10px 12px; border: 1px solid var(--pb-line); border-radius: 10px; background: transparent; color: inherit; resize: vertical; margin-top: 12px; }
+.batch-opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; }
+.batch-unsupported { border: 1px dashed var(--pb-line); border-radius: 10px; padding: 10px 12px; margin: 6px 0 10px; }
+.batch-unsupported .row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 3px 0; color: var(--pb-muted); }
+.batch-unsupported .row .ln { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.batch-pl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--pb-line); }
+.batch-pl-head .batch-quick { display: flex; gap: 4px; }
+.batch-pl-list { max-height: 40vh; overflow: auto; }
+.batch-pl-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px dashed var(--pb-line); font-size: 13px; }
+.batch-pl-row .tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-pl-row select { font-size: 12px; padding: 3px 6px; border: 1px solid var(--pb-line); border-radius: 6px; background: transparent; color: inherit; }
+.batch-pl-row.invalid { opacity: .55; }
+.batch-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0 4px; position: sticky; bottom: 0; background: inherit; }
+.long-ack { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }

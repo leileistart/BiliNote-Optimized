@@ -395,6 +395,7 @@ class NoteGenerator:
         grid_size: Optional[List[int]] = None,
         quality_tier: Optional[str] = None,
         run_token: Optional[str] = None,
+        output_mode: Optional[str] = None,
     ) -> NoteResult | None:
         """
         主流程：按步骤依次下载、转写、GPT 总结、截图/链接处理、存库、返回 NoteResult。
@@ -428,6 +429,8 @@ class NoteGenerator:
         self._long_video_degradation = None
         self._long_video_chapters = []
         self._density_result = None
+        # FR-35：verbatim_only = 只出书面原文，不调总结模型、不建笔记正文
+        self._output_mode = str(output_mode or "").strip().lower() or None
 
         try:
             logger.info(f"开始生成笔记 (task_id={task_id})")
@@ -662,6 +665,47 @@ class NoteGenerator:
                 audio_meta=audio_meta,
                 gpt=gpt,
             )
+
+            # FR-35：仅转写原文任务——书面原文写完即成功，跳过总结与正文产出。
+            # 阅读页「原文」页展示 verbatim；content 用占位提示（不假装修出笔记）。
+            if self._output_mode == "verbatim_only":
+                placeholder = (
+                    "（这是一条「仅转写原文」任务，没有生成总结笔记。"
+                    "完整书面原文请切换到「原文」页查看。）"
+                )
+                self._update_status(
+                    task_id, TaskStatus.SAVING, sub="WRITING_FILES",
+                    message="原文已整理完成，正在保存",
+                )
+                verbatim_result = NoteResult(
+                    markdown=placeholder,
+                    transcript=transcript,
+                    audio_meta=audio_meta,
+                    verbatim=verbatim,
+                )
+                try:
+                    write_note_result(task_id, verbatim_result)
+                except Exception as e:
+                    logger.error(f"结果文件写入失败 (task_id={task_id})：{e}", exc_info=True)
+                    self._update_status(
+                        task_id, TaskStatus.FAILED,
+                        message=f"结果文件写入失败：{e}",
+                        code=TaskErrorCode.DISK_IO_ERROR,
+                    )
+                    TaskEventBus.finish(task_id, TaskStatus.FAILED.value)
+                    return None
+                try:
+                    self._save_metadata(video_id=audio_meta.video_id, platform=platform, task_id=task_id)
+                except Exception as e:
+                    logger.warning(f"保存任务记录失败（不影响原文产出）: {e}")
+                self._update_status(
+                    task_id, TaskStatus.SUCCESS, sub="SAVING_DONE",
+                    message="仅转写完成（未生成总结笔记）",
+                    media_type=audio_meta.media_type,
+                )
+                TaskEventBus.finish(task_id, TaskStatus.SUCCESS.value)
+                logger.info(f"仅转写任务完成 (task_id={task_id})")
+                return verbatim_result
 
             # 4. 第二级：基于书面原文生成总结笔记，保留时间码映射
             summary_transcript = self._build_summary_transcript(transcript, verbatim)

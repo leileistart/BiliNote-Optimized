@@ -356,7 +356,8 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                   video_interval=0, grid_size=[], quality_tier: str = None,
                   note_type: str = None, note_style_type: str = None, note_depth: str = None,
                   force_cpu: bool = False, transcriber_type: str = None,
-                  whisper_model_size: str = None, whisper_device: str = None, language: str = None
+                  whisper_model_size: str = None, whisper_device: str = None, language: str = None,
+                  output_mode: str = None
                   ):
 
     if not model_name or not provider_id:
@@ -415,6 +416,7 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                 grid_size=grid_size,
                 quality_tier=quality_tier,
                 run_token=run_token,
+                output_mode=output_mode,
             )
 
         logger.info(f"任务进入执行队列 (task_id={task_id})")

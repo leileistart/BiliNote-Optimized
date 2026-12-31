@@ -90,6 +90,13 @@ async def lifespan(app: FastAPI):
             f"{recovery['status_files_updated']} 个状态文件已更新"
         )
 
+        # FR-34：重启恢复——running 批次置 paused（条目不重不漏，用户点继续接着跑）
+        try:
+            from app.db.batch_dao import pause_all_running
+            pause_all_running()
+        except Exception as e:
+            logger.warning(f"[startup] 批次恢复失败（不影响主服务）: {e}")
+
         logger.info("[startup 4/6] TranscriberConfigManager — 读取转写器配置")
         # 转写器不再在启动时强制初始化，而是在首次生成笔记时按需创建。
         # 如果配置了不可用的类型（如 mlx-whisper 未安装），会在使用时报错而非静默回退。
@@ -140,7 +147,20 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("[startup] 知识库调度器启动失败（不影响主服务）")
 
+    # FR-34：批次执行器（守护线程；失败只记日志，不影响主服务）
+    try:
+        from app.services.batch_runner import batch_runner
+        batch_runner.start()
+    except Exception:
+        logger.exception("[startup] 批次执行器启动失败（不影响主服务）")
+
     yield
+
+    try:
+        from app.services.batch_runner import batch_runner
+        batch_runner.stop()
+    except Exception:
+        logger.warning("[shutdown] 批次执行器停止失败", exc_info=True)
 
     try:
         from app.services.knowledge_scheduler import knowledge_scheduler

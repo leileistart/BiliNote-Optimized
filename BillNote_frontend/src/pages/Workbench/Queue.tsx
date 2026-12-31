@@ -17,6 +17,7 @@ import {
   resolveNoteStyleMeta,
 } from '@/constant/note.ts'
 import type { WorkspaceTask } from '@/types/workspace'
+import BatchSection from '@/components/batch/BatchSection'
 
 /**
  * 书童 · 处理队列。
@@ -297,6 +298,9 @@ const QueuePage: FC = () => {
           onDelete={handleDelete}
         />
       </div>
+
+      {/* FR-34 · 批次分区 */}
+      <BatchSection />
 
       {/* 详情抽屉：与生成页读法抽屉同一套结构 */}
       {detailId && (
