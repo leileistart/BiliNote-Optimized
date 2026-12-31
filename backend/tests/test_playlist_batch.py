@@ -20,9 +20,16 @@ def client():
 
 class TestResolveBilibili:
     def _mock_api(self, monkeypatch, pages: list):
-        """pages: 每页响应 dict，按调用顺序返回。"""
+        """pages: 每页响应 dict，按调用顺序返回。
+
+        同时把 fid→media_id 换算桩成原值返回（换算本身在 TestBilibiliMediaId 单测），
+        让这些用例聚焦在分页 / 错误映射 / 失效标注上。
+        """
         from app.services import playlist_service
 
+        monkeypatch.setattr(
+            playlist_service, "_resolve_bilibili_media_id", lambda fid, headers: fid
+        )
         calls = {"n": 0}
 
         class FakeResp:
@@ -298,6 +305,7 @@ class TestBilibiliNullData:
                 return {"code": 0, "message": "OK", "data": None}
 
         monkeypatch.setattr(svc.httpx, "get", lambda *a, **k: FakeResp())
+        monkeypatch.setattr(svc, "_resolve_bilibili_media_id", lambda fid, headers: fid)
         try:
             svc.resolve_bilibili_favlist("999999999999")
             raised = False
@@ -307,3 +315,127 @@ class TestBilibiliNullData:
             assert "Cookie" in e.message
             assert e.need_cookie is True
         assert raised, "data=null 必须抛 NEED_LOGIN，而不是返回空清单"
+
+
+class TestBilibiliMediaId:
+    """回归：收藏夹链接里的 fid ≠ 列表接口的 media_id（media_id = fid×100+12）。
+
+    B站对 fid 直查不报错，而是静默解析成「另一个恰好同 id 的真实收藏夹」
+    （实测返回默认收藏夹 0 条）——用户看到假空清单。必须校验式换算。
+    """
+
+    FID = 34363903
+    MEDIA_ID = 3436390312  # = fid×100+12
+
+    def _make_fake_httpx(self, monkeypatch, seen_params: list, *, info_resp=None, pages=None):
+        """按 URL 分流：folder/info 回 info_resp；resource/list 逐页回 pages。"""
+        import app.services.playlist_service as svc
+
+        info_resp = info_resp if info_resp is not None else {
+            "code": 0, "message": "OK",
+            "data": {"id": self.MEDIA_ID, "fid": self.FID, "title": "AI",
+                     "media_count": 101, "upper": {"name": "u"}},
+        }
+        pages = pages if pages is not None else [{
+            "code": 0, "message": "OK",
+            "data": {"info": {"title": "AI", "upper": {"name": "u"}},
+                     "medias": [{"bvid": "BVai1", "title": "视频1", "duration": 60, "attr": 0}],
+                     "has_more": False},
+        }]
+        state = {"page": 0}
+
+        class FakeResp:
+            status_code = 200
+
+            def json(self):
+                return self._body
+
+        def fake_get(url, params=None, headers=None, timeout=None, **kw):
+            seen_params.append({"url": url, "media_id": str((params or {}).get("media_id"))})
+            r = FakeResp()
+            if "folder/info" in url:
+                r._body = info_resp
+            else:
+                r._body = pages[min(state["page"], len(pages) - 1)]
+                state["page"] += 1
+            return r
+
+        monkeypatch.setattr(svc.httpx, "get", fake_get)
+
+    def test_fid_converted_to_media_id(self, monkeypatch):
+        import app.services.playlist_service as svc
+
+        seen = []
+        self._make_fake_httpx(monkeypatch, seen)
+        result = svc.resolve_bilibili_favlist(str(self.FID), limit=10)
+        # resource/list 必须用换算后的 media_id，而不是链接里的 fid
+        list_calls = [c for c in seen if "resource/list" in c["url"]]
+        assert list_calls, "必须调用 resource/list"
+        assert all(c["media_id"] == str(self.MEDIA_ID) for c in list_calls)
+        assert result["title"] == "AI"
+        assert result["items"][0]["video_id"] == "BVai1"
+
+    def test_raw_id_link_fallback(self, monkeypatch):
+        """直接粘 id 形式的老链接：首选候选（id×100+12）查不到 → 兜底原值。"""
+        import app.services.playlist_service as svc
+
+        seen = []
+
+        def info_for(media_id):
+            # 只有原值（id 本身）能查到，且返回的 fid 与 id 不同
+            if media_id == str(self.MEDIA_ID):
+                return {"code": 0, "message": "OK",
+                        "data": {"id": self.MEDIA_ID, "fid": self.FID,
+                                 "title": "AI", "media_count": 101}}
+            return {"code": -400, "message": "请求错误"}
+
+        class FakeResp:
+            status_code = 200
+
+            def __init__(self, body):
+                self._body = body
+
+            def json(self):
+                return self._body
+
+        def fake_get(url, params=None, headers=None, timeout=None, **kw):
+            media_id = str((params or {}).get("media_id"))
+            seen.append({"url": url, "media_id": media_id})
+            if "folder/info" in url:
+                return FakeResp(info_for(media_id))
+            return FakeResp({
+                "code": 0, "message": "OK",
+                "data": {"info": {"title": "AI", "upper": {"name": "u"}},
+                         "medias": [{"bvid": "BVai1", "title": "视频1", "duration": 60, "attr": 0}],
+                         "has_more": False},
+            })
+
+        monkeypatch.setattr(svc.httpx, "get", fake_get)
+        result = svc.resolve_bilibili_favlist(str(self.MEDIA_ID), limit=10)
+        list_calls = [c for c in seen if "resource/list" in c["url"]]
+        assert all(c["media_id"] == str(self.MEDIA_ID) for c in list_calls)
+        assert result["title"] == "AI"
+
+    def test_bogus_folder_rejected(self, monkeypatch):
+        """两个候选都校验不过 → 人话报错，绝不拿「恰好同 id 的陌生文件夹」当结果。"""
+        import app.services.playlist_service as svc
+
+        # folder/info 返回的是别的文件夹（fid/id 都对不上链接 fid）
+        bogus_info = {"code": 0, "message": "OK",
+                      "data": {"id": 999, "fid": 888, "title": "别人的收藏夹", "media_count": 5}}
+        self._make_fake_httpx(monkeypatch, [], info_resp=bogus_info)
+        with pytest.raises(svc.PlaylistError) as ei:
+            svc.resolve_bilibili_favlist(str(self.FID), limit=10)
+        assert ei.value.code == "BAD_REQUEST"
+        assert "不存在" in ei.value.message
+
+    def test_folder_info_risk_control_propagates(self, monkeypatch):
+        import app.services.playlist_service as svc
+
+        self._make_fake_httpx(
+            monkeypatch, [],
+            info_resp={"code": -412, "message": "请求被拦截"},
+        )
+        with pytest.raises(svc.PlaylistError) as ei:
+            svc.resolve_bilibili_favlist(str(self.FID), limit=10)
+        assert ei.value.code == "RISK_CONTROL"

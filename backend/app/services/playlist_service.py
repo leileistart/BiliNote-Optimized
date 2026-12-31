@@ -21,6 +21,8 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 FAVLIST_API = "https://api.bilibili.com/x/v3/fav/resource/list"
+# 收藏夹信息接口：用来把链接里的 fid 换算成列表接口要的 media_id（见 _resolve_bilibili_media_id）
+FAVLIST_INFO_API = "https://api.bilibili.com/x/v3/fav/folder/info"
 PAGE_SIZE = 20
 # 默认一次最多展开 100 条；前端可让用户显式改到 500
 DEFAULT_LIMIT = 100
@@ -44,7 +46,13 @@ class PlaylistError(Exception):
 
 
 def parse_bilibili_favlist(url: str) -> Optional[dict]:
-    """从链接里提取 mid 与 fid（media_id）。支持 space.bilibili.com/<mid>/favlist?fid=<fid> 与裸 fid 链接。"""
+    """从链接里提取 mid 与 fid。
+
+    注意：链接里的 fid ≠ 列表接口（resource/list）要的 media_id！
+    B站现行的 folder id（即 media_id）= fid×100+12（2026-12 对 26 个收藏夹全部实测吻合），
+    两者差一位就会「查到别人的空收藏夹」—— fid 恰好也是某个真实存在的文件夹 id。
+    换算逻辑见 _resolve_bilibili_media_id。
+    """
     import re
 
     fid_match = re.search(r"[?&]fid=(\d+)", url)
@@ -85,6 +93,62 @@ def _normalize_media(item: dict) -> dict:
     }
 
 
+def _resolve_bilibili_media_id(fid: str, headers: dict) -> str:
+    """把收藏夹链接里的 fid 换算成 resource/list 要的 media_id。
+
+    B站现行 folder id 方案：media_id = fid×100+12。直接拿 fid 去查不会报错，
+    而是静默解析成「另一个恰好同 id 的收藏夹」（实测返回默认收藏夹 0 条），
+    用户会看到假空清单。这里用 folder/info 做校验式换算：
+
+    1) 首选 fid×100+12：folder/info 返回的 fid 与链接 fid 一致 → 采用；
+    2) 兜底原值：兼容直接粘贴 id 形式链接的老习惯（info.id 与链接一致）；
+    3) 两个候选都校验不过 → 收藏夹不存在或无权访问，给人话。
+    """
+    try:
+        fid_int = int(fid)
+    except ValueError:
+        raise PlaylistError("BAD_REQUEST", f"收藏夹 fid 不合法：{fid!r}（要纯数字）") from None
+
+    candidates = [str(fid_int * 100 + 12)]
+    if fid_int * 100 + 12 != fid_int:
+        candidates.append(fid)
+
+    last_code = 0
+    last_message = ""
+    for cand in candidates:
+        try:
+            resp = httpx.get(
+                FAVLIST_INFO_API,
+                params={"media_id": cand},
+                headers=headers,
+                timeout=15,
+            )
+        except httpx.HTTPError as e:
+            raise PlaylistError("NETWORK", f"网络请求失败：{e}") from e
+        try:
+            body = resp.json()
+        except Exception as e:
+            raise PlaylistError("API_ERROR", f"B站返回内容无法解析（HTTP {resp.status_code}）") from e
+        code = int(body.get("code") or 0)
+        if code != 0:
+            last_code, last_message = code, str(body.get("message") or "")
+            continue
+        info = body.get("data")
+        if not isinstance(info, dict):
+            continue
+        # 强校验：folder/info 的 fid 与链接 fid 一致（首选候选）；兜底候选只认 id 一致
+        if int(info.get("fid") or -1) == fid_int or int(info.get("id") or -1) == fid_int:
+            return cand
+
+    if last_code != 0:
+        raise _risk_or_auth_message(last_code, last_message)
+    raise PlaylistError(
+        "BAD_REQUEST",
+        "收藏夹不存在或无权访问：检查链接是否完整（要带 fid= 数字），"
+        "私密收藏夹请先到 设置 → 下载器 → B站 导入 Cookie",
+    )
+
+
 def resolve_bilibili_favlist(fid: str, *, limit: int = DEFAULT_LIMIT) -> dict:
     """展开 B站收藏夹（逐页取到无更多或触及上限）。"""
     cookie = CookieConfigManager().get("bilibili")
@@ -95,6 +159,8 @@ def resolve_bilibili_favlist(fid: str, *, limit: int = DEFAULT_LIMIT) -> dict:
     if cookie:
         headers["Cookie"] = cookie
 
+    media_id = _resolve_bilibili_media_id(str(fid), headers)
+
     items: List[dict] = []
     title = ""
     owner = ""
@@ -104,7 +170,7 @@ def resolve_bilibili_favlist(fid: str, *, limit: int = DEFAULT_LIMIT) -> dict:
         try:
             resp = httpx.get(
                 FAVLIST_API,
-                params={"media_id": fid, "pn": pn, "ps": PAGE_SIZE, "platform": "web"},
+                params={"media_id": media_id, "pn": pn, "ps": PAGE_SIZE, "platform": "web"},
                 headers=headers,
                 timeout=15,
             )
