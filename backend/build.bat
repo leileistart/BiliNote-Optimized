@@ -47,6 +47,7 @@ pyinstaller ^
   --hidden-import starlette ^
   --collect-all chromadb ^
   --add-data "app\db\builtin_providers.json;." ^
+  --add-data "app\gpt\extras_guard_rules.json;app\gpt" ^
   --add-data "gpu_pack\manifest.json;gpu_pack" ^
   --add-data ".env;." ^
   backend\main.py

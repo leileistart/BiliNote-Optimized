@@ -15,6 +15,7 @@
 
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -29,9 +30,6 @@ _WARN_LEN_THRESHOLD = 480
 _MAX_SENTENCE_LEN = 40
 _CONCESSION_WORDS = ("如果", "但", "除了", "不过", "除非", "要是", "假如")
 
-_RULES_PATH = Path(__file__).with_name("extras_guard_rules.json")
-
-
 @dataclass
 class ExtrasCheckResult:
     level: str = "ok"  # ok | warn | block
@@ -41,9 +39,21 @@ class ExtrasCheckResult:
     warnings: List[dict] = field(default_factory=list)    # 降级后的提示（不阻断）
 
 
+def _rules_path() -> Path:
+    """规则文件路径：源码运行用模块同目录；PyInstaller 冻结环境显式回退 _MEIPASS
+    （2026-12-31 installer-v2.0.0 冒烟发现：build.bat 未收数据文件时规则静默
+    退化为空 → block 级红线全部失效，冒烟 extras 检查抓出）。"""
+    p = Path(__file__).with_name("extras_guard_rules.json")
+    if p.exists():
+        return p
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", "")) / "app" / "gpt" / "extras_guard_rules.json"
+    return p
+
+
 def _load_rules() -> dict:
     try:
-        return json.loads(_RULES_PATH.read_text(encoding="utf-8"))
+        return json.loads(_rules_path().read_text(encoding="utf-8"))
     except Exception as e:
         logger.error(f"加载 extras_guard_rules.json 失败，红线退化为仅长度校验：{e}")
         return {"block": [], "conflict": []}
