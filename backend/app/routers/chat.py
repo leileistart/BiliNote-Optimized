@@ -32,13 +32,14 @@ class AskRequest(BaseModel):
 
 
 def _do_index(task_id: str):
-    """后台执行索引任务。"""
+    """后台执行索引任务（子进程隔离 onnxruntime 原生崩溃）。"""
     try:
         _index_status[task_id] = "indexing"
-        store = VectorStoreManager()
-        store.index_task(task_id)
-        _index_status[task_id] = "indexed"
-        logger.info(f"索引完成: {task_id}")
+        from app.services.vector_store import index_task_safe
+
+        ok = index_task_safe(task_id)
+        _index_status[task_id] = "indexed" if ok else "failed"
+        logger.info(f"索引{'完成' if ok else '失败'}: {task_id}")
     except Exception as e:
         _index_status[task_id] = "failed"
         logger.error(f"索引失败: {task_id}, {e}")

@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 
 import chromadb
 from chromadb.config import Settings
@@ -11,6 +13,60 @@ logger = get_logger(__name__)
 
 NOTE_OUTPUT_DIR = os.getenv("NOTE_OUTPUT_DIR", "note_results")
 VECTOR_DB_DIR = os.getenv("VECTOR_DB_DIR", "vector_db")
+
+# 子进程索引超时：索引本身很快（embedding 几十 chunk），300s 足够容错慢盘
+_INDEX_SUBPROCESS_TIMEOUT = 300
+
+
+def index_task_safe(task_id: str) -> bool:
+    """在子进程里建立向量索引（隔离 onnxruntime 原生崩溃）。
+
+    主进程内 chromadb 默认 ONNX embedding 的 onnxruntime 与下载器链路的
+    原生 DLL 冲突，首次加载时段错误带走整个后端（faulthandler 取证见
+    vector_index_worker.py）。子进程实测同一路径正常 → 隔离执行：
+    - 非 frozen（源码运行）：python -m app.services.vector_index_worker
+    - frozen（打包运行）：`-m` 语义不可用，退回进程内执行（打包环境下
+      DLL 组合不同，冲突未复现；如仍崩溃再单独处理）
+    返回 True=索引完成；False=失败或崩溃（不影响笔记生成）。
+    """
+    if getattr(sys, "frozen", False):
+        try:
+            VectorStoreManager().index_task(task_id)
+            return True
+        except Exception as e:
+            logger.warning(f"向量索引失败（不影响笔记）: {e}")
+            return False
+
+    # 本文件位于 backend/app/services/ → 上跳两级到 backend 根（保证 -m 找得到 app 包）
+    backend_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    cmd = [sys.executable, "-m", "app.services.vector_index_worker", task_id]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=backend_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_INDEX_SUBPROCESS_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning(f"向量索引子进程超时（{_INDEX_SUBPROCESS_TIMEOUT}s）: task_id={task_id}")
+        return False
+    except Exception as e:
+        logger.warning(f"向量索引子进程启动失败（不影响笔记）: {e}")
+        return False
+
+    if proc.returncode != 0:
+        # 段错误 / 任何异常：把子进程输出尾巴写进日志便于排查，笔记流程不受影响
+        tail = ((proc.stderr or "") + (proc.stdout or "")).strip()[-500:]
+        logger.warning(
+            f"向量索引子进程异常退出 (task_id={task_id}, returncode={proc.returncode})：{tail}"
+        )
+        return False
+
+    logger.info(f"向量索引完成（子进程）: task_id={task_id}")
+    return True
 
 
 def _chunk_markdown(markdown: str) -> list[dict]:
