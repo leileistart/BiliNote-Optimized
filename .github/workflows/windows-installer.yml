@@ -331,13 +331,18 @@ jobs:
             if ($presetCount -lt 4) { throw "预设冒烟失败：内置预设不足 4 条（实际 $presetCount）" }
 
             # 9. pageboy-mcp stdio 冒烟：initialize + tools/list ≥ 7 + list_tasks 非报错
+            # 注意：$mcpLines 必须保持【数组】——若 -join 成单字符串，第二次调用
+            # `$mcpLines + '...'` 会触发 PowerShell 的字符串拼接（而非数组追加），
+            # 把 id3 的 JSON 粘到 tools/list 行尾，MCP 逐行 json.loads 报 -32700、
+            # 永远没有 id=3 响应（installer-v2.0.0 第三次 CI 失败的根因，本地 bash
+            # printf 管道按行写 stdin 测不出来，只有 PowerShell 管道会踩）。
             $mcpExe = Get-ChildItem -Path 'BillNote_frontend/src-tauri/bin/mcp' -Filter 'pageboy-mcp-*.exe' | Select-Object -First 1
             if (-not $mcpExe) { throw "MCP 冒烟失败：未找到 pageboy-mcp-*.exe（build.bat 打包步骤缺失）" }
             $mcpLines = @(
               '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
               '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}',
               '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
-            ) -join "`n"
+            )
             $mcpOut = $mcpLines | & $mcpExe.FullName --api-base "http://127.0.0.1:$port" 2>$null
             $mcpResponses = @($mcpOut | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } }) | Where-Object { $_ }
             $initResp = $mcpResponses | Where-Object { $_.id -eq 1 }
@@ -345,9 +350,14 @@ jobs:
             $toolsResp = $mcpResponses | Where-Object { $_.id -eq 2 }
             $toolCount = @($toolsResp.result.tools).Count
             if ($toolCount -lt 7) { throw "MCP 冒烟失败：工具数 $toolCount < 7" }
-            $listResp = $mcpLines + '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"limit":5}}}' | & $mcpExe.FullName --api-base "http://127.0.0.1:$port" 2>$null
+            $listLines = $mcpLines + '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"limit":5}}}'
+            $listResp = $listLines | & $mcpExe.FullName --api-base "http://127.0.0.1:$port" 2>$null
             $listJson = @($listResp | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } }) | Where-Object { $_.id -eq 3 }
-            if (-not $listJson -or $listJson.result.isError) { throw "MCP list_tasks 冒烟失败：调用报错" }
+            if (-not $listJson -or $listJson.result.isError) {
+              Write-Host '--- MCP list_tasks 原始输出 ---'
+              Write-Host ($listResp | Out-String)
+              throw "MCP list_tasks 冒烟失败：调用报错（原始响应见上方日志）"
+            }
 
             # 8. 新依赖冒烟：import docx + 最小生成（跑在 CI runner 的 python，不落发行包）
             python -c "import docx; d = docx.Document(); d.add_heading('冒烟', level=1); d.add_paragraph('CI smoke'); import tempfile, os; p = os.path.join(tempfile.gettempdir(), 'smoke.docx'); d.save(p); os.remove(p); print('docx smoke ok')"
