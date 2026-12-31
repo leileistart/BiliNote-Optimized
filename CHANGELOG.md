@@ -2,6 +2,27 @@
 
 本项目所有重要变更记录于此。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.0] - 2026-12-31
+
+九项功能一次交付（开发需求 v1.3 全量落地，施工批次 A→B→C→D）：
+
+### Added
+
+- **FR-20 统一字幕引擎**：人工 → AI（WBI 风控自动回退 player/v2）→ yt-dlp → 音频兜底；刹车参数（最多 3 轮 / 无新增即停 / 末段 5s 边距）、24h 缓存（`{数据目录}/cache/subtitles/`，原子写入）；字幕来源徽标写进任务详情。
+- **FR-21 生成预设与自定义要求红线**：预设 = 参数快照（详略 / 模型 / 输出项 / extras），内置 4 个只读可复制；extras 三层约束（硬禁 422 `EXTRAS_FORBIDDEN` / 冲突放行留痕 / 中性放行）+ 运行时不变式（拼在提示词真正末尾，extras 不再压掉时间戳与截图结构件）；生成页「预设行 + 读法行 3 chip + 改读法抽屉」交互（D-14）。
+- **FR-25 合集管理前端**：合集 CRUD、工具行下拉筛选、卡片 chip、弹窗管理、阅读页合集跳转。
+- **FR-29 版本历史**：内容变化自动记版、保留 10 版、回滚不删旧版（source=rollback）、阅读页版本抽屉（双栏对照 + 一键回滚）。
+- **FR-28 导出**：Word（python-docx，标题/列表/粗体/行内代码/截图内嵌，缺图注明不占位）+ 长图海报（前端渲染，750/1080 两档宽 × 浅色/深色两主题，要点勾选，4096px 上限检查）。
+- **FR-30 三方推送**：飞书自建应用（建 docx + 分块写入）/ Notion（schema 映射）/ Flomo（Webhook ≤2000 字）；凭据只落本地、永不回显（只回前 4 位摘要）；错误按 auth/config/network/api 分级给中文人话；设置页「推送与集成」（含飞书 6 步向导）+ 阅读页推送入口。
+- **FR-34 批量队列**：多行混排粘贴解析（去重 + 不支持标注）、批次状态机（pending/running/paused/done/cancelled）、守护线程执行器（并发 ≤2 + 随机间隔 + 失败隔离）、暂停/继续/取消/重试失败、重启自动置 paused；队列页「批次」分区。
+- **FR-35 收藏夹整批**：B站收藏夹分页展开（私密需 Cookie、风控人话提示、失效条目灰显）+ YouTube 播放列表（flat-playlist，私密如实标注不支持）；默认全选、产出模式逐条（完整笔记 / 仅转写原文 / 跳过）；两道闸（入队前确认 + 超 20 条耗时知情确认）；完成后自动归入「收藏夹：<标题>」合集；`verbatim_only` 任务只出书面原文不调总结模型。
+- **FR-23 本地 MCP 最小包**：`pageboy-mcp.exe`（PyInstaller 单文件，只依赖 httpx）；工具扩到 7 个（新增 `list_notes` / `get_note_transcript`）；`--api-base` 参数 > `PAGEBOY_API_BASE` > 配置 > `runtime/port` 端口文件；设置页安装版配置模板一键复制。
+
+### Changed
+
+- CI 门禁在 11c 之上新增 4 条（§18.3）：`extras/check` block 断言、`GET /api/presets` ≥4、`import docx` 最小生成、`pageboy-mcp.exe` stdio `tools/list` ≥7；任一失败阻断安装包上传。
+- 后端全量测试 **769 passed / 1 skipped**（2.0 新增 59 条）；前端 tsc 0 错、vitest 38/38、vite build 通过；`pageboy-mcp.exe` 实机 stdio 冒烟 7 工具全列。
+
 ## [1.0.5] - 2026-12-28
 
 ### Changed
