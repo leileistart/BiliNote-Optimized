@@ -179,3 +179,73 @@ class TestToolHandlers:
         monkeypatch.setenv("PAGEBOY_API_BASE", "http://127.0.0.1:7001")
         monkeypatch.setenv("PAGEBOY_SERVER", "http://127.0.0.1:7002")
         assert cli_client.resolve_server(None) == "http://127.0.0.1:7001"
+
+
+class TestAnsiCodepageStdout:
+    """回归（installer-v2.0.0 冒烟 #2）：Windows 管道 stdout 默认跟随 ANSI 代码页，
+    CI 英文 runner 是 cp1252，中文工具描述写出时 UnicodeEncodeError 崩掉进程 →
+    tools/list 无响应。修复：main() 显式 reconfigure stdio 为 UTF-8。"""
+
+    def test_tools_list_survives_cp1252_stdout(self, monkeypatch):
+        import io
+        import json as _json
+
+        from integrations import mcp_server
+
+        stdin_buf = io.BytesIO(
+            (
+                '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'
+                '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n'
+            ).encode("utf-8")
+        )
+        out_buf = io.BytesIO()
+        fake_in = io.TextIOWrapper(stdin_buf, encoding="cp1252")
+        fake_out = io.TextIOWrapper(out_buf, encoding="cp1252")
+        monkeypatch.setattr(mcp_server.sys, "stdin", fake_in)
+        monkeypatch.setattr(mcp_server.sys, "stdout", fake_out)
+
+        rc = mcp_server.main(["--api-base", "http://127.0.0.1:8483"])
+        assert rc == 0
+        fake_out.flush()
+        data = out_buf.getvalue().decode("utf-8")
+        responses = [_json.loads(line) for line in data.strip().splitlines() if line.strip()]
+        ids = sorted(r.get("id") for r in responses if r.get("id") is not None)
+        assert ids == [1, 2], f"两条请求都应有响应，实际 {ids}"
+        tools = [r for r in responses if r.get("id") == 2][0]["result"]["tools"]
+        assert len(tools) == 7
+
+
+class TestAnsiCodepageStdout:
+    """回归（installer-v2.0.0 冒烟 #2）：Windows 管道 stdout 默认跟随 ANSI 代码页，
+    CI 英文 runner 是 cp1252，中文工具描述写出时 UnicodeEncodeError 崩掉进程 →
+    tools/list 无响应。修复：main() 显式 reconfigure stdio 为 UTF-8。"""
+
+    def test_tools_list_survives_cp1252_stdout(self, monkeypatch):
+        import io
+        import json as _json
+
+        from integrations import mcp_server
+
+        stdin_buf = io.BytesIO(
+            (
+                '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'
+                '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n'
+            ).encode("utf-8")
+        )
+        out_buf = io.BytesIO()
+        fake_in = io.TextIOWrapper(stdin_buf, encoding="cp1252")
+        fake_out = io.TextIOWrapper(out_buf, encoding="cp1252")
+        monkeypatch.setattr(mcp_server.sys, "stdin", fake_in)
+        monkeypatch.setattr(mcp_server.sys, "stdout", fake_out)
+
+        rc = mcp_server.main(["--api-base", "http://127.0.0.1:8483"])
+        assert rc == 0
+        fake_out.flush()
+        data = out_buf.getvalue().decode("utf-8")
+        responses = [_json.loads(line) for line in data.strip().splitlines() if line.strip()]
+        ids = sorted(r.get("id") for r in responses if r.get("id") is not None)
+        assert ids == [1, 2], f"两条请求都应有响应，实际 {ids}"
+        tools = [r for r in responses if r.get("id") == 2][0]["result"]["tools"]
+        assert len(tools) == 7

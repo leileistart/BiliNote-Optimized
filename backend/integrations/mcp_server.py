@@ -324,6 +324,24 @@ def build_client(api_base: Optional[str] = None) -> PageboyClient:
     return PageboyClient(server=api_base)
 
 
+def _force_utf8_stdio() -> None:
+    """JSON-RPC over stdio 约定 UTF-8；显式重配置三个标准流。
+
+    2026-12-31 installer-v2.0.0 冒烟根因：Windows 管道下 stdout 编码默认跟随
+    ANSI 代码页（CI 英文 runner = cp1252），而工具描述是中文 → tools/list
+    响应写出时 UnicodeEncodeError 直接把进程带走，客户端只见全 ASCII 的
+    initialize（工具数 1<7）。中文系统（GBK）能兼容中文所以本地测不出来。
+    """
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8")
+        except Exception:
+            pass  # 已是 UTF-8 或不支持重配置的流，忽略
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="书童 Pageboy 本地 MCP 服务（stdio）")
     parser.add_argument(
@@ -332,6 +350,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="后端地址，如 http://127.0.0.1:8483（缺省按环境变量 / 配置 / 端口文件解析）",
     )
     args = parser.parse_args(argv)
+    _force_utf8_stdio()
     client = build_client(args.api_base)
     for raw_line in sys.stdin:
         line = raw_line.strip()
