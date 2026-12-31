@@ -26,18 +26,17 @@
 | ① | 旧数据升级启动 | ✅ PASS（自动化） | 机器上无真实 r6 数据 → 用 r6 提交（7dfaaa2）代码生成 1.0.6 旧库 + 代表数据，副本启动 2.0.0 实测。**发现并修复**：旧文档无版本行 → 新增启动回填 v1 |
 | ② | 断网推飞书 | ✅ PASS | 死代理模拟断网：stage=network，人话「网络错误…请检查网络后重试」，笔记完好 |
 | ③ | 飞书错 secret | ✅ PASS | 真连飞书返回 10003 → stage=auth 人话指引；secret 在响应/流水/日志 0 泄漏。**发现并修复**：push 路由从未解析 secret_json |
-| ④ | B站私密收藏夹 | ✅ 无 Cookie 路径 PASS / ⏳ 配 Cookie 列出待本人 | **发现并修复**：B站对无权收藏夹匿名请求现返回 code=0+data=null → 显式判定抛 NEED_LOGIN。配 Cookie 后能否列出需本人真实 Cookie + 收藏夹 ID |
+| ④ | B站私密收藏夹 | ✅ PASS（无 Cookie 路径 + Cookie 路径均已实测） | **发现并修复 2 处**：① B站对无权收藏夹匿名请求现返回 code=0+data=null → 显式判定抛 NEED_LOGIN；② 链接 fid ≠ 列表接口 media_id（media_id = fid×100+12），直查会静默解析成别人同 id 收藏夹（假空清单）→ folder/info 校验式换算（a8f76ce）。实机：导入本人 Cookie 后「AI」收藏夹 101 条真实展开 |
 | ⑤ | 批次中途重启 | ✅ PASS（修复后） | **发现并修复 3 处**：resume 不重排 INTERRUPTED / retry_failed 不覆盖 / 同步失败热循环 |
 | ⑥ | MCP 客户端 | ✅ PASS | pageboy-mcp.exe 实测：7 工具全列、list_tasks/list_notes/get_note_transcript 正常、后端未启动 → backend_unreachable 人话不崩溃 |
-| ⑦ | 3 链接全流程 | ⏳ 待本人 | 需真实 LLM 供应商 + 飞书凭据（沙箱无法替代）。暂停/继续/重试状态机已在 ⑤ + 17 条单测覆盖 |
+| ⑦ | 3 链接全流程 | ⏳ 待本人 | LLM 供应商已配好（OpenRouter + nemotron-3.5-lightning:free，connect_test 通过）+ B站 Cookie 已导入；剩本人：前端跑 3 链接批次 + 推飞书核对结构 |
 
-### ⑦ 与 ④b 的本人操作步骤
+### ⑦ 的本人操作步骤（环境已就绪）
 
-1. 打开书童（真实环境），确认 设置 → 模型供应商 已配好可用模型；
+1. 后端已在 127.0.0.1:8483 运行（或双击 启动书童.bat）；模型供应商 openrouter（主模型 nvidia/nemotron-3.5-lightning:free，备 recursive/flint-v1.1:free，均为免费档）与 B站 Cookie 均已配好；
 2. 工作台「批量」→ 粘贴 3 条 B站链接 → 入队，观察队列页批次推进；
 3. 批次跑完后点「重试失败」一次、中途试一次「暂停 / 继续」；
-4. 设置 → 下载器 → B站 导入 Cookie → 工作台「批量」→ 收藏夹整批 → 贴自己一个收藏夹链接展开（应能列出条目）；
-5. 阅读页 → 推送 → 推一篇到飞书，核对文档结构（标题/小节/列表/表格降级提示）。
+4. 阅读页 → 推送 → 推一篇到飞书，核对文档结构（标题/小节/列表/表格降级提示）。
 全 PASS 后打 tag `installer-v2.0.0`。
 
 ## 发布操作
