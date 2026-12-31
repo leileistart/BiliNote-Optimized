@@ -361,7 +361,19 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                   ):
 
     if not model_name or not provider_id:
-        raise HTTPException(status_code=400, detail="请选择模型和提供者")
+        # 默认模型兜底（D-14「模型默认跟随设置」）：批次任务 / 旧参数快照重试
+        # 不带模型参数 → 按「第一个已启用且填了 Key 的供应商下的第一个模型」解析。
+        # 无可用供应商时给人话。
+        try:
+            from app.services.capture_service import resolve_default_model
+
+            provider_id, model_name = resolve_default_model()
+            logger.info(f"未指定模型，使用默认模型 (task_id={task_id}, model={model_name})")
+        except Exception as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{e}（本次生成未指定模型，也未找到可用默认模型）",
+            ) from e
 
     # 排队期间被取消的任务：线程池可能已经接单，这里再兜一次，避免白跑一遍完整流程
     try:
