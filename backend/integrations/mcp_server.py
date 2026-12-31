@@ -4,14 +4,19 @@
 工具通过 HTTP 调后端的 /api/agent/*，与 CLI 共用 cli.client。
 
 启动：python -m integrations.mcp_server（或在 MCP 客户端里配置同样的命令）
-环境变量：
-  PAGEBOY_SERVER  后端地址，默认 http://127.0.0.1:8483（旧名 BILINOTE_SERVER 仍读）
-  PAGEBOY_TOKEN   非本机访问时的令牌（本机回环可省略；旧名 BILINOTE_TOKEN 仍读）
+后端地址优先级（FR-23）：
+  1. 命令行参数 --api-base http://127.0.0.1:<port>
+  2. 环境变量 PAGEBOY_API_BASE（旧名 PAGEBOY_SERVER 仍读）
+  3. 配置文件 ~/.pageboy/config.json
+  4. 安装目录运行期端口文件 runtime/port（后端启动时写入）
+  5. 默认 http://127.0.0.1:8483
+令牌：PAGEBOY_TOKEN（本机回环可省略；旧名 BILINOTE_TOKEN 仍读）
 
 关键约束：submit_video 必须**立即返回 task_id**。任何 MCP 客户端都有单次
 工具调用超时，在工具里等生成完成一定会被判定为超时。
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -104,6 +109,37 @@ TOOLS: List[Dict[str, Any]] = [
             "required": ["task_id"],
         },
     },
+    {
+        "name": "list_notes",
+        "description": (
+            "列出笔记库里已生成的笔记（不含正文），支持平台 / 关键词 / 合集筛选，"
+            "用于找到 document_id 后再用 get_note_transcript 取原文。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "keyword": {"type": "string", "description": "标题关键词"},
+                "platform": {"type": "string", "description": "平台，如 bilibili / youtube / xiaohongshu"},
+                "collection_id": {"type": "integer", "description": "合集 ID"},
+                "limit": {"type": "integer", "description": "返回条数，默认 10，最大 50"},
+            },
+        },
+    },
+    {
+        "name": "get_note_transcript",
+        "description": "取回某篇笔记的书面原文 / 转写全文（默认截断 20000 字）。需要先用 list_notes 找到 document_id。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "document_id": {"type": "string", "description": "笔记 ID（list_notes 返回的 document_id）"},
+                "max_chars": {
+                    "type": "integer",
+                    "description": f"原文最大字符数，默认 {DEFAULT_TRANSCRIPT_MAX_CHARS}，0 表示不截断",
+                },
+            },
+            "required": ["document_id"],
+        },
+    },
 ]
 
 
@@ -177,12 +213,40 @@ def _tool_cancel(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, 
     return client.cancel(_require(arguments, "task_id"))
 
 
+def _tool_list_notes(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        limit = int(arguments.get("limit") or 10)
+    except (TypeError, ValueError):
+        limit = 10
+    collection_id = arguments.get("collection_id")
+    try:
+        collection_id = int(collection_id) if collection_id else None
+    except (TypeError, ValueError):
+        collection_id = None
+    return client.list_notes(
+        keyword=arguments.get("keyword"),
+        platform=arguments.get("platform"),
+        collection_id=collection_id,
+        limit=max(1, min(limit, 50)),
+    )
+
+
+def _tool_note_transcript(client: PageboyClient, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        max_chars = int(arguments.get("max_chars") or DEFAULT_TRANSCRIPT_MAX_CHARS)
+    except (TypeError, ValueError):
+        max_chars = DEFAULT_TRANSCRIPT_MAX_CHARS
+    return client.get_note_transcript(_require(arguments, "document_id"), max_chars=max_chars)
+
+
 _TOOL_HANDLERS: Dict[str, Callable[[PageboyClient, Dict[str, Any]], Dict[str, Any]]] = {
     "submit_video": _tool_submit,
     "get_task_status": _tool_status,
     "get_note": _tool_note,
     "list_tasks": _tool_list,
     "cancel_task": _tool_cancel,
+    "list_notes": _tool_list_notes,
+    "get_note_transcript": _tool_note_transcript,
 }
 
 
@@ -255,12 +319,20 @@ def handle_message(message: Dict[str, Any], client: PageboyClient) -> Optional[D
     return _error_response(request_id, -32601, f"不支持的方法：{method}")
 
 
-def build_client() -> PageboyClient:
-    return PageboyClient()
+def build_client(api_base: Optional[str] = None) -> PageboyClient:
+    """--api-base 参数 > PAGEBOY_API_BASE > 环境变量 > 配置 > 端口文件（client 内部解析）。"""
+    return PageboyClient(server=api_base)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    client = build_client()
+    parser = argparse.ArgumentParser(description="书童 Pageboy 本地 MCP 服务（stdio）")
+    parser.add_argument(
+        "--api-base",
+        default=None,
+        help="后端地址，如 http://127.0.0.1:8483（缺省按环境变量 / 配置 / 端口文件解析）",
+    )
+    args = parser.parse_args(argv)
+    client = build_client(args.api_base)
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:

@@ -9,6 +9,7 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -137,6 +138,34 @@ class PageboyClient:
     def cancel(self, task_id: str) -> Dict[str, Any]:
         return self._request("POST", f"/api/agent/tasks/{task_id}/cancel")
 
+    # ---------------- FR-23：笔记库查询 ----------------
+
+    def list_notes(
+        self,
+        keyword: Optional[str] = None,
+        platform: Optional[str] = None,
+        collection_id: Optional[int] = None,
+        limit: int = 10,
+    ) -> Dict[str, Any]:
+        params: Dict[str, Any] = {"limit": max(1, min(int(limit), 50))}
+        if keyword:
+            params["keyword"] = keyword
+        if platform:
+            params["platform"] = platform
+        if collection_id:
+            params["collection_id"] = int(collection_id)
+        return self._request("GET", "/api/agent/notes", params=params)
+
+    def get_note_transcript(
+        self, document_id: str, max_chars: Optional[int] = None
+    ) -> Dict[str, Any]:
+        params: Dict[str, Any] = {}
+        if max_chars:
+            params["max_chars"] = int(max_chars)
+        return self._request(
+            "GET", f"/api/agent/notes/{document_id}/transcript", params=params
+        )
+
 
 # ---------------- 配置解析 ----------------
 
@@ -184,16 +213,47 @@ def save_config(**values) -> Path:
     return path
 
 
+def _runtime_port() -> Optional[str]:
+    """读后端启动写入的运行期端口文件（FR-23）。
+
+    探测顺序：CWD/runtime/port → 本文件同级 ../runtime/port → 包目录上层 runtime/port。
+    打包后的 pageboy-mcp.exe 与后端 sidecar 同在安装目录时，靠 exe 同目录命中。
+    """
+    candidates = []
+    cwd = Path.cwd()
+    if cwd is not None:
+        candidates.append(cwd / "runtime" / "port")
+        candidates.append(cwd.parent / "runtime" / "port")
+    candidates.append(Path(__file__).resolve().parent.parent / "runtime" / "port")
+    # PyInstaller 打包后 __file__ 在临时目录，补充 exe 自身位置
+    me = getattr(sys, "frozen", False)
+    if me and getattr(sys, "executable", None):
+        exe = Path(sys.executable).resolve()
+        candidates.append(exe.parent / "runtime" / "port")
+        candidates.append(exe.parent.parent / "runtime" / "port")
+    for path in candidates:
+        try:
+            if path.is_file():
+                value = path.read_text(encoding="utf-8").strip()
+                if value.isdigit():
+                    return f"http://127.0.0.1:{value}"
+        except OSError:
+            continue
+    return None
+
+
 def resolve_server(explicit: Optional[str] = None) -> str:
-    """优先级：命令行参数 > 环境变量 > 配置文件 > 默认本机。
+    """优先级：命令行参数 > PAGEBOY_API_BASE > 环境变量 > 配置文件 > 端口文件 > 默认本机。
 
     没写协议头时按 http:// 处理（用户通常只填 IP:端口）。
     """
     value = (
         explicit
+        or os.getenv("PAGEBOY_API_BASE")
         or os.getenv(ENV_SERVER)
         or os.getenv(ENV_SERVER_LEGACY)
         or load_config().get("server")
+        or _runtime_port()
         or DEFAULT_SERVER
     )
     text = str(value).strip().rstrip("/") or DEFAULT_SERVER

@@ -135,6 +135,19 @@ async def lifespan(app: FastAPI):
         seed_default_providers()
 
         logger.info("[startup 6/6] 启动完成，等待请求")
+
+        # FR-23：把实际监听端口写进运行期端口文件，pageboy-mcp.exe 兜底读取
+        try:
+            from pathlib import Path as _Path
+
+            _runtime_dir = _Path(__file__).resolve().parent / "runtime"
+            _runtime_dir.mkdir(exist_ok=True)
+            (_runtime_dir / "port").write_text(
+                os.getenv("BACKEND_PORT", "8483"), encoding="utf-8"
+            )
+            logger.info(f"           运行期端口文件已写入：{_runtime_dir / 'port'}")
+        except Exception as e:
+            logger.warning(f"[startup] 端口文件写入失败（不影响主服务）: {e}")
     except Exception:
         logger.exception("[startup FAILED] 后端启动期异常，详见堆栈；容器会退出并由 restart 策略决定是否重试")
         raise

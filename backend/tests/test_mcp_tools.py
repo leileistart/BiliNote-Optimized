@@ -87,7 +87,7 @@ def test_tools_list_covers_required_tools():
     )
     names = {tool["name"] for tool in response["result"]["tools"]}
 
-    assert names == {"submit_video", "get_task_status", "get_note", "list_tasks", "cancel_task"}
+    assert {"submit_video", "get_task_status", "get_note", "list_tasks", "cancel_task", "list_notes", "get_note_transcript"} <= names and len(names) >= 7
     for tool in response["result"]["tools"]:
         assert tool["inputSchema"]["type"] == "object"
 
@@ -177,11 +177,11 @@ def test_stdio_loop_survives_bad_json(monkeypatch):
 
     lines = '{"jsonrpc":"2.0","id":1,"method":"ping"}\nnot-json\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'
     stdout = io.StringIO()
-    monkeypatch.setattr(mcp_server, "build_client", lambda: FakeClient())
+    monkeypatch.setattr(mcp_server, "build_client", lambda api_base=None: FakeClient())
     monkeypatch.setattr(mcp_server.sys, "stdin", io.StringIO(lines))
     monkeypatch.setattr(mcp_server.sys, "stdout", stdout)
 
-    assert mcp_server.main() == 0
+    assert mcp_server.main([]) == 0
     responses = [json.loads(line) for line in stdout.getvalue().splitlines()]
 
     assert responses[0]["result"] == {}

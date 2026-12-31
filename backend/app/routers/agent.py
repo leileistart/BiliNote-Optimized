@@ -17,6 +17,7 @@
 import ipaddress
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -469,4 +470,117 @@ def cancel_agent_task(task_id: str, request: Request, db: Session = Depends(get_
         CODE_TASK_FINISHED,
         "任务已结束，无需取消",
         data={"task_id": task_id, "status": (task or {}).get("status")},
+    )
+
+
+# ---------------- FR-23：笔记库查询（MCP list_notes / get_note_transcript） ----------------
+
+
+@router.get("/notes")
+def list_agent_notes(
+    request: Request,
+    keyword: str = Query("", description="标题/关键词筛选"),
+    platform: str = Query("", description="平台筛选，如 bilibili"),
+    collection_id: int = Query(0, ge=0, description="合集筛选"),
+    limit: int = Query(10, ge=1, le=50, description="返回条数"),
+    db: Session = Depends(get_db),
+):
+    """列出笔记库文档（不含正文），供 MCP list_notes 使用。"""
+    denied = _reject_if_unauthorized(request, db)
+    if denied is not None:
+        return denied
+    from app.db import document_dao
+
+    result = document_dao.list_documents(
+        keyword=(keyword or "").strip() or None,
+        platform=(platform or "").strip() or None,
+        collection_id=collection_id or None,
+        page=1,
+        page_size=min(max(1, limit), 50),
+    )
+    items = []
+    for doc in result.get("items") or []:
+        items.append(
+            {
+                "document_id": doc.get("document_id") or doc.get("id"),
+                "task_id": doc.get("taskId") or doc.get("task_id"),
+                "title": doc.get("title"),
+                "platform": doc.get("platform"),
+                "video_url": doc.get("videoUrl") or doc.get("video_url"),
+                "created_at": doc.get("createdAt") or doc.get("created_at"),
+                "char_count": doc.get("charCount") or doc.get("char_count"),
+                "has_verbatim": bool(doc.get("hasVerbatim") or doc.get("has_verbatim")),
+            }
+        )
+    return _ok({"items": items, "total": result.get("total") or len(items)})
+
+
+@router.get("/notes/{document_id}/transcript")
+def get_agent_note_transcript(
+    document_id: str,
+    request: Request,
+    max_chars: int = Query(20000, ge=0, description="原文最大字符数，0 表示不截断"),
+    db: Session = Depends(get_db),
+):
+    """取回书面原文 / 转写全文，供 MCP get_note_transcript 使用。"""
+    denied = _reject_if_unauthorized(request, db)
+    if denied is not None:
+        return denied
+    from app.db import document_dao
+
+    doc = document_dao.get_document(document_id)
+    if not doc:
+        return _error(404, "note_not_found", f"笔记不存在：{document_id}")
+    verbatim = str(doc.get("verbatimContent") or doc.get("verbatim_content") or "")
+    if not verbatim.strip():
+        return _error(
+            409,
+            "transcript_missing",
+            "这篇笔记还没有书面原文（可能生成时未保留原文，或仍在整理中）",
+            data={"document_id": document_id},
+        )
+    truncated = bool(max_chars and len(verbatim) > max_chars)
+    return _ok(
+        {
+            "document_id": document_id,
+            "title": doc.get("title"),
+            "platform": doc.get("platform"),
+            "video_url": doc.get("videoUrl") or doc.get("video_url"),
+            "verbatim": verbatim[:max_chars] if truncated else verbatim,
+            "truncated": truncated,
+            "total_chars": len(verbatim),
+        }
+    )
+
+
+@router.get("/mcp_info")
+def mcp_info(request: Request, db: Session = Depends(get_db)):
+    """MCP 接入信息（FR-23）：pageboy-mcp.exe 检测结果 + 端口，供设置页拼配置模板。"""
+    denied = _reject_if_unauthorized(request, db)
+    if denied is not None:
+        return denied
+
+    import os
+
+    port = os.getenv("BACKEND_PORT", "8483")
+    # exe 探测：后端可执行文件同目录 / 上层的 mcp/pageboy-mcp(.exe)
+    candidates = []
+    here = Path(__file__).resolve()
+    for base in (here.parent.parent, here.parent.parent.parent):
+        for name in ("pageboy-mcp.exe", "pageboy-mcp"):
+            candidates.append(base / "mcp" / name)
+    frozen_exe = getattr(sys, "frozen", False) and getattr(sys, "executable", None)
+    if frozen_exe:
+        exe_dir = Path(sys.executable).resolve().parent
+        for name in ("pageboy-mcp.exe", "pageboy-mcp"):
+            candidates.append(exe_dir / "mcp" / name)
+            candidates.append(exe_dir / name)
+    exe_path = next((str(p) for p in candidates if p.is_file()), None)
+    return _ok(
+        {
+            "port": port,
+            "api_base": f"http://127.0.0.1:{port}",
+            "exe_path": exe_path,
+            "exe_installed": bool(exe_path),
+        }
     )
