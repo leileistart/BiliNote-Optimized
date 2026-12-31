@@ -224,26 +224,59 @@ def feishu_create_document(target_id: int, config: dict, secret: dict, title: st
     return document_id
 
 
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+
+
+def _feishu_text_elements(text: str) -> List[dict]:
+    """行内 **加粗** → text_run.text_element_style.bold（2026-12-31 ⑦ 实测）。
+
+    此前 ** 原样进入文档内容，观感像未渲染的 Markdown。斜体/删除线等
+    其余行内语法保持原样（轻量转换器定位，复杂格式走 degraded 提示）。
+    """
+    elements: List[dict] = []
+    pos = 0
+    for m in _BOLD_RE.finditer(text):
+        if m.start() > pos:
+            elements.append({"text_run": {"content": text[pos:m.start()]}})
+        elements.append({"text_run": {"content": m.group(1), "text_element_style": {"bold": True}}})
+        pos = m.end()
+    if pos < len(text):
+        elements.append({"text_run": {"content": text[pos:]}})
+    return elements or [{"text_run": {"content": text}}]
+
+
 def _feishu_block(block: MdBlock) -> dict:
-    """Markdown 块 → 飞书 docx block 结构。"""
+    """Markdown 块 → 飞书 docx block 结构。
+
+    块结构以 2026-12-31 实机验证为准（飞书 docx create children API）：
+    - 文本块 key 是 "text" 不是 "paragraph"（用错 key 返回 1770001 invalid param）
+    - block_type 14=code、15=quote（曾写反）
+    - code 的 style.language 是枚举值：1=Plain Text
+    """
     if block.kind == "heading1":
-        return {"block_type": 3, "heading1": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 3, "heading1": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "heading2":
-        return {"block_type": 4, "heading2": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 4, "heading2": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "heading3":
-        return {"block_type": 5, "heading3": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 5, "heading3": {"elements": _feishu_text_elements(block.text)}}
+    if block.kind == "heading4":
+        return {"block_type": 6, "heading4": {"elements": _feishu_text_elements(block.text)}}
+    if block.kind == "heading5":
+        return {"block_type": 7, "heading5": {"elements": _feishu_text_elements(block.text)}}
+    if block.kind == "heading6":
+        return {"block_type": 8, "heading6": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "bullet":
-        return {"block_type": 12, "bullet": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 12, "bullet": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "number":
-        return {"block_type": 13, "ordered": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 13, "ordered": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "quote":
-        return {"block_type": 14, "quote": {"elements": [{"text_run": {"content": block.text}}]}}
+        return {"block_type": 15, "quote": {"elements": _feishu_text_elements(block.text)}}
     if block.kind == "code":
         return {
-            "block_type": 14 + 1,  # code = 15
-            "code": {"elements": [{"text_run": {"content": block.text}}], "style": {"language": 0}},
+            "block_type": 14,
+            "code": {"elements": _feishu_text_elements(block.text), "style": {"language": 1}},
         }
-    return {"block_type": 2, "paragraph": {"elements": [{"text_run": {"content": block.text}}]}}
+    return {"block_type": 2, "text": {"elements": _feishu_text_elements(block.text)}}
 
 
 def feishu_write_blocks(
@@ -264,7 +297,7 @@ def feishu_write_blocks(
     # 分批写（每批最多 ~50 块），batch 接口一次搞定
     batch: List[dict] = []
     for block in blocks:
-        if block.kind == "paragraph" and (block.text.startswith("|") or "*" in block.text):
+        if block.kind == "paragraph" and block.text.startswith("|"):
             degraded = True
         batch.append(_feishu_block(block))
         if len(batch) >= 50:

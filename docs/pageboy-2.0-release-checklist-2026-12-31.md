@@ -29,13 +29,12 @@
 | ④ | B站私密收藏夹 | ✅ PASS（无 Cookie 路径 + Cookie 路径均已实测） | **发现并修复 2 处**：① B站对无权收藏夹匿名请求现返回 code=0+data=null → 显式判定抛 NEED_LOGIN；② 链接 fid ≠ 列表接口 media_id（media_id = fid×100+12），直查会静默解析成别人同 id 收藏夹（假空清单）→ folder/info 校验式换算（a8f76ce）。实机：导入本人 Cookie 后「AI」收藏夹 101 条真实展开 |
 | ⑤ | 批次中途重启 | ✅ PASS（修复后） | **发现并修复 3 处**：resume 不重排 INTERRUPTED / retry_failed 不覆盖 / 同步失败热循环 |
 | ⑥ | MCP 客户端 | ✅ PASS | pageboy-mcp.exe 实测：7 工具全列、list_tasks/list_notes/get_note_transcript 正常、后端未启动 → backend_unreachable 人话不崩溃 |
-| ⑦ | 3 链接全流程 | ✅ 生成链路 PASS（自动化） | 3 条 B站链接批次 done 3/3，三篇笔记正文 1715/1384/2499 字。**发现并修复 3 处**：① 批次任务无模型参数 → 执行器 resolve_default_model 兜底（76681e0）；② 笔记 SUCCESS 后 ~15s 稳定段错误 → faulthandler 取证定位 chromadb/onnxruntime 与下载器原生 DLL 冲突 → 向量索引改子进程隔离（lcb4b3c/e0753ef）；③ 手动重试批次任务同样缺模型兜底 + 免费模型空内容静默假成功 → run_note_task 入口兜底 + 空笔记守卫（8970397）。真实崩溃-重启-恢复链路实机验证两轮（批次 running→paused→resume 不重不漏）。剩本人：飞书推送核对结构（机器上无真实飞书凭据） |
+| ⑦ | 3 链接全流程 | ✅ 全链路 PASS（生成 + 飞书推送均实测） | 3 条 B站链接批次 done 3/3，三篇笔记正文 1715/1384/2499 字。**发现并修复 5 处**：① 批次任务无模型参数 → 执行器 resolve_default_model 兜底（76681e0）；② 笔记 SUCCESS 后 ~15s 稳定段错误 → faulthandler 取证定位 chromadb/onnxruntime 与下载器原生 DLL 冲突 → 向量索引改子进程隔离（lcb4b3c/e0753ef）；③ 手动重试批次任务同样缺模型兜底 + 免费模型空内容静默假成功 → run_note_task 入口兜底 + 空笔记守卫（8970397）；④ 飞书 docx 块结构 2 处错误：文本块 key 写成 paragraph（正确为 text，导致所有笔记推送必失败 1770001）、quote/code 类型写反（14/15）→ 按实测修正；⑤ 行内 **加粗** 原样输出 → text_element_style.bold 正确渲染，降级判定收窄为仅表格。真实崩溃-重启-恢复链路实机验证两轮。飞书实测：凭据有效、测试推送 + 真实笔记推送成功，回读文档块结构核对（标题/段落/列表/引用/加粗全部正确） |
 
-### ⑦ 剩余的本人操作步骤（生成链路已全部就绪）
+### ⑦ 收尾说明（仅剩视觉确认）
 
-1. 后端已在 127.0.0.1:8483 运行（或双击 启动书童.bat）；模型供应商 openrouter（主模型 nvidia/nemotron-3.5-lightning:free，备 recursive/flint-v1.1:free，均为免费档）与 B站 Cookie 均已配好；本次 3 链接批次（batch_id=1）已 3/3 生成完毕，可在队列页/笔记库查看产物；
-2. 设置 → 推送 → 配置飞书自建应用（App ID + App Secret，机器上没有现成凭据，需本人填写）；
-3. 阅读页 → 推送 → 推一篇到飞书，核对文档结构（标题/小节/列表/表格降级提示）。
+1. 推送目标「飞书-验收推送」已配好（folder_token 用应用根目录）；真实笔记已推成功：https://www.feishu.cn/docx/MliEdcV13oBPPxxMVMlcF5lbnMc —— 本人打开核对结构即可；若提示无权限，在飞书里申请权限，或按向导第 4~5 步把应用加为个人文件夹协作者后把 folder_token 换成个人文件夹；
+2. 应用根目录里残留几个验收测试文档（「书童推送测试」「块结构实验」），不影响使用，可在飞书「文档 - 应用文件」里删除；
 全 PASS 后打 tag `installer-v2.0.0`。
 
 ## 发布操作
