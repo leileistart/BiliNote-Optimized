@@ -1,5 +1,18 @@
+import faulthandler
 import os
 import sys
+
+# 原生崩溃取证：Windows 上后端偶发 Segmentation fault（历史记录多次，
+# 2026-12-31 实测稳定复现于任务 SUCCESS 后），进程直接死、无 Python 堆栈。
+# faulthandler 会在崩溃瞬间把所有线程的 Python 栈写进 fault_dump.log，
+# 用于定位是哪条链路带崩了原生层（纯取证，不影响正常运行）。
+try:
+    _fault_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+    os.makedirs(_fault_dir, exist_ok=True)
+    _fault_file = open(os.path.join(_fault_dir, "fault_dump.log"), "a", encoding="utf-8")
+    faulthandler.enable(file=_fault_file, all_threads=True)
+except Exception:
+    pass
 
 # 子进程能力探测入口：必须放在所有重依赖 import 之前。
 # 打包后 sys.executable 就是本程序，system_capabilities 会带 --probe-cuda 再拉起自己，

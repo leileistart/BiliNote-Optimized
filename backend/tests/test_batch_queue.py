@@ -304,3 +304,185 @@ class TestSyncFailureGuard:
         finally:
             note_router.run_note_task = original
         batch_dao._set_status(batch["id"], "paused")
+
+
+class TestDefaultModelFallback:
+    """回归：粘贴批次 / 收藏夹批次不带模型参数（FR-34 UI 无模型选择），
+    执行器必须按 D-14「模型默认跟随设置」解析默认模型，否则 3 条链接全流程
+    会在 run_note_task 的「请选择模型和提供者」上全部秒失败。"""
+
+    def _make_batch_task(self, prefix: str):
+        batch = batch_dao.create_batch(f"默认模型兜底_{prefix}", total=1, interval_min_ms=0, interval_max_ms=0)
+        rec, _, _ = task_dao.create_task(
+            task_id=f"dm_{prefix}_0", video_id=f"BV_dm_{prefix}", platform="bilibili",
+            video_url=f"https://www.bilibili.com/video/BV_dm_{prefix}",
+            params={"quality": "medium", "platform": "bilibili"}, dedupe=False,
+        )
+        batch_dao.attach_task(batch["id"], rec["task_id"], 1)
+        return batch, rec
+
+    def test_missing_model_resolved_to_default(self, monkeypatch):
+        import time as _time
+
+        from app.db import batch_dao as _bd  # noqa: F401
+        from app.services import capture_service
+
+        monkeypatch.setattr(
+            capture_service, "resolve_default_model",
+            lambda db=None: ("p-default", "test-model:free"),
+        )
+
+        import app.routers.note as note_router
+
+        original = note_router.run_note_task
+        captured = {}
+        try:
+            def fake_run(task_id, *a, **kw):
+                captured["task_id"] = task_id
+                captured["model_name"] = kw.get("model_name")
+                captured["provider_id"] = kw.get("provider_id")
+
+            note_router.run_note_task = fake_run
+            batch, rec = self._make_batch_task("r1")
+            runner = batch_runner.BatchRunner()
+            runner._submit(batch["id"], rec["task_id"])
+            deadline = _time.time() + 5
+            while _time.time() < deadline and "model_name" not in captured:
+                _time.sleep(0.05)
+            assert captured.get("provider_id") == "p-default", captured
+            assert captured.get("model_name") == "test-model:free", captured
+            assert captured.get("task_id") == rec["task_id"]
+        finally:
+            note_router.run_note_task = original
+
+    def test_no_provider_marks_failed_with_plain_message(self, monkeypatch):
+        import time as _time
+
+        from app.db.models.tasks import Task as TaskModel
+        from app.services import capture_service
+
+        def raise_no_provider(db=None):
+            from app.services.capture_service import CaptureError
+
+            raise CaptureError("后端还没有可用的模型供应商，请先在「模型供应商」页填写 API Key 并添加模型")
+
+        monkeypatch.setattr(capture_service, "resolve_default_model", raise_no_provider)
+
+        import app.routers.note as note_router
+
+        original = note_router.run_note_task
+
+        def must_not_run(*a, **kw):
+            raise AssertionError("解析默认模型失败后不应再提交任务")
+
+        note_router.run_note_task = must_not_run
+        try:
+            batch, rec = self._make_batch_task("r2")
+            runner = batch_runner.BatchRunner()
+            runner._submit(batch["id"], rec["task_id"])
+            deadline = _time.time() + 5
+            status = None
+            while _time.time() < deadline:
+                with task_dao._session() as db:
+                    row = db.query(TaskModel).filter(TaskModel.task_id == rec["task_id"]).first()
+                    status = row.status
+                if status == "FAILED":
+                    break
+                _time.sleep(0.05)
+            assert status == "FAILED", f"无可用供应商必须标 FAILED，实际 {status}"
+            with task_dao._session() as db:
+                row = db.query(TaskModel).filter(TaskModel.task_id == rec["task_id"]).first()
+                assert "模型供应商" in (row.error_message or "")
+        finally:
+            note_router.run_note_task = original
+
+
+class TestDefaultModelFallback:
+    """回归：粘贴批次 / 收藏夹批次不带模型参数（FR-34 UI 无模型选择），
+    执行器必须按 D-14「模型默认跟随设置」解析默认模型，否则 3 条链接全流程
+    会在 run_note_task 的「请选择模型和提供者」上全部秒失败。"""
+
+    def _make_batch_task(self, prefix: str):
+        batch = batch_dao.create_batch(f"默认模型兜底_{prefix}", total=1, interval_min_ms=0, interval_max_ms=0)
+        rec, _, _ = task_dao.create_task(
+            task_id=f"dm_{prefix}_0", video_id=f"BV_dm_{prefix}", platform="bilibili",
+            video_url=f"https://www.bilibili.com/video/BV_dm_{prefix}",
+            params={"quality": "medium", "platform": "bilibili"}, dedupe=False,
+        )
+        batch_dao.attach_task(batch["id"], rec["task_id"], 1)
+        return batch, rec
+
+    def test_missing_model_resolved_to_default(self, monkeypatch):
+        import time as _time
+
+        from app.db import batch_dao as _bd  # noqa: F401
+        from app.services import capture_service
+
+        monkeypatch.setattr(
+            capture_service, "resolve_default_model",
+            lambda db=None: ("p-default", "test-model:free"),
+        )
+
+        import app.routers.note as note_router
+
+        original = note_router.run_note_task
+        captured = {}
+        try:
+            def fake_run(task_id, *a, **kw):
+                captured["task_id"] = task_id
+                captured["model_name"] = kw.get("model_name")
+                captured["provider_id"] = kw.get("provider_id")
+
+            note_router.run_note_task = fake_run
+            batch, rec = self._make_batch_task("r1")
+            runner = batch_runner.BatchRunner()
+            runner._submit(batch["id"], rec["task_id"])
+            deadline = _time.time() + 5
+            while _time.time() < deadline and "model_name" not in captured:
+                _time.sleep(0.05)
+            assert captured.get("provider_id") == "p-default", captured
+            assert captured.get("model_name") == "test-model:free", captured
+            assert captured.get("task_id") == rec["task_id"]
+        finally:
+            note_router.run_note_task = original
+
+    def test_no_provider_marks_failed_with_plain_message(self, monkeypatch):
+        import time as _time
+
+        from app.db.models.tasks import Task as TaskModel
+        from app.services import capture_service
+
+        def raise_no_provider(db=None):
+            from app.services.capture_service import CaptureError
+
+            raise CaptureError("后端还没有可用的模型供应商，请先在「模型供应商」页填写 API Key 并添加模型")
+
+        monkeypatch.setattr(capture_service, "resolve_default_model", raise_no_provider)
+
+        import app.routers.note as note_router
+
+        original = note_router.run_note_task
+
+        def must_not_run(*a, **kw):
+            raise AssertionError("解析默认模型失败后不应再提交任务")
+
+        note_router.run_note_task = must_not_run
+        try:
+            batch, rec = self._make_batch_task("r2")
+            runner = batch_runner.BatchRunner()
+            runner._submit(batch["id"], rec["task_id"])
+            deadline = _time.time() + 5
+            status = None
+            while _time.time() < deadline:
+                with task_dao._session() as db:
+                    row = db.query(TaskModel).filter(TaskModel.task_id == rec["task_id"]).first()
+                    status = row.status
+                if status == "FAILED":
+                    break
+                _time.sleep(0.05)
+            assert status == "FAILED", f"无可用供应商必须标 FAILED，实际 {status}"
+            with task_dao._session() as db:
+                row = db.query(TaskModel).filter(TaskModel.task_id == rec["task_id"]).first()
+                assert "模型供应商" in (row.error_message or "")
+        finally:
+            note_router.run_note_task = original

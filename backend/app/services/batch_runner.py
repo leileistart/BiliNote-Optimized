@@ -99,6 +99,30 @@ class BatchRunner:
             batch_dao.mark_task_skipped_existing(task_id)  # 状态独立，不让批次卡死
             return
 
+        # 模型兜底（D-14「模型默认跟随设置」）：粘贴批次 / 收藏夹批次不挑模型，
+        # 任务快照里没有 model_name/provider_id → 执行时按手机投递同一条规则
+        # 取「第一个已启用且填了 Key 的供应商下的第一个模型」。执行时解析而非
+        # 入队时写死，用户后配模型也能跑。
+        if not params.get("model_name") or not params.get("provider_id"):
+            try:
+                from app.services.capture_service import resolve_default_model
+
+                provider_id, model_name = resolve_default_model()
+                params["provider_id"] = provider_id
+                params["model_name"] = model_name
+                logger.info(f"批次任务使用默认模型 (task_id={task_id}, model={model_name})")
+            except Exception as e:
+                # 没有可用供应商：把人话写进任务失败信息，批次正常推进（失败隔离）
+                logger.warning(f"批次任务解析默认模型失败 (task_id={task_id}): {e}")
+                try:
+                    batch_dao.mark_task_failed_if_unfinished(
+                        task_id, f"{e}（批量任务不挑模型，自动使用「设置 → 模型供应商」里的默认模型）"
+                    )
+                    return
+                except Exception:
+                    logger.exception(f"兜底标记任务失败异常 (task_id={task_id})")
+                    return
+
         def _run() -> None:
             try:
                 from app.routers.note import run_note_task
