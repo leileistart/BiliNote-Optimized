@@ -458,6 +458,16 @@ def run_note_task(task_id: str, video_url: str, platform: str, quality: Download
                 video_url=video_url,
                 note_style_type=resolved_style_type,
                 note_depth=resolved_depth,
+                # FR-29：版本历史元信息（这版是按什么配置生成的，事后可复盘）
+                version_meta={
+                    "source": "generate",
+                    "model": model_name,
+                    "provider_id": provider_id,
+                    "note_style_type": resolved_style_type,
+                    "note_depth": resolved_depth,
+                    "format": list(_format or []),
+                    "extras": extras,
+                },
             )
             logger.info(f"笔记已写入笔记库 (document_id={document.get('document_id') if document else None})")
         except Exception as e:

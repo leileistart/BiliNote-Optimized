@@ -158,6 +158,7 @@ def upsert_document(
     note_style_type: Optional[str] = None,
     note_depth: Optional[str] = None,
     created_at: Optional[datetime] = None,
+    version_meta: Optional[dict] = None,
 ) -> Optional[dict]:
     """按 document_id 幂等写入笔记。已存在时更新正文与元信息，保留收藏/标签/合集。"""
     if not document_id:
@@ -220,6 +221,16 @@ def upsert_document(
         relations = _load_relations(db, [row.id])
         data = _doc_to_dict(row, relations, include_content=False)
         data["created"] = created
+
+        # FR-29：正文变化时记录版本历史（生成 / 重新生成 / 编辑都经由 content 写入）。
+        # 失败不影响主流程；与最新版内容相同则不刷版本号。
+        if content is not None:
+            try:
+                from app.db.version_dao import record_version
+
+                record_version(document_id, content, version_meta or {"source": "generate"})
+            except Exception as e:
+                logger.warning(f"记录版本历史失败（不影响主流程）: {e}")
         return data
 
 
@@ -229,6 +240,7 @@ def upsert_document_from_note(
     video_url: Optional[str] = None,
     note_style_type: Optional[str] = None,
     note_depth: Optional[str] = None,
+    version_meta: Optional[dict] = None,
 ) -> Optional[dict]:
     """把 NoteGenerator 产出的 NoteResult 写入笔记库。"""
     meta = getattr(note, "audio_meta", None)
@@ -253,6 +265,7 @@ def upsert_document_from_note(
         verbatim_status=verbatim.get("status") if isinstance(verbatim, dict) else None,
         note_style_type=note_style_type,
         note_depth=note_depth,
+        version_meta=version_meta,
     )
 
 
@@ -537,6 +550,18 @@ def update_document(
         return _doc_to_dict(row, relations, include_content=True)
 
 
+def set_document_content(document_id: str, content: str) -> bool:
+    """FR-29 回滚用：只写正文，不触发版本记录（activate_version 自己记）。"""
+    with _session() as db:
+        row = db.query(Document).filter(Document.document_id == document_id).first()
+        if not row:
+            return False
+        row.content = content
+        row.updated_at = _now()
+        db.commit()
+        return True
+
+
 def delete_document(document_id: str) -> bool:
     with _session() as db:
         row = db.query(Document).filter(Document.document_id == document_id).first()
@@ -546,6 +571,13 @@ def delete_document(document_id: str) -> bool:
         db.query(DocumentCollection).filter(DocumentCollection.document_id == row.id).delete()
         db.delete(row)
         db.commit()
+        # FR-29：级联删版本历史（失败不影响删除本身）
+        try:
+            from app.db.version_dao import delete_versions_of_document
+
+            delete_versions_of_document(document_id)
+        except Exception as e:
+            logger.warning(f"级联删除版本历史失败 document_id={document_id}: {e}")
         logger.info(f"笔记已从库中删除 (document_id={document_id})")
         return True
 

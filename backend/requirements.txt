@@ -45,3 +45,4 @@ av==14.2.0
 
 # 必须 <81：setuptools 81+ 已移除 pkg_resources，而 ctranslate2/faster-whisper 仍在使用，否则 import 报 No module named 'pkg_resources'
 setuptools<81
+python-docx

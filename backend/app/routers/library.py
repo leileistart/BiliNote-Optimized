@@ -244,3 +244,75 @@ def delete_collection(collection_id: int):
     except Exception as e:
         logger.exception(f"删除合集失败 (collection_id={collection_id})")
         return R.error(msg=f"删除合集失败：{e}", code=500)
+
+
+# ---------------- FR-29：版本历史 ----------------
+
+
+@router.get("/documents/{document_id}/versions")
+def list_document_versions(document_id: str):
+    """版本列表（不含正文）：version_no + 元信息 + 时间，倒序。"""
+    try:
+        from app.db import version_dao
+
+        return R.success({"items": version_dao.list_versions(document_id)})
+    except Exception as e:
+        logger.exception(f"获取版本列表失败 (document_id={document_id})")
+        return R.error(msg=f"获取版本列表失败：{e}", code=500)
+
+
+@router.get("/documents/{document_id}/versions/{version_no}")
+def get_document_version(document_id: str, version_no: int):
+    try:
+        from app.db import version_dao
+
+        version = version_dao.get_version(document_id, version_no)
+        if not version:
+            return R.error(msg="版本不存在", code=404)
+        return R.success(version)
+    except Exception as e:
+        logger.exception(f"获取版本失败 (document_id={document_id}, version_no={version_no})")
+        return R.error(msg=f"获取版本失败：{e}", code=500)
+
+
+@router.post("/documents/{document_id}/versions/{version_no}/activate")
+def activate_document_version(document_id: str, version_no: int):
+    """回滚：把旧版内容写为当前并新增一个版本（不删任何旧版）。"""
+    try:
+        from app.db import version_dao
+
+        result = version_dao.activate_version(document_id, version_no)
+        if not result:
+            return R.error(msg="版本不存在", code=404)
+        return R.success(result, msg=f"已回滚到 v{version_no}（存为 v{result.get('version_no')}）")
+    except Exception as e:
+        logger.exception(f"回滚版本失败 (document_id={document_id}, version_no={version_no})")
+        return R.error(msg=f"回滚失败：{e}", code=500)
+
+
+# ---------------- FR-28：Word 导出 ----------------
+
+
+@router.post("/export/docx")
+def export_document_docx(payload: dict):
+    """导出 Word：{document_id} → {file_path, missing_screenshots}。
+
+    文件写入 {数据目录}/exports/{标题}_{时间戳}.docx，前端拿路径用系统方式打开。
+    """
+    document_id = str((payload or {}).get("document_id") or "").strip()
+    if not document_id:
+        return R.error(msg="缺少 document_id", code=400)
+    try:
+        from app.db.document_dao import get_document
+        from app.services.export_docx import export_docx
+
+        document = get_document(document_id)
+        if not document:
+            return R.error(msg="笔记不存在", code=404)
+        result = export_docx(document)
+        return R.success(result, msg="Word 已导出")
+    except ImportError as e:
+        return R.error(msg=f"导出组件未就绪：{e}", code=500)
+    except Exception as e:
+        logger.exception(f"Word 导出失败 (document_id={document_id})")
+        return R.error(msg=f"导出失败：{e}", code=500)

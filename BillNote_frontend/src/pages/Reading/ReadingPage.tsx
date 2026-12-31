@@ -16,6 +16,11 @@ import { noteDepthLabel, noteStyleTypeLabel } from '@/constant/note'
 import { safeFileName } from '@/lib/utils'
 import { createMarkdownComponents, remarkOriginTimestamp } from '@/components/note/reading/markdown'
 import { prepareNoteMarkdown } from '@/components/note/reading/reading'
+import VersionHistorySheet from '@/components/note/VersionHistorySheet'
+import PushSheet from '@/components/note/PushSheet'
+import PosterSheet from '@/components/note/PosterSheet'
+import { exportDocx } from '@/services/versions'
+import { isDesktop, openExternalUrl } from '@/services/desktop'
 import { findOriginTimestamps, linkOriginTimestamps } from '@/lib/originTimestamp'
 import { openExternalUrl } from '@/services/desktop'
 import MarkmapEditor from '@/components/note/MarkmapComponent'
@@ -47,8 +52,10 @@ const fmtDuration = (sec?: number | null) => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
-const download = (filename: string, text: string) => {
-  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
+/** Word 导出里缺失的截图数 */
+const missingShots = (list?: string[]) => (Array.isArray(list) ? list.length : 0)
+
+const download = (filename: string, text: string) => {  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -236,6 +243,9 @@ const ReadingPage: FC = () => {
   const [firstPaint, setFirstPaint] = useState(true)
   const [transcriptOpen, setTranscriptOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [pushOpen, setPushOpen] = useState(false)
+  const [posterOpen, setPosterOpen] = useState(false)
   const [activePara, setActivePara] = useState(0)
 
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -382,6 +392,35 @@ const ReadingPage: FC = () => {
     if (!doc) return
     toggleFavorite(doc.id)
     setDoc({ ...doc, favorite: !doc.favorite })
+  }
+
+  /** FR-28：导出 Word（后端生成 .docx，桌面端用系统默认程序打开，Web 端复制路径） */
+  const handleExportWord = async () => {
+    if (!doc) return
+    try {
+      const result = await exportDocx(doc.id)
+      if (missingShots(result.missing_screenshots)) {
+        toast('部分截图缺失，已用文字占位', { icon: '⚠️' })
+      }
+      if (isDesktop) {
+        await openExternalUrl(result.file_path.replace(/\\/g, '/'))
+        toast.success('Word 已导出并打开')
+      } else {
+        await navigator.clipboard.writeText(result.file_path)
+        toast.success(`Word 已导出，路径已复制：${result.file_path}`)
+      }
+    } catch (err: any) {
+      toast.error(err?.msg || 'Word 导出失败')
+    }
+  }
+
+  /** 版本回滚成功后重新拉取正文 */
+  const handleRestored = () => {
+    getDocumentById(id)
+      .then(result => {
+        if (result) setDoc(result)
+      })
+      .catch(() => {})
   }
 
   const handleDelete = () => {
@@ -579,6 +618,34 @@ const ReadingPage: FC = () => {
           </button>
           <button
             type="button"
+            className="pb-btn pb-btn-outline pb-btn-sm"
+            onClick={handleExportWord}
+          >
+            Word
+          </button>
+          <button
+            type="button"
+            className="pb-btn pb-btn-outline pb-btn-sm"
+            onClick={() => setPushOpen(true)}
+          >
+            推送
+          </button>
+          <button
+            type="button"
+            className="pb-btn pb-btn-outline pb-btn-sm"
+            onClick={() => setPosterOpen(true)}
+          >
+            海报
+          </button>
+          <button
+            type="button"
+            className="pb-btn pb-btn-quiet pb-btn-sm"
+            onClick={() => setVersionsOpen(true)}
+          >
+            历史
+          </button>
+          <button
+            type="button"
             className="pb-btn pb-btn-quiet pb-btn-sm"
             onClick={() => setChatOpen(true)}
           >
@@ -758,6 +825,36 @@ const ReadingPage: FC = () => {
             />
           </div>
         </div>
+      )}
+
+      {/* 版本历史（FR-29）：对照 + 回滚 */}
+      {versionsOpen && (
+        <VersionHistorySheet
+          documentId={doc.id}
+          currentContent={doc.content || ''}
+          onClose={() => setVersionsOpen(false)}
+          onRestored={handleRestored}
+        />
+      )}
+
+      {/* 推送到外部（FR-30） */}
+      {pushOpen && (
+        <PushSheet
+          documentId={doc.id}
+          documentTitle={doc.title}
+          onClose={() => setPushOpen(false)}
+        />
+      )}
+
+      {/* 长图海报（FR-28） */}
+      {posterOpen && (
+        <PosterSheet
+          title={doc.title}
+          content={doc.content || ''}
+          platform={doc.platform}
+          videoUrl={doc.videoUrl}
+          onClose={() => setPosterOpen(false)}
+        />
       )}
     </div>
   )

@@ -15,6 +15,10 @@ from app.db.models.knowledge import KnowledgeConfig, KnowledgeExport  # noqa: F4
 from app.db.models.capture import CaptureToken  # noqa: F401
 # FR-21：生成预设表
 from app.db.models.presets import Preset  # noqa: F401
+# FR-29：笔记版本历史表
+from app.db.models.document_versions import DocumentVersion  # noqa: F401
+# FR-30：推送目标与推送流水
+from app.db.models.push import PushRecord, PushTarget  # noqa: F401
 from app.db.engine import get_engine, Base
 
 

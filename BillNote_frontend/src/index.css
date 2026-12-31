@@ -2316,3 +2316,59 @@ body {
   .pb-lib .lib-grid { grid-template-columns: 1fr; }
   .pb-gen .status-msg, .pb-gen .fail-sum .fr { max-width: 100%; white-space: normal; }
 }
+
+/* FR-29 版本历史抽屉：行式列表 + 双栏对照 */
+.pb-read .ver-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 4px; border-bottom: 1px solid var(--pb-line);
+}
+.pb-read .ver-row .ver-no {
+  flex: 0 0 auto; font: 500 12px/1 var(--pb-mono);
+  color: var(--pb-accent, var(--pb-fg));
+  border: 1px solid var(--pb-line); border-radius: 6px; padding: 5px 8px;
+}
+.pb-read .ver-row .ver-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--pb-fg); }
+.pb-read .ver-row .pb-btn { flex: 0 0 auto; }
+.pb-read .ver-compare {
+  display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 0;
+  margin-top: 14px; border: 1px solid var(--pb-line); border-radius: 10px;
+  max-height: 46vh; overflow: hidden;
+}
+.pb-read .ver-compare .ver-col { min-width: 0; overflow: auto; padding: 10px 12px; }
+.pb-read .ver-compare .col-head {
+  font: 500 12px/1.6 var(--pb-sans); color: var(--pb-muted);
+  border-bottom: 1px solid var(--pb-line); padding-bottom: 6px; margin-bottom: 8px;
+}
+.pb-read .ver-compare .ver-body { font-size: 13px; line-height: 1.7; color: var(--pb-fg); overflow-wrap: anywhere; }
+.pb-read .ver-compare .ver-body h1, .pb-read .ver-compare .ver-body h2, .pb-read .ver-compare .ver-body h3 { font-size: 14px; margin: 10px 0 6px; }
+.pb-read .ver-compare .ver-body p { margin: 6px 0; }
+.pb-read .ver-compare .spine { background: var(--pb-line); }
+
+/* FR-30 推送抽屉 */
+.pb-read .push-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 4px; border-bottom: 1px solid var(--pb-line);
+}
+.pb-read .push-row .ver-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--pb-fg); }
+.pb-read .push-record {
+  display: flex; justify-content: space-between; gap: 12px;
+  font: 400 12px/1.7 var(--pb-sans); color: var(--pb-muted);
+  padding: 4px 4px; border-bottom: 1px dashed var(--pb-line);
+}
+.pb-read .pb-ok { color: var(--pb-ok, #3a9e5f); }
+.pb-read .pb-err { color: var(--pb-err, #c04a3a); word-break: break-all; }
+
+/* FR-30 飞书接入向导 */
+.pb-set-presets .wizard { margin: 8px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7; color: var(--pb-fg-2, var(--pb-fg)); }
+.pb-set-presets .wizard code { background: var(--pb-bg-2, rgba(127,127,127,.12)); border-radius: 4px; padding: 1px 5px; font: 400 12px var(--pb-mono); }
+.preset-tag.warn { color: var(--pb-err, #c04a3a); border-color: var(--pb-err, #c04a3a); }
+
+/* FR-28 长图海报抽屉：选项行 + 要点勾选 + 等比预览 */
+.pb-read .poster-opts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 4px; }
+.pb-read .poster-points { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 10px; border-bottom: 1px solid var(--pb-line); }
+.pb-read .poster-points .chk-inline { font-size: 13px; color: var(--pb-fg-2, var(--pb-fg)); }
+.pb-read .poster-preview {
+  margin-top: 12px; overflow: hidden auto; max-height: 46vh;
+  border: 1px solid var(--pb-line); border-radius: 10px; background: var(--pb-bg, transparent);
+}
+.pb-read .poster-preview .poster-card { transform-origin: top left; }

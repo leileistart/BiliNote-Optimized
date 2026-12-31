@@ -1,0 +1,379 @@
+import { FC, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { formatDateTime } from '@/lib/workspace'
+import { openExternalUrl } from '@/services/desktop'
+import {
+  listTargets,
+  createTarget,
+  updateTarget,
+  deleteTarget,
+  testTarget,
+  listPushRecords,
+  type PushRecordItem,
+  type PushTarget,
+  type PushTargetType,
+} from '@/services/push'
+
+/**
+ * FR-30 · 推送与集成（设置 → 推送与集成）。
+ *
+ * 三种目标：飞书文档 / Notion / Flomo。
+ * 凭据只落本地库、永不回显——编辑时凭据输入框留空 = 不改；接口只回前 4 位摘要。
+ */
+
+const TYPE_META: Record<PushTargetType, { label: string; desc: string }> = {
+  feishu: { label: '飞书文档', desc: '每次推送在飞书云空间新建一篇 docx 文档' },
+  notion: { label: 'Notion', desc: '推送到 Notion 数据库（按 schema 映射）或指定页面下' },
+  flomo: { label: 'Flomo', desc: '走 Flomo「API 写入」Webhook，只送标题 + 要点' },
+}
+
+/** 每种类型的字段定义：secret=true 的进凭据（不回显），否则是普通配置 */
+interface FieldDef {
+  key: string
+  label: string
+  secret: boolean
+  placeholder?: string
+  optional?: boolean
+}
+
+const FIELDS: Record<PushTargetType, FieldDef[]> = {
+  feishu: [
+    { key: 'app_id', label: 'App ID', secret: false, placeholder: 'cli_a5xxxxxxxxxxxx' },
+    { key: 'app_secret', label: 'App Secret（凭据）', secret: true, placeholder: '留空 = 不修改' },
+    { key: 'folder_token', label: '云空间文件夹 token（可选）', secret: false, optional: true, placeholder: '留空 = 存在应用根目录' },
+  ],
+  notion: [
+    { key: 'database_id', label: 'Database ID 或 Page ID（二选一）', secret: false, optional: true, placeholder: '32 位串，取自链接' },
+    { key: 'integration_token', label: 'Integration Token（凭据）', secret: true, placeholder: 'ntn_xxx / secret_xxx；留空 = 不修改' },
+  ],
+  flomo: [
+    { key: 'webhook', label: 'Webhook 地址（凭据）', secret: true, placeholder: 'https://flomo.app/ok/xxxx；留空 = 不修改' },
+  ],
+}
+
+interface Draft {
+  id: number | null
+  type: PushTargetType
+  name: string
+  values: Record<string, string>
+}
+
+const emptyDraft = (type: PushTargetType = 'feishu'): Draft => ({
+  id: null,
+  type,
+  name: '',
+  values: {},
+})
+
+const PushPage: FC = () => {
+  const [targets, setTargets] = useState<PushTarget[]>([])
+  const [records, setRecords] = useState<PushRecordItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [testingId, setTestingId] = useState<number | null>(null)
+
+  const load = async () => {
+    try {
+      const [t, r] = await Promise.all([listTargets(), listPushRecords()])
+      setTargets(t)
+      setRecords(r)
+    } catch (error: any) {
+      toast.error(error?.msg || '加载推送目标失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const startEdit = (t: PushTarget) => {
+    const values: Record<string, string> = {}
+    for (const f of FIELDS[t.type]) {
+      if (!f.secret) values[f.key] = String((t.config || {})[f.key] ?? '')
+      // 凭据不回显，一律留空
+    }
+    setDraft({ id: t.id, type: t.type, name: t.name, values })
+  }
+
+  const saveDraft = async () => {
+    if (!draft) return
+    setSaving(true)
+    try {
+      const fields = FIELDS[draft.type]
+      const config: Record<string, any> = {}
+      const secret: Record<string, any> = {}
+      let missing: string[] = []
+      for (const f of fields) {
+        const value = (draft.values[f.key] || '').trim()
+        if (f.secret) {
+          // 编辑时留空 = 不改凭据；新建时必填
+          if (value) secret[f.key] = value
+          else if (draft.id === null && !f.optional) missing.push(f.label)
+        } else if (value || !f.optional) {
+          config[f.key] = value
+        }
+      }
+      if (!draft.name.trim()) {
+        toast.error('名称不能为空')
+        return
+      }
+      if (missing.length > 0) {
+        toast.error(`请填写：${missing.join('、')}`)
+        return
+      }
+      if (draft.id === null) {
+        await createTarget(draft.type, draft.name.trim(), config, secret)
+        toast.success('推送目标已保存')
+      } else {
+        // config 整体提交（含未改动的普通字段）；secret 只在填了才传
+        await updateTarget(draft.id, {
+          name: draft.name.trim(),
+          config,
+          ...(Object.keys(secret).length > 0 ? { secret } : {}),
+        })
+        toast.success('推送目标已更新')
+      }
+      setDraft(null)
+      await load()
+    } catch (error: any) {
+      toast.error(error?.msg || '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleTest = async (t: PushTarget) => {
+    setTestingId(t.id)
+    try {
+      await testTarget(t.id)
+      toast.success(`测试通过：已在${TYPE_META[t.type].label}里建了一条测试内容`)
+      await load()
+    } catch (error: any) {
+      const stage = error?.failure?.stage
+      const hint =
+        stage === 'auth'
+          ? '（凭据无效或没有授权）'
+          : stage === 'config'
+            ? '（配置不完整，检查 ID / token）'
+            : stage === 'network'
+              ? '（网络不通或超时）'
+              : ''
+      toast.error(`${error?.msg || '测试失败'}${hint}`)
+      await load()
+    } finally {
+      setTestingId(null)
+    }
+  }
+
+  const handleDelete = async (t: PushTarget) => {
+    if (!window.confirm(`删除推送目标「${t.name}」？其推送流水也会一并清除。`)) return
+    try {
+      await deleteTarget(t.id)
+      toast.success('已删除')
+      await load()
+    } catch (error: any) {
+      toast.error(error?.msg || '删除失败')
+    }
+  }
+
+  return (
+    <div className="pb-set-presets">
+      <div className="pb-set-block">
+        <div className="pb-set-head">
+          <div>
+            <h2 className="pb-title-m">推送与集成</h2>
+            <p className="pb-caption">
+              把整理好的笔记一键推到飞书 / Notion / Flomo。凭据只存在本机、永不回显；阅读页点「推送」即可使用。
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {(Object.keys(TYPE_META) as PushTargetType[]).map(type => (
+              <button
+                key={type}
+                type="button"
+                className="pb-btn pb-btn-outline pb-btn-sm"
+                onClick={() => setDraft(emptyDraft(type))}
+              >
+                ＋ 新增{TYPE_META[type].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 飞书接入向导（6 步） */}
+        <details className="fold-toggle" style={{ margin: '4px 0 12px' }}>
+          <summary>飞书接入向导（6 步 · 约 5 分钟）</summary>
+          <ol className="wizard">
+            <li>打开 <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openExternalUrl('https://open.feishu.cn/app').catch(() => window.open('https://open.feishu.cn/app', '_blank'))}>飞书开放平台 · 开发者后台</button>，点「创建企业自建应用」，起个名字（如「书童」）。</li>
+            <li>进入应用 → 「权限管理」，开通四个权限：<code>docx:document</code>（查看、管理文档）、<code>drive:drive</code>（查看、管理云空间文件）。</li>
+            <li>「安全设置」→ 重定向 URL 可留空；「版本管理与发布」→ 创建版本并发布（自建应用通常秒过）。</li>
+            <li>「凭证与基础信息」→ 复制 App ID 与 App Secret，填进下面表单。</li>
+            <li>（可选）想把文档存进指定文件夹：在飞书云空间建个文件夹，从链接末尾复制 folder_token 填进表单。</li>
+            <li>保存后点目标卡片上的「测试」——飞书里出现《书童推送测试》文档即接通。若报权限错误，把测试文档所在空间授权给应用，或检查第 2 步权限。</li>
+          </ol>
+        </details>
+
+        {loading ? (
+          <p className="pb-caption">正在加载…</p>
+        ) : targets.length === 0 ? (
+          <p className="pb-caption">还没有推送目标。点上面按钮新增一个。</p>
+        ) : (
+          <div className="preset-grid">
+            {targets.map(t => (
+              <div key={t.id} className="preset-card">
+                <div className="hd">
+                  <b>{t.name}</b>
+                  <span className="preset-tag">{TYPE_META[t.type]?.label || t.type}</span>
+                  {!t.enabled && <span className="preset-tag warn">已停用</span>}
+                </div>
+                <p className="meta pb-caption">
+                  {t.secret_configured ? '凭据已配置' : '凭据未配置'}
+                  {t.last_check_at ? ` · 上次验证 ${formatDateTime(t.last_check_at)}` : ' · 从未验证'}
+                </p>
+                {t.last_error && <p className="extras pb-caption" style={{ color: 'var(--pb-err, #c04a3a)' }}>上次出错：{t.last_error}</p>}
+                <div className="acts">
+                  <button
+                    type="button"
+                    className="pb-btn pb-btn-outline pb-btn-sm"
+                    disabled={testingId !== null}
+                    onClick={() => handleTest(t)}
+                  >
+                    {testingId === t.id ? '测试中…' : '测试'}
+                  </button>
+                  <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => startEdit(t)}>
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="pb-btn pb-btn-quiet pb-btn-sm"
+                    onClick={async () => {
+                      try {
+                        await updateTarget(t.id, { enabled: !t.enabled })
+                        await load()
+                      } catch (error: any) {
+                        toast.error(error?.msg || '操作失败')
+                      }
+                    }}
+                  >
+                    {t.enabled ? '停用' : '启用'}
+                  </button>
+                  <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => handleDelete(t)}>
+                    删除
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {records.length > 0 && (
+        <div className="pb-set-block">
+          <div className="pb-set-head">
+            <h2 className="pb-title-m">最近推送</h2>
+          </div>
+          {records.map(r => (
+            <div key={r.id} className="push-record">
+              <span className="pb-caption">{formatDateTime(r.created_at)}</span>
+              <span className="pb-caption" style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {r.document_id}
+              </span>
+              <span className={r.status === 'ok' ? 'pb-ok' : 'pb-err'}>
+                {r.status === 'ok' ? '成功' : `失败：${r.error || ''}`}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 新建 / 编辑弹窗 */}
+      {draft && (
+        <div className="pb-modal-scrim" role="dialog" aria-modal="true" aria-label="编辑推送目标">
+          <div className="pb-modal" onClick={e => e.stopPropagation()}>
+            <div className="pb-modal-head">
+              <h2>{draft.id ? '编辑推送目标' : `新增${TYPE_META[draft.type].label}`}</h2>
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setDraft(null)}>
+                取消
+              </button>
+            </div>
+            <div className="pb-modal-body">
+              {!draft.id && (
+                <div className="field">
+                  <label>类型</label>
+                  <div className="choice-grid two">
+                    {(Object.keys(TYPE_META) as PushTargetType[]).map(type => (
+                      <button
+                        key={type}
+                        type="button"
+                        className="choice"
+                        aria-pressed={draft.type === type}
+                        onClick={() => setDraft({ ...emptyDraft(type) })}
+                      >
+                        <div className="k">{TYPE_META[type].label}</div>
+                        <div className="d">{TYPE_META[type].desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="field">
+                <label htmlFor="push-name">名称（自己好认就行）</label>
+                <input
+                  id="push-name"
+                  value={draft.name}
+                  maxLength={30}
+                  onChange={e => setDraft({ ...draft, name: e.target.value })}
+                  placeholder="如：我的飞书"
+                />
+              </div>
+              {FIELDS[draft.type].map(f => (
+                <div className="field" key={f.key}>
+                  <label htmlFor={`push-${f.key}`}>{f.label}</label>
+                  <input
+                    id={`push-${f.key}`}
+                    type={f.secret ? 'password' : 'text'}
+                    value={draft.values[f.key] || ''}
+                    autoComplete="off"
+                    placeholder={
+                      f.secret && draft.id !== null ? '留空 = 不修改凭据' : f.placeholder
+                    }
+                    onChange={e => setDraft({ ...draft, values: { ...draft.values, [f.key]: e.target.value } })}
+                  />
+                </div>
+              ))}
+              {draft.type === 'notion' && (
+                <p className="pb-caption">
+                  需要先在 Notion 里建一个 Integration（ntn_ 开头的 token），并把目标数据库/页面「Connect」给这个 Integration，否则会报权限错误。
+                </p>
+              )}
+              {draft.type === 'flomo' && (
+                <p className="pb-caption">
+                  Flomo Pro 才有「API 写入」入口：Flomo 扩展插件 → API → 复制 Webhook 链接。只送标题与要点，超 2000 字自动截断。
+                </p>
+              )}
+            </div>
+            <div className="pb-modal-foot">
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setDraft(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="pb-btn pb-btn-solid pb-btn-sm"
+                disabled={saving || !draft.name.trim()}
+                onClick={saveDraft}
+              >
+                {saving ? '保存中…' : '保存'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default PushPage
