@@ -77,6 +77,12 @@ async def lifespan(app: FastAPI):
         logger.info("[startup 2/6] init_db() — 初始化 SQLite 数据库（建表 + 回填历史笔记）")
         init_db()
 
+        # FR-21：首次启动写入 4 个内置生成预设（幂等，按名字去重）
+        from app.db.preset_dao import seed_builtin_presets
+        _seeded = seed_builtin_presets()
+        if _seeded:
+            logger.info(f"           已写入 {_seeded} 个内置生成预设")
+
         logger.info("[startup 3/6] mark_interrupted_tasks() — 恢复重启前残留的任务")
         recovery = mark_interrupted_tasks()
         logger.info(

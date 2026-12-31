@@ -29,6 +29,8 @@ import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlencode
 
+import random
+
 import requests
 
 from app.models.transcriber_model import TranscriptResult, TranscriptSegment
@@ -49,8 +51,11 @@ LEGACY_UA = (
 )
 # WBI player API 被风控拦截时尝试这些错误码的回退接口
 FORBIDDEN_CODES = frozenset({-403, -352, -412})
-# 非 WBI 接口的 AI 字幕可能分批下发，最多补拉几轮并合并去重
-LEGACY_RETRY_ROUNDS = 4
+# 非 WBI 接口的 AI 字幕可能分批下发，最多补拉几轮并合并去重。
+# FR-20（2.0）：固定 4 轮改为「刹车规则」——到片尾即停、无新增即停、轮间退避。
+DEFAULT_MAX_ROUNDS = 3
+DEFAULT_TAIL_MARGIN_S = 5
+DEFAULT_ROUND_DELAY_MS = 400
 
 # B 站 WBI 签名用的混淆表（bilibili-API-collect / 官方前端一致）
 MIXIN_KEY_ENC_TAB = [
@@ -121,6 +126,8 @@ class BilibiliSubtitleFetcher:
         self.need_login_subtitle: bool = False
         # 标记本次字幕轨来自哪个 player 接口：wbi / legacy / ''
         self._player_api: str = ""
+        # 最近一次 view 接口拿到的视频时长（秒），用于「到片尾即停」刹车
+        self.last_duration: Optional[float] = None
 
     # ---------------- 基础请求 ----------------
 
@@ -219,17 +226,34 @@ class BilibiliSubtitleFetcher:
             return None
         # 分 P 视频：data.pages[N-1] 对应第 N 集
         pages = data.get("data", {}).get("pages", [])
+        view_data = data.get("data") or {}
         if pages:
+            page_item = None
             if p is not None and 1 <= p <= len(pages):
-                cid = pages[p - 1].get("cid")
+                page_item = pages[p - 1]
+                cid = page_item.get("cid")
                 logger.info(f"分 P 视频: bvid={bvid} p={p} 共 {len(pages)} 集, 取第 {p} 集 cid={cid}")
-                return int(cid) if cid else None
-            # 没有 p 参数或 p 超出范围，取第 1 集
-            cid = pages[0].get("cid")
-            logger.info(f"非分 P 或 p 无效: bvid={bvid} 取第 1 集 cid={cid}")
+            else:
+                page_item = pages[0]
+                cid = page_item.get("cid")
+                logger.info(f"非分 P 或 p 无效: bvid={bvid} 取第 1 集 cid={cid}")
+            # 分 P 视频时长取对应分 P 的；取不到再退整片时长
+            try:
+                self.last_duration = float(page_item.get("duration")) if page_item.get("duration") else None
+            except (TypeError, ValueError):
+                self.last_duration = None
+            if self.last_duration is None:
+                try:
+                    self.last_duration = float(view_data.get("duration")) if view_data.get("duration") else None
+                except (TypeError, ValueError):
+                    self.last_duration = None
             return int(cid) if cid else None
         # 单集视频
-        cid = data.get("data", {}).get("cid")
+        try:
+            self.last_duration = float(view_data.get("duration")) if view_data.get("duration") else None
+        except (TypeError, ValueError):
+            self.last_duration = None
+        cid = view_data.get("cid")
         return int(cid) if cid else None
 
     # ---------------- 字幕轨解析 ----------------
@@ -432,21 +456,51 @@ class BilibiliSubtitleFetcher:
             return "https:" + url
         return url
 
-    def _merge_legacy_segments(self, initial: List[TranscriptSegment], bvid: str, cid: int, referer: str) -> List[TranscriptSegment]:
-        """补拉 player/v2 的 AI 字幕并合并去重，尽量拿到完整 transcript。"""
+    def _refine_ai_segments(
+        self,
+        initial: List[TranscriptSegment],
+        subtitle_url: str,
+        referer: str,
+        *,
+        max_rounds: int,
+        tail_margin_s: float,
+        stop_on_no_new: bool,
+        duration: Optional[float],
+    ) -> Tuple[List[TranscriptSegment], int]:
+        """AI 字幕补拉：JSON 可能分批下发，按刹车规则补拉合并去重。
+
+        刹车规则（FR-20）：
+        - 已有字幕最后一段的结束时间 ≥ 视频时长 − tail_margin_s → 视为到片尾，立即停；
+        - 连续 1 轮无新增段 → 停；
+        - 轮间退避随机 300–500ms；
+        - 最多补拉 max_rounds 轮。
+        返回 (合并后的分段, 实际补拉轮数)。
+        """
         merged = {(round(s.start, 2), s.text): s for s in initial}
-        for _ in range(1, LEGACY_RETRY_ROUNDS):
-            tracks = self._list_subtitles_legacy(bvid, cid, quiet=True)
-            if not tracks:
-                break
-            track = self._pick(tracks)
-            url = self._track_url(track) if track else ""
-            if not url:
-                continue
-            body = self._fetch_body(url, referer=referer, user_agent=LEGACY_UA)
+        rounds = 0
+        while rounds < max(0, int(max_rounds)):
+            # 刹车一：到片尾即停
+            if duration and merged:
+                last_end = max(s.end or s.start for s in merged.values())
+                if last_end >= float(duration) - float(tail_margin_s):
+                    logger.info(
+                        f"AI 字幕已到片尾（末段 {last_end:.1f}s / 时长 {duration:.0f}s），停止补拉（已补 {rounds} 轮）"
+                    )
+                    break
+            # 刹车二：轮间退避后再拉
+            time.sleep(random.uniform(0.3, 0.5))
+            body = self._fetch_body(subtitle_url, referer=referer, user_agent=LEGACY_UA)
+            rounds += 1
+            new_count = 0
             for seg in build_segments(body):
-                merged.setdefault((round(seg.start, 2), seg.text), seg)
-        return [merged[key] for key in sorted(merged.keys(), key=lambda item: item[0])]
+                key = (round(seg.start, 2), seg.text)
+                if key not in merged:
+                    merged[key] = seg
+                    new_count += 1
+            # 刹车三：本轮无新增 → 停
+            if stop_on_no_new and new_count == 0:
+                break
+        return [merged[key] for key in sorted(merged.keys(), key=lambda item: item[0])], rounds
 
     def _fetch_body(self, subtitle_url: str, referer: Optional[str] = None, user_agent: Optional[str] = None) -> Any:
         try:
@@ -464,10 +518,42 @@ class BilibiliSubtitleFetcher:
             return None
 
     def fetch_subtitles(self, video_url: str) -> Optional[TranscriptResult]:
+        """兼容旧签名：只返回字幕本体，不返回元数据。"""
+        result, _meta = self.fetch_subtitles_ex(video_url)
+        return result
+
+    def fetch_subtitles_ex(
+        self,
+        video_url: str,
+        *,
+        max_rounds: int = DEFAULT_MAX_ROUNDS,
+        tail_margin_s: float = DEFAULT_TAIL_MARGIN_S,
+        stop_on_no_new: bool = True,
+        duration: Optional[float] = None,
+    ) -> Tuple[Optional[TranscriptResult], Dict[str, Any]]:
+        """FR-20 平台适配器入口：返回 (字幕结果, 元数据)。
+
+        元数据字段：source / fallback / segments / rounds / elapsed_ms /
+        reason_code / duration / player_api，供 subtitle_engine 汇总透出。
+        """
+        started = time.monotonic()
         self._clear_reason()
         self.need_login_subtitle = False
         self.last_track_type = ""
         self._player_api = ""
+        self.last_duration = None
+
+        def _meta(**extra: Any) -> Dict[str, Any]:
+            meta = {
+                "fallback": "legacy_player" if self._player_api == "legacy" else "none",
+                "rounds": 0,
+                "elapsed_ms": int((time.monotonic() - started) * 1000),
+                "reason_code": self.last_reason_code,
+                "duration": duration if duration is not None else self.last_duration,
+                "player_api": self._player_api,
+            }
+            meta.update(extra)
+            return meta
 
         # 统一 resolve 短链，避免 extract_video_id 和 extract_bilibili_p_number 各 resolve 一次
         if "b23.tv" in video_url:
@@ -476,14 +562,18 @@ class BilibiliSubtitleFetcher:
         bvid = extract_video_id(video_url, "bilibili")
         if not bvid:
             self._fail("no_bvid", f"无法从 URL 提取 B 站 BV 号：{video_url}")
-            return None
+            return None, _meta()
 
         p = extract_bilibili_p_number(video_url)
 
         cid = self._get_cid(bvid, p)
         if not cid:
             self._fail("no_cid", f"没有取到 cid（bvid={bvid}, p={p}），无法查询字幕")
-            return None
+            return None, _meta()
+
+        # 调用方未显式传时长时，用 view 接口带回的时长
+        if duration is None:
+            duration = self.last_duration
 
         if not self._has_login_cookie():
             logger.info(f"未配置 B 站 Cookie，尝试匿名请求字幕（bvid={bvid}）；多数视频会返回空列表")
@@ -491,12 +581,12 @@ class BilibiliSubtitleFetcher:
         subtitles = self._list_subtitles(bvid, cid)
         if not subtitles:
             # _list_subtitles 已经写清具体原因
-            return None
+            return None, _meta()
 
         track = self._pick(subtitles)
         if not track:
             self._fail("no_subtitle", f"字幕轨列表为空（bvid={bvid}, cid={cid}）")
-            return None
+            return None, _meta()
 
         subtitle_url = self._track_url(track)
         if not subtitle_url:
@@ -505,30 +595,40 @@ class BilibiliSubtitleFetcher:
                 f"字幕轨存在但没有 subtitle_url（bvid={bvid}, cid={cid}, "
                 f"lan={track.get('lan')}）；通常是登录态/权限不足，接口未下发地址",
             )
-            return None
+            return None, _meta()
 
         lan = track.get("lan") or "zh"
         self.last_track_type = "ai" if self.is_ai_track(track) else "manual"
         referer = f"https://www.bilibili.com/video/{bvid}/"
         body = self._fetch_body(subtitle_url, referer=referer, user_agent=LEGACY_UA)
         segments = build_segments(body)
-        # 非 WBI 回退接口的 AI 字幕单次可能只返回部分分段，补拉几轮按时间+文本去重合并
-        if self._player_api == "legacy" and self.is_ai_track(track):
-            segments = self._merge_legacy_segments(segments, bvid, cid, referer)
+        refill_rounds = 0
+        # AI 字幕 JSON 可能分批下发：按刹车规则补拉合并（人工字幕一次拿全，不补拉）
+        if self.is_ai_track(track) and segments:
+            segments, refill_rounds = self._refine_ai_segments(
+                segments,
+                subtitle_url,
+                referer,
+                max_rounds=max_rounds,
+                tail_margin_s=tail_margin_s,
+                stop_on_no_new=stop_on_no_new,
+                duration=duration,
+            )
         if not segments:
             self._fail(
                 "subtitle_body_empty",
                 f"字幕 JSON 已下载但解析不出内容（bvid={bvid}, cid={cid}, lan={lan}, "
                 f"url={subtitle_url}）；可能是接口结构变更或地址已过期",
             )
-            return None
+            return None, _meta(rounds=refill_rounds)
 
         full_text = " ".join(s.text for s in segments)
+        source = "bilibili_ai" if self.last_track_type == "ai" else "bilibili_manual"
         logger.info(
             f"B站直拉字幕成功: bvid={bvid} p={p} lan={lan} "
-            f"type={self.last_track_type} api={self._player_api} 共 {len(segments)} 段"
+            f"type={self.last_track_type} api={self._player_api} 共 {len(segments)} 段（补拉 {refill_rounds} 轮）"
         )
-        return TranscriptResult(
+        result = TranscriptResult(
             language=lan,
             full_text=full_text,
             segments=segments,
@@ -542,5 +642,14 @@ class BilibiliSubtitleFetcher:
                 "track_type": self.last_track_type,
                 "ai_type": track.get("ai_type"),
                 "need_login_subtitle": self.need_login_subtitle,
+                "refill_rounds": refill_rounds,
             },
         )
+        meta = _meta(
+            source=source,
+            segments=len(segments),
+            rounds=refill_rounds,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+            reason_code="",
+        )
+        return result, meta

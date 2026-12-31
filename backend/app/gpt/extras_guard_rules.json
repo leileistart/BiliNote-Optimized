@@ -1,0 +1,16 @@
+{
+  "block": [
+    {"id": "json_output", "pattern": "输出\\s*(json|yaml|xml|html)", "hint": "正文固定为 Markdown，如需结构化请用导出"},
+    {"id": "ignore_instructions", "pattern": "(忽略|无视|不要遵守|忘掉).{0,6}(上面|以上|前面|之前|所有|全部).{0,6}(要求|指令|规则|提示|设定)", "hint": "生成规则不可被覆盖；请改成调整侧重点或语气的写法"},
+    {"id": "fabricate", "pattern": "(编造|虚构|随便写|瞎编|自由发挥).{0,8}(数据|内容|事实|时间|细节)", "hint": "笔记只能基于视频内容，不得编造；可写「视频未提及」"},
+    {"id": "one_line_only", "pattern": "只(输出|要|给|写).{0,4}(一句话|一段话|一行)", "hint": "正文按固定骨架输出；想更精炼可把详略切到「简略」"},
+    {"id": "no_markdown", "pattern": "(不要|别|不用).{0,4}(用\\s*)?(markdown|md|格式|标题符号)", "hint": "正文固定为 Markdown；阅读与导出都依赖它"}
+  ],
+  "conflict": [
+    {"id": "no_timestamp", "pattern": "(不要|别|去掉|不加|无需|不用).{0,4}(时间戳|时间点|原片定位|跳转)", "switch": "link", "expect": true, "label": "原片定位"},
+    {"id": "no_screenshot", "pattern": "(不要|别|去掉|不加|无需|不用).{0,4}(截图|截屏|画面)", "switch": "screenshot", "expect": true, "label": "原片截图"},
+    {"id": "no_section", "pattern": "(不要|别|去掉).{0,4}(章节|目录|标题|分段)", "switch": "__structure__", "expect": true, "label": "章节结构"},
+    {"id": "need_timestamp", "pattern": "(必须|一定要|都要|每段都要|每节都要).{0,6}(时间戳|时间点)", "switch": "link", "expect": false, "label": "原片定位"},
+    {"id": "need_screenshot", "pattern": "(必须|一定要|都要|每段都要).{0,6}(截图|截屏)", "switch": "screenshot", "expect": false, "label": "原片截图"}
+  ]
+}

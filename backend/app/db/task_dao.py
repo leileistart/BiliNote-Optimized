@@ -105,6 +105,29 @@ def _load_params(row: Task) -> dict:
         return {}
 
 
+def merge_task_params(task_id: str, extra: dict) -> bool:
+    """把 extra 合并进任务 params_json（浅合并，键覆盖）。
+
+    FR-20/FR-21 用它把字幕元数据、extras 快照等运行期信息补进任务详情。
+    任务不存在或已结束仍可写（params 是静态快照，不影响状态机）。
+    任何异常由调用方兜底，不抛出。
+    """
+    if not task_id or not isinstance(extra, dict) or not extra:
+        return False
+    try:
+        with _session() as db:
+            row = db.query(Task).filter(Task.task_id == task_id).first()
+            if not row:
+                return False
+            params = _load_params(row)
+            params.update(extra)
+            row.params_json = json.dumps(params, ensure_ascii=False)
+            db.commit()
+            return True
+    except Exception:
+        return False
+
+
 def _to_dict(row: Task, include_params: bool = False, document_ids: Optional[set] = None) -> dict:
     from app.services.task_failure_copy import describe_task_error, resolve_task_phase
 

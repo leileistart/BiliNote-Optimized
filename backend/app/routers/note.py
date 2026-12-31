@@ -192,6 +192,28 @@ def _reset_task_caches(task_id: str) -> None:
     except OSError as exc:
         logger.warning(f"清理旧状态文件失败 {task_id}: {exc}")
     shutil.rmtree(root / "artifacts" / _safe_task_name(task_id), ignore_errors=True)
+    # FR-20：「从头重来」视为 fresh，连 24h 字幕缓存一并绕过（删除后本次会重新拉取）
+    _reset_subtitle_cache(task_id)
+
+
+def _reset_subtitle_cache(task_id: str) -> None:
+    """删除该任务对应视频的 24h 字幕缓存（fresh=True 语义）。"""
+    try:
+        record = task_dao.get_task(task_id, include_params=True)
+        if not record:
+            return
+        platform = str(record.get("platform") or "").strip().lower()
+        video_id = str(record.get("video_id") or "").strip()
+        if not platform or not video_id:
+            return
+        from app.downloaders.subtitle_engine import _cache_path
+
+        path = _cache_path(platform, video_id)
+        if path.exists():
+            path.unlink(missing_ok=True)
+            logger.info(f"已清除字幕缓存（fresh 重跑）：{path}")
+    except Exception as exc:
+        logger.warning(f"清除字幕缓存失败（不影响重试）task_id={task_id}: {exc}")
 
 
 # 终态阶段：失败时用它之前的 phase 判断「卡在哪一步」
@@ -251,7 +273,7 @@ def get_image_proxy_referer(url: str) -> Optional[str]:
     return None
 
 
-def _task_params_snapshot(data: VideoRequest) -> dict:
+def _task_params_snapshot(data: VideoRequest, extras_check_result=None) -> dict:
     """任务参数快照：只存生成所需参数，不包含任何 API Key / 字幕全文。
 
     重试接口直接回放这份快照；prefetched_transcript 不落库（体积大），
@@ -272,6 +294,17 @@ def _task_params_snapshot(data: VideoRequest) -> dict:
         "note_style_type": data.note_style_type,
         "note_depth": data.note_depth,
         "extras": data.extras,
+        # FR-21：extras 快照留痕（level / 命中的冲突与警告），事后可复盘
+        "extras_check": (
+            {
+                "level": extras_check_result.level,
+                "violations": extras_check_result.violations,
+                "conflicts": extras_check_result.conflicts,
+                "warnings": extras_check_result.warnings,
+            }
+            if extras_check_result
+            else None
+        ),
         "video_understanding": bool(data.video_understanding),
         "video_interval": data.video_interval or 0,
         "grid_size": list(data.grid_size or []),
@@ -570,6 +603,28 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
+    # FR-21：自定义要求红线——服务端二次校验为准（前端已提前拦截一次）。
+    # block → 422 EXTRAS_FORBIDDEN；warn（冲突/长句降级）→ 受理并写进 params 快照留痕。
+    extras_check_result = None
+    if data.extras and str(data.extras).strip():
+        from app.gpt.extras_guard import check_extras
+
+        extras_check_result = check_extras(
+            data.extras,
+            fmt=[f for f in (data.format or []) if f],
+            note_style_type="general",
+            note_depth=data.note_depth or "standard",
+        )
+        if extras_check_result.level == "block":
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "EXTRAS_FORBIDDEN",
+                    "message": "自定义要求包含不可执行的指令，请修改后再提交",
+                    "violations": extras_check_result.violations,
+                },
+            )
+
     try:
         # 就绪门禁：本地转写引擎（fast-whisper / mlx-whisper）必须等模型下载完才能跑视频，
         # 否则任务会卡在首次下载（慢 / OOM / 截断），用户只看到一个静默失败的任务。
@@ -639,7 +694,7 @@ def generate_note(data: VideoRequest, background_tasks: BackgroundTasks):
             video_id=video_id,
             platform=platform,
             video_url=data.video_url,
-            params=_task_params_snapshot(data),
+            params=_task_params_snapshot(data, extras_check_result),
             dedupe=not data.task_id,
         )
         task_id = record["task_id"]

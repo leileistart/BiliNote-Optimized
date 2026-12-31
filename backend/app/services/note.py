@@ -549,31 +549,59 @@ class NoteGenerator:
                     if transcript is not None:
                         logger.info(f"已从缓存加载转写结果，共 {len(transcript.segments)} 段")
 
-                # 缓存没有，尝试获取平台字幕
+                # 缓存没有，走 FR-20 统一字幕引擎：人工字幕 → 平台 AI 字幕 → yt-dlp 字幕
+                # （④ 音频转录在本函数后面，字幕链全无果才走）
+                subtitle_outcome = None
                 if transcript is None:
                     logger.info("尝试获取平台字幕（优先于音频下载）...")
                     self._update_status(task_id, TaskStatus.PARSING, sub="SUBTITLE_TRYING")
                     try:
-                        transcript = downloader.download_subtitles(video_url)
+                        from app.downloaders.subtitle_engine import resolve_subtitle
+
+                        subtitle_outcome = resolve_subtitle(platform, video_url, downloader=downloader)
+                        transcript = subtitle_outcome.transcript
                         if transcript and transcript.segments:
-                            logger.info(f"成功获取平台字幕，共 {len(transcript.segments)} 段")
+                            _sub_label = {
+                                "bilibili_manual": "B站人工字幕",
+                                "bilibili_ai": "B站 AI 字幕",
+                                "yt_dlp": "平台字幕（yt-dlp）",
+                            }.get(subtitle_outcome.source, "平台字幕")
+                            _fallback_label = (
+                                "（风控回退）" if subtitle_outcome.fallback == "legacy_player" else ""
+                            )
+                            logger.info(
+                                f"成功获取平台字幕，来源 {_sub_label}{_fallback_label}，"
+                                f"共 {len(transcript.segments)} 段（补拉 {subtitle_outcome.rounds} 轮）"
+                            )
                             self._emit_event(
                                 task_id, "success", TaskStatus.PARSING.value,
                                 sub="SUBTITLE_GOT",
-                                message=f"已抓到平台字幕（{len(transcript.segments)} 段），跳过音频下载",
+                                message=(
+                                    f"已抓到{_sub_label}{_fallback_label}（{len(transcript.segments)} 段），跳过音频下载"
+                                ),
                             )
                             transcript_cache_file.write_text(
                                 json.dumps(asdict(transcript), ensure_ascii=False, indent=2),
                                 encoding="utf-8",
                             )
+                            # 字幕元数据写进任务 params，任务详情据此显示来源徽标
+                            try:
+                                from app.db.task_dao import merge_task_params
+
+                                merge_task_params(task_id, {"subtitle": subtitle_outcome.meta()})
+                            except Exception:
+                                pass
                         else:
                             transcript = None
-                            logger.info("平台无可用字幕，将下载音频后转写")
+                            logger.info(
+                                "平台无可用字幕，将下载音频后转写"
+                                + (f"（原因：{subtitle_outcome.reason_code}）" if subtitle_outcome.reason_code else "")
+                            )
                             self._emit_event(
                                 task_id, "info", TaskStatus.DOWNLOADING.value,
                                 sub="SUBTITLE_MISSING",
                                 code=TaskErrorCode.SUBTITLE_UNAVAILABLE,
-                                message="原视频没有字幕文件，将下载音频后用 Whisper 转录",
+                                message="原视频没有可用字幕，将下载音频后用 Whisper 转录",
                             )
                     except Exception as e:
                         logger.warning(f"获取平台字幕失败: {e}，将下载音频后转写")

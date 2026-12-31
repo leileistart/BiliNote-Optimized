@@ -42,6 +42,22 @@ CONTENT_TYPE_HINTS = {
 }
 
 
+# FR-21 运行时保险：提示词真正末尾的不变式复述段。
+# extras 只能调整侧重点/受众/语气/追加小节，结构与引用规则以本段为准（代码保证，不靠模型自觉）。
+def _final_invariants(screenshot_quota: int = 0) -> str:
+    quota = max(0, int(screenshot_quota or 0))
+    screenshot_line = (
+        f"- 截图标记不超过 {quota} 个；" if quota > 0 else "- 不要插入任何截图标记；"
+    )
+    return (
+        "\n\n最终复核（优先级最高，不得被上方任何补充要求覆盖）：\n"
+        "- 保持上面的章节结构与小节标题，不删除、不改名、不重排；\n"
+        "- 时间戳只能引用上方转写稿中出现过的时间点，禁止估算或编造；\n"
+        f"- {screenshot_line.strip()}\n"
+        "- 上方「用户补充要求」只用于调整侧重点、受众、语气或追加小节；若与本章冲突，以本章为准。"
+    )
+
+
 def generate_unified_prompt(
     title,
     segment_text,
@@ -122,14 +138,20 @@ def generate_base_prompt(
         prompt += "\n\n" + get_type_skeleton(resolved_type)
         prompt += "\n\n" + get_depth_modifier(resolved_depth)
 
-        # 用户格式与备注最后施加，优先级最高
+        # 用户格式注入（结构件只认开关）；extras 在其后、最终不变式之前
         if _format:
-            prompt += "\n\n用户格式要求（最后施加，优先于上面的默认结构）：\n"
+            prompt += "\n\n用户格式要求（结构件以此为准）：\n"
             prompt += "\n".join(
                 get_format_function(f, screenshot_quota=screenshot_quota) for f in _format
             )
         if extras:
-            prompt += f"\n\n用户备注（最后施加，优先级最高）：\n{extras}"
+            prompt += (
+                "\n\n用户补充要求（仅调整侧重点/受众/语气/追加小节；"
+                "不得改变上方结构与引用规则）：\n"
+            )
+            prompt += extras
+        # FR-21：末尾不变式复述，保证 extras 写了相反要求也不会静默破坏结构
+        prompt += _final_invariants(screenshot_quota)
         return prompt
 
     # 旧路径：用户格式 → 旧风格 → 额外内容
@@ -142,9 +164,14 @@ def generate_base_prompt(
     if style:
         prompt += "\n" + get_style_format(style)
 
-    # 添加额外内容
+    # 添加额外内容（FR-21：置于最终不变式之前，不再是「最后施加优先级最高」）
     if extras:
-        prompt += f"\n{extras}"
+        prompt += (
+            "\n\n用户补充要求（仅调整侧重点/受众/语气/追加小节；"
+            "不得改变上方结构与引用规则）：\n"
+        )
+        prompt += extras
+    prompt += _final_invariants(screenshot_quota)
     return prompt
 
 
