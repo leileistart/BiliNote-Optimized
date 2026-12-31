@@ -61,6 +61,26 @@ REM --- 核心修改部分结束 ---
 REM 重命名生成的可执行文件为符合 Tauri 要求的名称
 move /Y BillNote_frontend\src-tauri\bin\PageboyBackend\PageboyBackend.exe BillNote_frontend\src-tauri\bin\PageboyBackend\PageboyBackend-%TARGET_TRIPLE%.exe
 
+REM FR-23: 独立打包 pageboy-mcp.exe（stdio 服务；只依赖 httpx + 标准库，不带后端依赖树）
+REM cli.client 也是独立模块，PyInstaller 会顺着 import 打进 cli 包；体积预算增量 ≤ 25MB
+echo 开始打包 pageboy-mcp.exe...
+pyinstaller ^
+  -y ^
+  --onefile ^
+  --name pageboy-mcp ^
+  --paths backend ^
+  --distpath BillNote_frontend\src-tauri\bin\mcp ^
+  --workpath backend\build_mcp ^
+  --specpath backend ^
+  --hidden-import httpx ^
+  backend\integrations\mcp_server.py
+if not exist BillNote_frontend\src-tauri\bin\mcp\pageboy-mcp.exe (
+  echo MCP 打包失败：未产出 pageboy-mcp.exe
+  exit /b 1
+)
+REM Tauri externalBin 约定：产物需带 target triple 后缀（与 PageboyBackend 同规则）
+move /Y BillNote_frontend\src-tauri\bin\mcp\pageboy-mcp.exe BillNote_frontend\src-tauri\bin\mcp\pageboy-mcp-%TARGET_TRIPLE%.exe
+
 echo PyInstaller 打包完成：
 dir BillNote_frontend\src-tauri\bin\PageboyBackend
 

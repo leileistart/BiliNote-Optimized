@@ -31,7 +31,8 @@
   },
   "bundle": {
     "externalBin": [
-      "bin/PageboyBackend/PageboyBackend"
+      "bin/PageboyBackend/PageboyBackend",
+      "bin/mcp/pageboy-mcp"
     ],
     "resources": {
     "bin/PageboyBackend/_internal":"_internal"

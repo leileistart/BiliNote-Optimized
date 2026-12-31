@@ -311,8 +311,49 @@ jobs:
             if ($chatResp.StatusCode -ne 200) { throw "问答索引冒烟失败：HTTP $($chatResp.StatusCode)" }
             $chatJson = $chatResp.Content | ConvertFrom-Json
             if ($chatJson.code -ne 0) { throw "问答索引冒烟失败：code=$($chatJson.code), msg=$($chatJson.msg)" }
-            "sidecar 冒烟测试通过（/api/sys_health + /api/chat/index 均正常）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            Write-Host "sidecar 冒烟测试通过（/api/sys_health + /api/chat/index 均正常）"
+
+            # ---- 2.0.0 新增门禁（§18.3 第 6/7/8/9 条，只加不减） ----
+
+            # 6. extras/check 冒烟：block 级必须带 violations
+            $extrasResp = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/extras/check" `
+              -Method Post -ContentType 'application/json' `
+              -Body '{"extras":"只输出一句话","format":["link"]}' -UseBasicParsing -TimeoutSec 10
+            $extrasJson = $extrasResp.Content | ConvertFrom-Json
+            if ($extrasJson.code -ne 0) { throw "extras 冒烟失败：code=$($extrasJson.code)" }
+            if ($extrasJson.data.level -ne 'block' -or -not $extrasJson.data.violations[0].id) {
+              throw "extras 冒烟失败：期望 level=block 且 violations[0].id 存在"
+            }
+
+            # 7. 预设冒烟：内置种子 ≥ 4 条
+            $presetsResp = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/presets" -UseBasicParsing -TimeoutSec 10
+            $presetsJson = $presetsResp.Content | ConvertFrom-Json
+            $presetCount = @($presetsJson.data.items).Count
+            if ($presetCount -lt 4) { throw "预设冒烟失败：内置预设不足 4 条（实际 $presetCount）" }
+
+            # 9. pageboy-mcp stdio 冒烟：initialize + tools/list ≥ 7 + list_tasks 非报错
+            $mcpExe = Get-ChildItem -Path 'BillNote_frontend/src-tauri/bin/mcp' -Filter 'pageboy-mcp-*.exe' | Select-Object -First 1
+            if (-not $mcpExe) { throw "MCP 冒烟失败：未找到 pageboy-mcp-*.exe（build.bat 打包步骤缺失）" }
+            $mcpLines = @(
+              '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+              '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}',
+              '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+            ) -join "`n"
+            $mcpOut = $mcpLines | & $mcpExe.FullName --api-base "http://127.0.0.1:$port" 2>$null
+            $mcpResponses = @($mcpOut | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } }) | Where-Object { $_ }
+            $initResp = $mcpResponses | Where-Object { $_.id -eq 1 }
+            if (-not $initResp -or -not $initResp.result) { throw "MCP 冒烟失败：initialize 无响应" }
+            $toolsResp = $mcpResponses | Where-Object { $_.id -eq 2 }
+            $toolCount = @($toolsResp.result.tools).Count
+            if ($toolCount -lt 7) { throw "MCP 冒烟失败：工具数 $toolCount < 7" }
+            $listResp = $mcpLines + '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tasks","arguments":{"limit":5}}}' | & $mcpExe.FullName --api-base "http://127.0.0.1:$port" 2>$null
+            $listJson = @($listResp | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } }) | Where-Object { $_.id -eq 3 }
+            if (-not $listJson -or $listJson.result.isError) { throw "MCP list_tasks 冒烟失败：调用报错" }
+
+            # 8. 新依赖冒烟：import docx + 最小生成（跑在 CI runner 的 python，不落发行包）
+            python -c "import docx; d = docx.Document(); d.add_heading('冒烟', level=1); d.add_paragraph('CI smoke'); import tempfile, os; p = os.path.join(tempfile.gettempdir(), 'smoke.docx'); d.save(p); os.remove(p); print('docx smoke ok')"
+
+            "sidecar 冒烟测试通过（sys_health + chat/index + extras + presets + mcp stdio≥7 + import docx）" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            Write-Host "sidecar 冒烟测试通过（2.0 门禁全绿）"
           } finally {
             if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
           }
