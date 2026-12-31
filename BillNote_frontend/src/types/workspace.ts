@@ -118,6 +118,8 @@ export interface WorkspaceDocument {
   verbatimFilePath?: string
   segments: NoteSegment[]
   tags: string[]
+  /** FR-25：所属合集（后端 document_collections 联表返回） */
+  collections?: Array<{ id: number; name: string }>
   source: DataSource
 }
 

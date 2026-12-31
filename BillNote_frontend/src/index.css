@@ -2062,7 +2062,181 @@ body {
   border-radius: var(--pb-r-xs); color: var(--pb-fg-2);
 }
 
-/* 封面与文字书封 */
+/* FR-21 · 预设行：预设下拉 + 说明 + 另存为预设 + 规则建议（D-14） */
+.pb-gen .preset-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: var(--pb-field); padding-top: 14px; border-top: 1px dashed var(--pb-line);
+}
+.pb-gen .preset-row > label { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); white-space: nowrap; }
+.pb-gen .preset-row select {
+  height: var(--pb-ctrl-h); padding: 0 12px; width: auto; min-width: 150px;
+  border: 1px solid var(--pb-control-line); border-radius: var(--pb-r-sm); background: var(--pb-surface);
+  font: 400 13px/1 var(--pb-sans); color: var(--pb-fg);
+}
+.pb-gen .preset-row select:focus-visible { border-color: var(--pb-ink); }
+.pb-gen .preset-desc { font: 400 12.5px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .reco-hint {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font: 400 12.5px/18px var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gen .reco-hint .reco-why { color: var(--pb-muted); }
+
+/* FR-21 · 自定义要求框 + 红线提示条 */
+.pb-gen .extras-box { margin-top: var(--pb-field); }
+.pb-gen .extras-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.pb-gen .extras-head label { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .extras-head .count { font: 400 11px/16px var(--pb-mono); color: var(--pb-muted); }
+.pb-gen .extras-head .count.near { color: var(--pb-warn); }
+.pb-gen .extras-box textarea {
+  width: 100%; min-height: 52px; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--pb-control-line); border-radius: var(--pb-r-sm); background: var(--pb-surface);
+  font: 400 13px/22px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-gen .extras-box textarea:focus-visible { border-color: var(--pb-ink); }
+.pb-gen .extras-note { margin: 8px 0 0; font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .extras-note b { font-weight: 500; color: var(--pb-fg-2); }
+.pb-gen .guard-bar {
+  margin-top: 10px; padding: 10px 12px; border-radius: var(--pb-r-sm);
+  font: 400 13px/20px var(--pb-sans); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.pb-gen .guard-bar.warn { border: 1px solid var(--pb-warn); background: var(--pb-warn-soft); color: var(--pb-warn); }
+.pb-gen .guard-bar.block { border: 1px solid var(--pb-danger); background: var(--pb-danger-soft); color: var(--pb-danger); }
+.pb-gen .guard-bar.info { border: 1px solid var(--pb-line); background: var(--pb-surface-2); color: var(--pb-fg-2); }
+.pb-gen .guard-bar .actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+/* FR-21 · 抽屉内当前预设条与输出项开关行 */
+.pb-gen .dufa-preset-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2);
+}
+.pb-gen .dufa-preset-bar .lb { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); }
+.pb-gen .dufa-preset-bar b { font: 500 14px/20px var(--pb-sans); color: var(--pb-fg); }
+.pb-gen .dufa-preset-bar .pb-btn { margin-left: auto; }
+.pb-gen .dufa-summary .dufa-sub {
+  font-style: normal; font-size: 11px; color: var(--pb-muted); margin-left: 4px;
+}
+.pb-gen .fmt-rows { border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm); }
+.pb-gen .fmt-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 10px 12px; cursor: pointer;
+}
+.pb-gen .fmt-row + .fmt-row { border-top: 1px solid var(--pb-line); }
+.pb-gen .fmt-row .fmt-text .k { display: block; font: 400 14px/20px var(--pb-sans); color: var(--pb-fg); }
+.pb-gen .fmt-row .fmt-text .d { display: block; font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); margin-top: 2px; }
+.pb-gen .fmt-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: 0 0 auto; margin: 0;
+  width: 34px; height: 20px; border-radius: 10px; border: 0; cursor: pointer;
+  background: var(--pb-surface-3, var(--pb-line-2)); position: relative; transition: background 0.15s;
+}
+.pb-gen .fmt-row input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--pb-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+.pb-gen .fmt-row input[type="checkbox"]:checked { background: var(--pb-ink); }
+.pb-gen .fmt-row input[type="checkbox"]:checked::after { transform: translateX(14px); }
+.pb-gen .fold-toggle {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font: 500 13px/20px var(--pb-sans); color: var(--pb-fg);
+}
+.pb-gen .switch-warn { color: var(--pb-warn); font-weight: 500; }
+
+/* FR-21 · 另存为预设小弹窗（复用 sheet 骨架，宽度收窄） */
+.pb-gen .sheet .panel.mini { width: min(460px, 94vw); left: auto; }
+.pb-gen .pb-save-summary {
+  margin-top: 14px; padding: 10px 12px; border: 1px solid var(--pb-line);
+  border-radius: var(--pb-r-sm); background: var(--pb-surface-2);
+}
+
+/* FR-25 · 合集：工具行下拉、卡片 chip、弹窗 */
+.pb-lib .coll-sel { width: auto; min-width: 104px; }
+.pb-lib .coll-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+/* 合集 chip 全局可用（笔记库卡片 + 阅读页标题行） */
+.coll-chip {
+  padding: 1px 8px; border: 1px solid var(--pb-line); border-radius: 999px;
+  background: var(--pb-surface-2); font: 400 11px/16px var(--pb-sans); color: var(--pb-fg-2);
+  cursor: pointer; white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis;
+}
+.coll-chip:hover { border-color: var(--pb-line-2); color: var(--pb-fg); }
+.pb-lib .lib-actions { flex-wrap: wrap; }
+
+/* 通用小弹窗（居中卡片 + 遮罩；读法抽屉沿用 .sheet 不变） */
+.pb-modal-scrim {
+  position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
+  background: rgba(35, 34, 30, 0.32); padding: 20px;
+}
+.pb-modal {
+  width: min(520px, 100%); max-height: min(640px, 86vh); display: flex; flex-direction: column;
+  background: var(--pb-surface); border: 1px solid var(--pb-line); border-radius: var(--pb-r-md);
+  box-shadow: var(--pb-shadow-float);
+}
+.pb-modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 20px 14px; border-bottom: 1px solid var(--pb-line);
+}
+.pb-modal-head h2 { margin: 0; font: 600 17px/24px var(--pb-serif); color: var(--pb-fg); }
+.pb-modal-body { padding: 16px 20px; overflow-y: auto; }
+.pb-modal-foot {
+  display: flex; justify-content: flex-end; gap: 10px;
+  padding: 12px 20px 16px; border-top: 1px solid var(--pb-line);
+}
+.coll-check-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.coll-check {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+}
+.coll-check:hover { border-color: var(--pb-line-2); }
+.coll-check span { font: 400 14px/20px var(--pb-sans); color: var(--pb-fg); }
+.coll-check i { font-style: normal; margin-left: auto; }
+.coll-inline-new { display: flex; gap: 8px; margin-bottom: 12px; }
+.coll-inline-new input {
+  flex: 1; height: var(--pb-ctrl-h); padding: 0 12px;
+  border: 1px solid var(--pb-control-line); border-radius: var(--pb-r-sm); background: var(--pb-surface);
+  font: 400 13px/1 var(--pb-sans); color: var(--pb-fg);
+}
+.coll-inline-new input:focus-visible { border-color: var(--pb-ink); }
+.coll-manage-list { display: flex; flex-direction: column; gap: 6px; }
+.coll-manage-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+}
+.coll-manage-row .name { font: 400 14px/20px var(--pb-sans); color: var(--pb-fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coll-manage-row i { font-style: normal; }
+.coll-manage-row input {
+  flex: 1; height: var(--pb-ctrl-h); padding: 0 10px;
+  border: 1px solid var(--pb-control-line); border-radius: var(--pb-r-sm); background: var(--pb-surface);
+  font: 400 13px/1 var(--pb-sans); color: var(--pb-fg);
+}
+.coll-manage-row .pb-btn { flex: 0 0 auto; }
+
+/* FR-21 · 设置页：生成预设管理 */
+.pb-set-presets .preset-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px;
+}
+.pb-set-presets .preset-card {
+  padding: 16px 18px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
+}
+.pb-set-presets .preset-card .hd { display: flex; align-items: center; gap: 8px; }
+.pb-set-presets .preset-card .hd b { font: 500 15px/22px var(--pb-sans); color: var(--pb-fg); }
+.pb-set-presets .preset-tag {
+  padding: 1px 7px; border: 1px solid var(--pb-line); border-radius: 999px;
+  font: 400 11px/16px var(--pb-sans); color: var(--pb-muted);
+}
+.pb-set-presets .preset-card .desc { margin: 6px 0 0; font: 400 13px/19px var(--pb-sans); color: var(--pb-fg-2); }
+.pb-set-presets .preset-card .meta { margin: 6px 0 0; }
+.pb-set-presets .preset-card .extras { margin: 6px 0 0; }
+.pb-set-presets .preset-card .acts { display: flex; gap: 8px; margin-top: 12px; }
+.chk-inline {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  font: 400 13px/20px var(--pb-sans); color: var(--pb-fg-2);
+}
+.chk-inline input { accent-color: var(--pb-ink); margin: 0; }
+@media (max-width: 900px) {
+  .pb-set-presets .preset-grid { grid-template-columns: 1fr; }
+}
+
+/* FR-25 · 封面与文字书封 */
 .ncv .pf {
   position: absolute; left: 8px; top: 8px; padding: 1px 7px; border-radius: var(--pb-r-xs);
   background: rgba(20, 19, 16, 0.62); color: #FAF8F2; font-size: 10px; letter-spacing: 0.06em;

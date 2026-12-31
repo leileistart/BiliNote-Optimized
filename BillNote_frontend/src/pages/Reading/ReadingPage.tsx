@@ -516,6 +516,17 @@ const ReadingPage: FC = () => {
               {doc.noteStyleType && <span>{noteStyleTypeLabel(doc.noteStyleType)}</span>}
               {doc.noteDepth && <span>{noteDepthLabel(doc.noteDepth)}</span>}
               <span>生成于 {formatDateTime(doc.createdAt)}</span>
+              {(doc.collections || []).map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="coll-chip"
+                  title="跳到笔记库并按此合集筛选"
+                  onClick={() => navigate(`/library?collection=${c.id}`)}
+                >
+                  {c.name}
+                </button>
+              ))}
             </div>
           </div>
         </div>

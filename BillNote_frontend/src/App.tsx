@@ -28,6 +28,7 @@ const DownloaderForm = lazy(() => import('@/components/Form/DownloaderForm/Form.
 const TranscriberPage = lazy(() => import('@/pages/SettingPage/transcriber.tsx'))
 const KnowledgePage = lazy(() => import('@/pages/SettingPage/Knowledge.tsx'))
 const MobileCapturePage = lazy(() => import('@/pages/SettingPage/MobileCapture.tsx'))
+const PresetsPage = lazy(() => import('@/pages/SettingPage/Presets.tsx'))
 const AgentPage = lazy(() => import('@/pages/SettingPage/Agent.tsx'))
 const BriefingPage = lazy(() => import('@/pages/BriefingPage'))
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'))
@@ -117,6 +118,7 @@ function App() {
                   <Route path=":id" element={<DownloaderForm />} />
                 </Route>
                 <Route path="transcriber" element={<TranscriberPage />} />
+                <Route path="presets" element={<PresetsPage />} />
                 <Route path="knowledge" element={<KnowledgePage />} />
                 <Route path="mobile-capture" element={<MobileCapturePage />} />
                 <Route path="agent" element={<AgentPage />} />

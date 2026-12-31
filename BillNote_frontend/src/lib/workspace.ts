@@ -373,6 +373,18 @@ export const normalizeDocument = (raw: any): WorkspaceDocument | null => {
     verbatimFilePath: firstString(raw.verbatim_file_path) || undefined,
     segments: normalizeSegments(raw),
     tags,
+    // FR-25：合集联表（[{id,name}]）；后端字段名就是 collections
+    collections: Array.isArray(raw.collections)
+      ? raw.collections
+          .map((c: any) =>
+            typeof c === 'object' && c !== null
+              ? { id: Number(c.id), name: firstString(c.name) || '' }
+              : null,
+          )
+          .filter((c: { id: number; name: string } | null): c is { id: number; name: string } =>
+            Boolean(c && c.id && c.name),
+          )
+      : undefined,
     source: 'server',
   }
 }

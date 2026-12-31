@@ -1,4 +1,13 @@
 import { FC, useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
+import {
+  createCollection,
+  deleteCollection,
+  listCollections,
+  setDocumentCollections,
+  updateCollection,
+  type LibraryCollection,
+} from '@/services/collection'
 import { useNavigate } from 'react-router-dom'
 import { useWorkspaceStore } from '@/store/workspaceStore'
 import { formatDateTime } from '@/lib/workspace'
@@ -58,23 +67,51 @@ const LibraryPage: FC = () => {
   const [filter, setFilter] = useState<FilterKey>('all')
   const [platform, setPlatform] = useState('all')
   const [sort, setSort] = useState<DocumentSort>('created_desc')
+  // FR-25：合集筛选与管理（不加侧栏，收在工具行下拉与弹窗里，D-12）
+  const [collections, setCollections] = useState<LibraryCollection[]>([])
+  const [collFilter, setCollFilter] = useState<string>('all')
+  const [assignDoc, setAssignDoc] = useState<WorkspaceDocument | null>(null)
+  const [assignIds, setAssignIds] = useState<number[]>([])
+  const [assignNewName, setAssignNewName] = useState('')
+  const [manageOpen, setManageOpen] = useState(false)
+  const [manageRename, setManageRename] = useState<{ id: number; name: string } | null>(null)
 
   useEffect(() => {
     refreshDocuments({ page: 1, pageSize: 100 })
   }, [refreshDocuments])
+
+  const loadCollections = async () => {
+    try {
+      setCollections(await listCollections())
+    } catch {
+      /* 合集加载失败不阻塞笔记列表 */
+    }
+  }
+
+  useEffect(() => {
+    loadCollections()
+  }, [])
 
   // 先按搜索与平台收窄，再算三态数量：切换「全部 / 星标 / 有原文」时数字不会跳来跳去
   const baseList = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
     return documents.filter(doc => {
       if (kw) {
-        const haystack = `${doc.title} ${doc.summary || ''} ${doc.tags.join(' ')}`.toLowerCase()
+        const haystack = `${doc.title} ${doc.summary || ''} ${doc.tags.join(' ')} ${(doc.collections || []).map(c => c.name).join(' ')}`.toLowerCase()
         if (!haystack.includes(kw)) return false
       }
       if (platform !== 'all' && doc.platform !== platform) return false
       return true
     })
   }, [documents, keyword, platform])
+
+  // 合集筛选：all=全部；none=未归类；数字=指定合集
+  const collVisible = useMemo(() => {
+    if (collFilter === 'all') return baseList
+    if (collFilter === 'none') return baseList.filter(d => (d.collections || []).length === 0)
+    const id = Number(collFilter)
+    return baseList.filter(d => (d.collections || []).some(c => c.id === id))
+  }, [baseList, collFilter])
 
   const counts = useMemo(
     () => ({
@@ -86,7 +123,7 @@ const LibraryPage: FC = () => {
   )
 
   const visible = useMemo(() => {
-    const items = baseList.filter(doc => {
+    const items = collVisible.filter(doc => {
       if (filter === 'star') return doc.favorite
       if (filter === 'verbatim') return hasVerbatimNote(doc)
       return true
@@ -101,7 +138,7 @@ const LibraryPage: FC = () => {
       if (sort === 'duration_asc') return (a.duration || 0) - (b.duration || 0)
       return time(b) - time(a)
     })
-  }, [baseList, filter, sort])
+  }, [collVisible, filter, sort])
 
   const isTimeSort = sort === 'created_desc' || sort === 'created_asc'
 
@@ -126,12 +163,13 @@ const LibraryPage: FC = () => {
     }
   }, [documents, documentsTotal])
 
-  const isFiltering = Boolean(keyword.trim()) || filter !== 'all' || platform !== 'all'
+  const isFiltering = Boolean(keyword.trim()) || filter !== 'all' || platform !== 'all' || collFilter !== 'all'
 
   const resetFilters = () => {
     setKeyword('')
     setFilter('all')
     setPlatform('all')
+    setCollFilter('all')
   }
 
   const renderCard = (doc: WorkspaceDocument) => {
@@ -156,7 +194,33 @@ const LibraryPage: FC = () => {
         </button>
         <div className="lib-actions">
           <span className="who">{formatDateTime(doc.createdAt).split(' ')[0]}</span>
+          {(doc.collections || []).length > 0 && (
+            <span className="coll-chips">
+              {doc.collections!.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="coll-chip"
+                  title={`筛选合集：${c.name}`}
+                  onClick={() => setCollFilter(String(c.id))}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </span>
+          )}
           <span className="act-group">
+            <button
+              type="button"
+              className="pb-btn pb-btn-quiet pb-btn-sm"
+              onClick={() => {
+                setAssignDoc(doc)
+                setAssignIds((doc.collections || []).map(c => c.id))
+                setAssignNewName('')
+              }}
+            >
+              归入合集…
+            </button>
             <button
               type="button"
               className="pb-btn pb-btn-quiet pb-btn-sm"
@@ -231,6 +295,32 @@ const LibraryPage: FC = () => {
           ))}
         </select>
         <select
+          className="sort coll-sel"
+          value={collFilter}
+          onChange={e => {
+            const v = e.target.value
+            if (v === '__new__' || v === '__manage__') {
+              setManageOpen(true)
+              return
+            }
+            setCollFilter(v)
+          }}
+          aria-label="按合集筛选"
+        >
+          <option value="all">合集：全部</option>
+          <option value="none">未归类</option>
+          {collections.map(c => (
+            <option key={c.id} value={String(c.id)}>
+              {c.name}（{c.document_count ?? 0}）
+            </option>
+          ))}
+          <option value="__sep__" disabled>
+            ————
+          </option>
+          <option value="__new__">＋ 新建合集…</option>
+          <option value="__manage__">管理合集…</option>
+        </select>
+        <select
           className="sort"
           value={sort}
           onChange={e => setSort(e.target.value as DocumentSort)}
@@ -295,6 +385,201 @@ const LibraryPage: FC = () => {
         ))
       ) : (
         <div className="lib-grid" style={{ marginTop: 20 }}>{visible.map(renderCard)}</div>
+      )}
+
+      {/* FR-25 · 归入合集弹窗：多选 + 内联新建 */}
+      {assignDoc && (
+        <div className="pb-modal-scrim" role="dialog" aria-modal="true" aria-label="归入合集" onClick={() => setAssignDoc(null)}>
+          <div className="pb-modal" onClick={e => e.stopPropagation()}>
+            <div className="pb-modal-head">
+              <h2>把《{assignDoc.title}》归入合集</h2>
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setAssignDoc(null)}>
+                取消
+              </button>
+            </div>
+            <div className="pb-modal-body">
+              {collections.length === 0 && (
+                <p className="pb-caption">还没有合集。在下面输入名字建一个，或先「完成」去工具行「管理合集…」。</p>
+              )}
+              <div className="coll-check-list">
+                {collections.map(c => (
+                  <label key={c.id} className="coll-check">
+                    <input
+                      type="checkbox"
+                      checked={assignIds.includes(c.id)}
+                      onChange={e => {
+                        setAssignIds(prev => (e.target.checked ? [...prev, c.id] : prev.filter(id => id !== c.id)))
+                      }}
+                    />
+                    <span>{c.name}</span>
+                    <i className="pb-caption">{c.document_count ?? 0} 篇</i>
+                  </label>
+                ))}
+              </div>
+              <div className="coll-inline-new">
+                <input
+                  value={assignNewName}
+                  onChange={e => setAssignNewName(e.target.value)}
+                  placeholder="新建合集，如：行业案例"
+                  maxLength={30}
+                />
+                <button
+                  type="button"
+                  className="pb-btn pb-btn-outline pb-btn-sm"
+                  disabled={!assignNewName.trim()}
+                  onClick={async () => {
+                    try {
+                      const created = await createCollection(assignNewName.trim())
+                      setAssignIds(prev => [...prev, created.id])
+                      setAssignNewName('')
+                      await loadCollections()
+                    } catch (error: any) {
+                      toast.error(error?.msg || error?.message || '新建失败')
+                    }
+                  }}
+                >
+                  新建并勾选
+                </button>
+              </div>
+            </div>
+            <div className="pb-modal-foot">
+              <button
+                type="button"
+                className="pb-btn pb-btn-solid pb-btn-sm"
+                onClick={async () => {
+                  try {
+                    await setDocumentCollections(assignDoc.id, assignIds)
+                    toast.success('已更新合集归属')
+                    setAssignDoc(null)
+                    await loadCollections()
+                    await refreshDocuments({ page: 1, pageSize: 100 })
+                  } catch (error: any) {
+                    toast.error(error?.msg || error?.message || '保存失败')
+                  }
+                }}
+              >
+                完成
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FR-25 · 管理合集弹窗：新建 / 重命名 / 删除（删除只解除归类，不删笔记） */}
+      {manageOpen && (
+        <div className="pb-modal-scrim" role="dialog" aria-modal="true" aria-label="管理合集" onClick={() => setManageOpen(false)}>
+          <div className="pb-modal" onClick={e => e.stopPropagation()}>
+            <div className="pb-modal-head">
+              <h2>管理合集</h2>
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setManageOpen(false)}>
+                关闭
+              </button>
+            </div>
+            <div className="pb-modal-body">
+              <div className="coll-inline-new">
+                <input
+                  value={assignNewName}
+                  onChange={e => setAssignNewName(e.target.value)}
+                  placeholder="新合集名称"
+                  maxLength={30}
+                  onKeyDown={async e => {
+                    if (e.key === 'Enter' && assignNewName.trim()) {
+                      try {
+                        await createCollection(assignNewName.trim())
+                        setAssignNewName('')
+                        await loadCollections()
+                      } catch (error: any) {
+                        toast.error(error?.msg || error?.message || '新建失败')
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pb-btn pb-btn-outline pb-btn-sm"
+                  disabled={!assignNewName.trim()}
+                  onClick={async () => {
+                    try {
+                      await createCollection(assignNewName.trim())
+                      setAssignNewName('')
+                      await loadCollections()
+                    } catch (error: any) {
+                      toast.error(error?.msg || error?.message || '新建失败')
+                    }
+                  }}
+                >
+                  ＋ 新建
+                </button>
+              </div>
+              <div className="coll-manage-list">
+                {collections.length === 0 && <p className="pb-caption">还没有合集。</p>}
+                {collections.map(c => (
+                  <div key={c.id} className="coll-manage-row">
+                    {manageRename?.id === c.id ? (
+                      <>
+                        <input
+                          value={manageRename.name}
+                          onChange={e => setManageRename({ id: c.id, name: e.target.value })}
+                          maxLength={30}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="pb-btn pb-btn-solid pb-btn-sm"
+                          disabled={!manageRename.name.trim()}
+                          onClick={async () => {
+                            try {
+                              await updateCollection(c.id, { name: manageRename.name.trim() })
+                              setManageRename(null)
+                              await loadCollections()
+                              await refreshDocuments({ page: 1, pageSize: 100 })
+                            } catch (error: any) {
+                              toast.error(error?.msg || error?.message || '重命名失败')
+                            }
+                          }}
+                        >
+                          保存
+                        </button>
+                        <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setManageRename(null)}>
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="name">{c.name}</span>
+                        <i className="pb-caption">{c.document_count ?? 0} 篇</i>
+                        <button
+                          type="button"
+                          className="pb-btn pb-btn-quiet pb-btn-sm"
+                          onClick={() => setManageRename({ id: c.id, name: c.name })}
+                        >
+                          重命名
+                        </button>
+                        <button
+                          type="button"
+                          className="pb-btn pb-btn-quiet pb-btn-sm"
+                          onClick={async () => {
+                            if (!window.confirm(`删除合集「${c.name}」？只解除归类，不删笔记。`)) return
+                            try {
+                              await deleteCollection(c.id)
+                              if (collFilter === String(c.id)) setCollFilter('all')
+                              await loadCollections()
+                              await refreshDocuments({ page: 1, pageSize: 100 })
+                            } catch (error: any) {
+                              toast.error(error?.msg || error?.message || '删除失败')
+                            }
+                          }}
+                        >
+                          删除
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
