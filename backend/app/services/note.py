@@ -2076,6 +2076,15 @@ class NoteGenerator:
                     )
                 markdown = gpt.summarize(source, on_chunk=on_chunk) if stream_enabled else gpt.summarize(source)
 
+            # 空内容守卫：模型返回空笔记不得静默记成功（2026-12-31 实机 bug：
+            # 免费思考型模型偶发 content 为空，管线没检查 → 0 字笔记标 SUCCESS）。
+            # 空内容 = 本次生成失败 → 抛错走 FAILED，用户可重试或换模型。
+            if not (markdown or "").strip():
+                raise RuntimeError(
+                    "模型返回了空笔记（常见于免费模型限流或思考型模型只输出思考链）："
+                    "请点「重试」再来一次，或到「设置 → 模型供应商」换个模型"
+                )
+
             flush_stream()
             markdown_cache_file.write_text(markdown, encoding="utf-8")
             logger.info(f"GPT 总结并缓存成功 ({markdown_cache_file})")
