@@ -1,7 +1,6 @@
 import { FC, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { formatDateTime } from '@/lib/workspace'
-import { openExternalUrl } from '@/services/desktop'
 import {
   listTargets,
   createTarget,
@@ -22,7 +21,7 @@ import {
  */
 
 const TYPE_META: Record<PushTargetType, { label: string; desc: string; badge?: string }> = {
-  feishu: { label: '飞书云文档', desc: '每次推送在飞书云空间新建一篇 docx 文档；需先在开放平台建一个自建应用（约 5 分钟，按向导 6 步）' },
+  feishu: { label: '飞书云文档', desc: '每次推送在飞书云空间新建一篇 docx 文档；需先在开放平台建一个自建应用（约 5 分钟，按页面上方 B 教程 8 步走）' },
   feishu_bot: { label: '飞书群消息', badge: '最简 · 30 秒', desc: '把笔记发到飞书群：只需粘贴群机器人 Webhook，不用去开放平台建应用' },
   notion: { label: 'Notion', desc: '推送到 Notion 数据库（按 schema 映射）或指定页面下' },
   flomo: { label: 'Flomo', desc: '走 Flomo「API 写入」Webhook，只送标题 + 要点' },
@@ -56,6 +55,15 @@ const FIELDS: Record<PushTargetType, FieldDef[]> = {
 }
 
 import { parseFeishuPaste } from '@/lib/pushPaste'
+import FeishuGuide from '@/components/setting/FeishuGuide'
+
+/** 弹窗里每个字段的「去哪找」小抄 */
+const FIELD_HINTS: Record<string, string> = {
+  app_id: '开放平台 → 你的应用 → 左侧「凭证与基础信息」，第一行就是 App ID（cli_ 开头）。',
+  app_secret: '同一页第二行 App Secret：点「显示」或「复制」，整段粘到上面「快捷粘贴」里能自动识别。',
+  folder_token:
+    '飞书云空间 → 打开目标文件夹 → 复制浏览器地址栏整条链接粘进来（自动截取）；并在该文件夹里「添加协作者」把应用加为「可编辑」。留空也能推，只是文档落在应用空间。',
+}
 
 interface Draft {
   id: number | null
@@ -258,31 +266,8 @@ const PushPage: FC = () => {
           </div>
         </div>
 
-        {/* 两条路：30 秒群消息 / 5 分钟云文档 */}
-        <details className="fold-toggle" style={{ margin: '4px 0 12px' }} open>
-          <summary>飞书怎么接？两条路（推荐先用 30 秒的群消息）</summary>
-          <ol className="wizard">
-            <li>
-              <b>飞书群消息（30 秒 · 最简）</b>：飞书里拉一个只有自己的群（当私人收件箱）→ 群设置 → 群机器人 → 添加机器人 → 自定义机器人 → 复制 Webhook 地址 → 点上方「＋ 新增飞书群消息」粘贴保存。推送的是一条消息（标题 + 要点 + 来源链接），<b>不建云文档</b>。
-            </li>
-            <li>
-              <b>飞书云文档（约 5 分钟 · 产出是一篇文档）</b>：需要到飞书开放平台建一个自建应用（一次配好、长期复用），按下面「自建应用向导」操作；全程只要粘贴一次——把凭证页里的 App ID 和 App Secret 整段复制进表单的「快捷粘贴」区即可，不用自己找。
-            </li>
-          </ol>
-        </details>
-
-        {/* 飞书云文档 · 自建应用向导（6 步） */}
-        <details className="fold-toggle" style={{ margin: '4px 0 12px' }}>
-          <summary>飞书云文档 · 自建应用向导（6 步 · 约 5 分钟，只需做一次）</summary>
-          <ol className="wizard">
-            <li>打开 <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openExternalUrl('https://open.feishu.cn/app').catch(() => window.open('https://open.feishu.cn/app', '_blank'))}>飞书开放平台 · 开发者后台</button>，点「创建企业自建应用」，起个名字（如「书童」）。</li>
-            <li>进入应用 → 「权限管理」，开通两个权限：<code>docx:document</code>（查看、管理文档）、<code>drive:drive</code>（查看、管理云空间文件）。没开 <code>drive:drive</code> 的话，文档会落在应用空间、进不了你指定的文件夹。</li>
-            <li>「安全设置」→ 重定向 URL 可留空；「版本管理与发布」→ 创建版本并发布（自建应用通常秒过）。改过权限后必须再发一次新版本才生效。</li>
-            <li>「凭证与基础信息」→ 复制 App ID 与 App Secret，填进下面表单。</li>
-            <li>（可选）想把文档存进指定文件夹：在飞书云空间建个文件夹，把浏览器地址栏的整条链接粘进表单即可（会自动截取 token）。</li>
-            <li>保存后点目标卡片上的「测试」——飞书里出现《书童推送测试》文档即接通；若提示"没出现在指定文件夹里"，按第 2 步核对权限并重新发布版本。</li>
-          </ol>
-        </details>
+        {/* 两条路：30 秒群消息 / 5 分钟云文档（详细分步教程） */}
+        <FeishuGuide />
 
         {loading ? (
           <p className="pb-caption">正在加载…</p>
@@ -412,7 +397,7 @@ const PushPage: FC = () => {
                     rows={2}
                     value={smartText}
                     autoComplete="off"
-                    placeholder="把开放平台「凭证与基础信息」页上的 App ID 和 App Secret 一起复制，粘贴到这里；有文件夹链接也可以一起粘"
+                    placeholder="把开放平台「凭证与基础信息」页的 App ID 和 App Secret 一起粘贴进来"
                     onChange={e => handleSmartPaste(e.target.value)}
                   />
                   {smartHint && <p className="pb-caption">{smartHint}</p>}
@@ -431,16 +416,23 @@ const PushPage: FC = () => {
                     }
                     onChange={e => setDraft({ ...draft, values: { ...draft.values, [f.key]: e.target.value } })}
                   />
-                  {f.key === 'folder_token' && (
-                    <p className="pb-caption">没填也能推，但文档会落在应用空间（在飞书里不好找）；建议粘贴目标文件夹的整条链接。</p>
-                  )}
+                  {FIELD_HINTS[f.key] && <p className="pb-caption">{FIELD_HINTS[f.key]}</p>}
                 </div>
               ))}
               {draft.type === 'feishu_bot' && (
-                <p className="pb-caption">
-                  30 秒接入：飞书群 → 右上角 ··· → 群机器人 → 添加机器人 → 自定义机器人 → 复制 Webhook 地址粘贴到上面。
-                  若机器人设了安全规则：把「书童」加进自定义关键词，并关闭签名校验。
-                </p>
+                <div className="pb-caption" style={{ lineHeight: 1.7 }}>
+                  30 秒接入，按顺序做：
+                  <br />
+                  ① 飞书里建一个只有自己的群（右上角「＋」→「发起群聊」→ 选自己 → 确定）；
+                  <br />
+                  ② 进群 → 右上角「···」→「群机器人」→「添加机器人」→「自定义机器人」；
+                  <br />
+                  ③ 复制给出的 Webhook 地址（<code>https://open.feishu.cn/open-apis/bot/v2/hook/…</code>）粘到上面；
+                  <br />
+                  ④ 安全设置选「自定义关键词」并填「书童」，不要开「签名校验」和「IP 白名单」。
+                  <br />
+                  详细版看页面顶部「飞书怎么接 → A · 飞书群消息」。
+                </div>
               )}
               {draft.type === 'notion' && (
                 <p className="pb-caption">

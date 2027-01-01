@@ -2459,3 +2459,55 @@ body {
 .batch-pl-row.invalid { opacity: .55; }
 .batch-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0 4px; position: sticky; bottom: 0; background: inherit; }
 .long-ack { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+
+/* 2027-01 飞书接入教程（设置 → 推送与集成）：两条路 tab + 分步卡片 + 常见卡点表 */
+.pb-fguide {
+  margin: 4px 0 16px; padding: 16px 18px;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-md);
+  background: var(--pb-surface);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.pb-fguide-head { display: flex; flex-direction: column; gap: 10px; }
+.pb-fguide-head h3 { margin: 0; font: 600 15px/22px var(--pb-serif); color: var(--pb-fg); }
+.pb-fguide-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.pb-fguide-tab {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+  border: 1px solid var(--pb-line); border-radius: 999px; background: var(--pb-surface-2);
+  font: 500 13px/18px var(--pb-sans); color: var(--pb-fg-2); cursor: pointer;
+}
+.pb-fguide-tab:hover { border-color: var(--pb-line-2); }
+.pb-fguide-tab.on { border-color: var(--pb-ink); color: var(--pb-fg); background: var(--pb-surface); font-weight: 600; }
+.pb-gtag { font: 400 11px/16px var(--pb-sans); color: var(--pb-muted); }
+.pb-fguide-tab.on .pb-gtag { color: var(--pb-ink); }
+.pb-fguide-body { display: flex; flex-direction: column; gap: 10px; }
+.pb-glead { margin: 0; font: 400 13px/1.75 var(--pb-sans); color: var(--pb-fg-2); }
+.pb-gsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pb-gstep {
+  padding: 12px 14px; border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface-2);
+}
+.pb-gstep-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font: 600 13.5px/20px var(--pb-sans); color: var(--pb-fg); }
+.pb-gstep-n {
+  flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--pb-ink); color: var(--pb-ink-fg);
+  font: 600 11px/1 var(--pb-sans);
+}
+.pb-gstep-b { display: flex; flex-direction: column; gap: 5px; font: 400 13px/1.75 var(--pb-sans); color: var(--pb-fg-2); }
+.pb-gstep-b p { margin: 0; }
+.pb-gstep-b code, .pb-fguide code {
+  background: var(--pb-bg-2, rgba(127,127,127,.12)); border-radius: 4px; padding: 1px 5px;
+  font: 400 12px var(--pb-mono);
+}
+.pb-gnote { color: var(--pb-muted); font-size: 12px; line-height: 1.7; }
+.pb-gchecks { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pb-gchecks li { display: block; }
+.pb-gchecks li .pb-btn { margin-left: 6px; }
+.pb-fguide .pb-btn { vertical-align: middle; }
+.pb-gfaq { margin-top: 2px; border-top: 1px dashed var(--pb-line); padding-top: 10px; }
+.pb-gfaq summary { cursor: pointer; font: 500 13px/20px var(--pb-sans); color: var(--pb-fg); }
+.pb-gfaq-grid {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 6px 16px;
+  margin-top: 10px; font: 400 12.5px/1.7 var(--pb-sans); color: var(--pb-fg-2);
+}
+.pb-gfaq-h { font-weight: 600; color: var(--pb-fg); border-bottom: 1px solid var(--pb-line); padding-bottom: 4px; }
+.pb-gfaq-grid > div { padding-top: 2px; }
