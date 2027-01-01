@@ -175,19 +175,45 @@ def _feishu_headers(token: str) -> dict:
     return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
 
+_FOLDER_URL_RE = re.compile(r"/folder/([A-Za-z0-9]+)")
+_FOLDER_TOKEN_RE = re.compile(r"^[A-Za-z0-9]{10,64}$")
+
+
+def normalize_feishu_folder_token(raw: Any) -> str:
+    """把用户填的文件夹值归一化成纯 token。
+
+    2027-01-01 实机：用户常整条链接粘进来（https://xxx.feishu.cn/drive/folder/<token>?from=...）。
+    支持：整条链接 / 带 query 的链接 / 纯 token；截不出来返回 ""。
+    """
+    value = str(raw or "").strip()
+    if not value:
+        return ""
+    m = _FOLDER_URL_RE.search(value)
+    if m:
+        return m.group(1)
+    token = value.split("?")[0].split("#")[0].strip().strip("/")
+    return token if _FOLDER_TOKEN_RE.match(token) else ""
+
+
 def feishu_create_document(target_id: int, config: dict, secret: dict, title: str) -> str:
-    """在 folder_token 下建文档，返回 document_id。缺协作者权限会 403。"""
-    folder_token = config.get("folder_token") or ""
-    if not folder_token:
-        raise PushError(stage="config", human_msg="缺少 folder_token：请按向导第 5 步从文件夹链接里复制")
+    """在 folder_token 下建文档，返回 document_id。
+
+    2027-01-01 实机关键结论：飞书 POST /docx/v1/documents 的 folder_token 必须放
+    JSON **body**；放 query 参数时飞书返回 code=0 但静默把文档建到应用空间
+    （既不报错也不落文件夹）——这正是"推送成功但文件夹里看不到"的根因。
+    folder_token 留空 = 建在应用根目录（合法用法）。
+    """
+    folder_token = normalize_feishu_folder_token(config.get("folder_token"))
     token = feishu_tenant_token(target_id, config, secret)
     host = _feishu_host(config)
+    body: Dict[str, Any] = {"title": title}
+    if folder_token:
+        body["folder_token"] = folder_token
     try:
         resp = requests.post(
             f"{host}/open-apis/docx/v1/documents",
-            params={"folder_token": folder_token},
             headers=_feishu_headers(token),
-            json={"title": title},
+            json=body,
             timeout=TIMEOUT_S,
         )
     except Exception as exc:
@@ -350,18 +376,76 @@ def _feishu_send_batch(host: str, token: str, document_id: str, blocks: List[dic
         )
 
 
+def feishu_document_in_folder(target_id: int, config: dict, secret: dict, document_id: str) -> Optional[bool]:
+    """推送后回读校验：文档是否真的落在目标文件夹里。
+
+    返回 True=在文件夹里；False=不在；None=无法判断（没填 folder_token /
+    应用缺 drive:drive 权限 / 网络异常）。校验只是保险，失败不影响"文档已建"的事实。
+    """
+    folder_token = normalize_feishu_folder_token(config.get("folder_token"))
+    if not folder_token or not document_id:
+        return None
+    try:
+        token = feishu_tenant_token(target_id, config, secret)
+    except PushError:
+        return None
+    host = _feishu_host(config)
+    page_token = ""
+    for _ in range(10):
+        params: Dict[str, Any] = {"folder_token": folder_token, "page_size": 50}
+        if page_token:
+            params["page_token"] = page_token
+        try:
+            resp = requests.get(
+                f"{host}/open-apis/drive/v1/files",
+                params=params,
+                headers=_feishu_headers(token),
+                timeout=TIMEOUT_S,
+            )
+            payload = resp.json()
+        except Exception:
+            return None
+        if payload.get("code") != 0:
+            # 典型：缺 drive:drive 权限（99991672）→ 不做结论
+            return None
+        data = payload.get("data") or {}
+        if any((f.get("token") or "") == document_id for f in (data.get("files") or [])):
+            return True
+        if not data.get("has_more"):
+            return False
+        page_token = data.get("next_page_token") or data.get("page_token") or ""
+        if not page_token:
+            return False
+    return False
+
+
 def feishu_push(target_id: int, config: dict, secret: dict, title: str, content_md: str) -> dict:
-    """完整链路：建文档 → 写正文 → 返回 {external_id, external_url, degraded}。"""
+    """完整链路：建文档 → 写正文 →（填了 folder_token 时）回读校验落位。"""
+    folder_token = normalize_feishu_folder_token(config.get("folder_token"))
     document_id = feishu_create_document(target_id, config, secret, title)
     result = feishu_write_blocks(target_id, config, secret, document_id, content_md)
     # 文档链接（无需额外接口）：/docx/{document_id}
     host = _feishu_host(config)
     web_host = "https://www.feishu.cn" if "feishu.cn" in host else "https://www.larksuite.com"
-    return {
+    out: Dict[str, Any] = {
         "external_id": document_id,
         "external_url": f"{web_host}/docx/{document_id}",
         "degraded": result.get("degraded", False),
     }
+    if folder_token:
+        in_folder = feishu_document_in_folder(target_id, config, secret, document_id)
+        # 新建后列表可能有秒级延迟：不在时再等 1 秒复核一次
+        if in_folder is False:
+            time.sleep(1.0)
+            in_folder = feishu_document_in_folder(target_id, config, secret, document_id)
+        if in_folder is not None:
+            out["in_folder"] = in_folder
+        if in_folder is False:
+            out["warning"] = (
+                "文档已创建，但没有出现在指定文件夹里（落到应用空间了）。"
+                "请确认应用已开通 drive:drive 权限并发布新版本。"
+            )
+    return out
 
 
 # ---------------- Notion ----------------

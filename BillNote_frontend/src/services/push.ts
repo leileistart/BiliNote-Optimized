@@ -85,7 +85,13 @@ export const testTarget = async (id: number): Promise<Record<string, any>> => {
 export const pushDocument = async (
   documentId: string,
   targetId: number,
-): Promise<{ external_id?: string; external_url?: string; target_type?: string }> => {
+): Promise<{
+  external_id?: string
+  external_url?: string
+  target_type?: string
+  in_folder?: boolean | null
+  warning?: string
+}> => {
   return unwrap(
     await request.post(`/push/documents/${documentId}`, { target_id: targetId }, { suppressToast: true }),
   )

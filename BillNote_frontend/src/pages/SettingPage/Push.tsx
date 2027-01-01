@@ -40,7 +40,7 @@ const FIELDS: Record<PushTargetType, FieldDef[]> = {
   feishu: [
     { key: 'app_id', label: 'App ID', secret: false, placeholder: 'cli_a5xxxxxxxxxxxx' },
     { key: 'app_secret', label: 'App Secret（凭据）', secret: true, placeholder: '留空 = 不修改' },
-    { key: 'folder_token', label: '云空间文件夹 token（可选）', secret: false, optional: true, placeholder: '留空 = 存在应用根目录' },
+    { key: 'folder_token', label: '云空间文件夹（可选）', secret: false, optional: true, placeholder: '粘贴文件夹链接，或只填 token；留空 = 应用根目录' },
   ],
   notion: [
     { key: 'database_id', label: 'Database ID 或 Page ID（二选一）', secret: false, optional: true, placeholder: '32 位串，取自链接' },
@@ -149,8 +149,12 @@ const PushPage: FC = () => {
   const handleTest = async (t: PushTarget) => {
     setTestingId(t.id)
     try {
-      await testTarget(t.id)
-      toast.success(`测试通过：已在${TYPE_META[t.type].label}里建了一条测试内容`)
+      const res = await testTarget(t.id)
+      if (res?.warning) {
+        toast(res.warning, { icon: '⚠️', duration: 6000 })
+      } else {
+        toast.success(`测试通过：已在${TYPE_META[t.type].label}里建了一条测试内容`)
+      }
       await load()
     } catch (error: any) {
       const stage = error?.failure?.stage
@@ -209,11 +213,11 @@ const PushPage: FC = () => {
           <summary>飞书接入向导（6 步 · 约 5 分钟）</summary>
           <ol className="wizard">
             <li>打开 <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openExternalUrl('https://open.feishu.cn/app').catch(() => window.open('https://open.feishu.cn/app', '_blank'))}>飞书开放平台 · 开发者后台</button>，点「创建企业自建应用」，起个名字（如「书童」）。</li>
-            <li>进入应用 → 「权限管理」，开通四个权限：<code>docx:document</code>（查看、管理文档）、<code>drive:drive</code>（查看、管理云空间文件）。</li>
-            <li>「安全设置」→ 重定向 URL 可留空；「版本管理与发布」→ 创建版本并发布（自建应用通常秒过）。</li>
+            <li>进入应用 → 「权限管理」，开通两个权限：<code>docx:document</code>（查看、管理文档）、<code>drive:drive</code>（查看、管理云空间文件）。没开 <code>drive:drive</code> 的话，文档会落在应用空间、进不了你指定的文件夹。</li>
+            <li>「安全设置」→ 重定向 URL 可留空；「版本管理与发布」→ 创建版本并发布（自建应用通常秒过）。改过权限后必须再发一次新版本才生效。</li>
             <li>「凭证与基础信息」→ 复制 App ID 与 App Secret，填进下面表单。</li>
-            <li>（可选）想把文档存进指定文件夹：在飞书云空间建个文件夹，从链接末尾复制 folder_token 填进表单。</li>
-            <li>保存后点目标卡片上的「测试」——飞书里出现《书童推送测试》文档即接通。若报权限错误，把测试文档所在空间授权给应用，或检查第 2 步权限。</li>
+            <li>（可选）想把文档存进指定文件夹：在飞书云空间建个文件夹，把浏览器地址栏的整条链接粘进表单即可（会自动截取 token）。</li>
+            <li>保存后点目标卡片上的「测试」——飞书里出现《书童推送测试》文档即接通；若提示"没出现在指定文件夹里"，按第 2 步核对权限并重新发布版本。</li>
           </ol>
         </details>
 

@@ -51,7 +51,11 @@ const PushSheet: FC<Props> = ({ documentId, documentTitle, onClose }) => {
     setBusyId(target.id)
     try {
       const result = await pushDocument(documentId, target.id)
-      toast.success(`已推送到 ${TYPE_LABELS[target.type] || target.name}`)
+      if (result.warning) {
+        toast(result.warning, { icon: '⚠️', duration: 6000 })
+      } else {
+        toast.success(`已推送到 ${TYPE_LABELS[target.type] || target.name}`)
+      }
       if (result.external_url) setLastLink({ url: result.external_url, type: target.type })
       setRecords(await listPushRecords(documentId))
     } catch (err: any) {
