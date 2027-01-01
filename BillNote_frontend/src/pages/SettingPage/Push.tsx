@@ -21,8 +21,9 @@ import {
  * 凭据只落本地库、永不回显——编辑时凭据输入框留空 = 不改；接口只回前 4 位摘要。
  */
 
-const TYPE_META: Record<PushTargetType, { label: string; desc: string }> = {
-  feishu: { label: '飞书文档', desc: '每次推送在飞书云空间新建一篇 docx 文档' },
+const TYPE_META: Record<PushTargetType, { label: string; desc: string; badge?: string }> = {
+  feishu: { label: '飞书云文档', desc: '每次推送在飞书云空间新建一篇 docx 文档；需先在开放平台建一个自建应用（约 5 分钟，按向导 6 步）' },
+  feishu_bot: { label: '飞书群消息', badge: '最简 · 30 秒', desc: '把笔记发到飞书群：只需粘贴群机器人 Webhook，不用去开放平台建应用' },
   notion: { label: 'Notion', desc: '推送到 Notion 数据库（按 schema 映射）或指定页面下' },
   flomo: { label: 'Flomo', desc: '走 Flomo「API 写入」Webhook，只送标题 + 要点' },
 }
@@ -38,9 +39,12 @@ interface FieldDef {
 
 const FIELDS: Record<PushTargetType, FieldDef[]> = {
   feishu: [
-    { key: 'app_id', label: 'App ID', secret: false, placeholder: 'cli_a5xxxxxxxxxxxx' },
+    { key: 'app_id', label: 'App ID', secret: false, placeholder: 'cli_ 开头的一串；也可以在上面快捷粘贴区整段粘贴，自动识别' },
     { key: 'app_secret', label: 'App Secret（凭据）', secret: true, placeholder: '留空 = 不修改' },
     { key: 'folder_token', label: '云空间文件夹（可选）', secret: false, optional: true, placeholder: '粘贴文件夹链接，或只填 token；留空 = 应用根目录' },
+  ],
+  feishu_bot: [
+    { key: 'webhook', label: '群机器人 Webhook 地址（凭据）', secret: true, placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/…' },
   ],
   notion: [
     { key: 'database_id', label: 'Database ID 或 Page ID（二选一）', secret: false, optional: true, placeholder: '32 位串，取自链接' },
@@ -50,6 +54,8 @@ const FIELDS: Record<PushTargetType, FieldDef[]> = {
     { key: 'webhook', label: 'Webhook 地址（凭据）', secret: true, placeholder: 'https://flomo.app/ok/xxxx；留空 = 不修改' },
   ],
 }
+
+import { parseFeishuPaste } from '@/lib/pushPaste'
 
 interface Draft {
   id: number | null
@@ -70,8 +76,45 @@ const PushPage: FC = () => {
   const [records, setRecords] = useState<PushRecordItem[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [smartText, setSmartText] = useState('')
+  const [smartHint, setSmartHint] = useState('')
   const [saving, setSaving] = useState(false)
   const [testingId, setTestingId] = useState<number | null>(null)
+
+  const openDraft = (next: Draft | null) => {
+    setDraft(next)
+    setSmartText('')
+    setSmartHint('')
+  }
+
+  /** 飞书快捷粘贴：把凭证页整段文字粘进来，自动识别 App ID / App Secret / 文件夹链接 */
+  const handleSmartPaste = (text: string) => {
+    setSmartText(text)
+    const found = parseFeishuPaste(text)
+    if (!draft) return
+    const values = { ...draft.values }
+    const got: string[] = []
+    if (found.app_id) {
+      values.app_id = found.app_id
+      got.push('App ID')
+    }
+    if (found.app_secret) {
+      values.app_secret = found.app_secret
+      got.push('App Secret')
+    }
+    if (found.folder_url) {
+      values.folder_token = found.folder_url
+      got.push('文件夹链接')
+    }
+    setDraft({ ...draft, values })
+    if (got.length === 0) {
+      setSmartHint('没识别到内容：请把开放平台「凭证与基础信息」页面上的 App ID 和 App Secret 一起复制粘贴进来。')
+    } else {
+      setSmartHint(
+        `已识别：${got.join('、')}${found.app_secret ? '' : '（没找到 App Secret，点它旁边的「复制」按钮再粘一次即可）'}`,
+      )
+    }
+  }
 
   const load = async () => {
     try {
@@ -96,7 +139,7 @@ const PushPage: FC = () => {
       if (!f.secret) values[f.key] = String((t.config || {})[f.key] ?? '')
       // 凭据不回显，一律留空
     }
-    setDraft({ id: t.id, type: t.type, name: t.name, values })
+    openDraft({ id: t.id, type: t.type, name: t.name, values })
   }
 
   const saveDraft = async () => {
@@ -137,13 +180,20 @@ const PushPage: FC = () => {
         })
         toast.success('推送目标已更新')
       }
-      setDraft(null)
+      openDraft(null)
       await load()
     } catch (error: any) {
       toast.error(error?.msg || '保存失败')
     } finally {
       setSaving(false)
     }
+  }
+
+  const TEST_OK: Record<PushTargetType, string> = {
+    feishu: '测试通过：已在飞书云空间建了《书童推送测试》',
+    feishu_bot: '测试通过：测试消息已发到群里，去群里看一下',
+    notion: '测试通过：已在 Notion 里建了一条测试内容',
+    flomo: '测试通过：已发一条测试便签',
   }
 
   const handleTest = async (t: PushTarget) => {
@@ -153,7 +203,7 @@ const PushPage: FC = () => {
       if (res?.warning) {
         toast(res.warning, { icon: '⚠️', duration: 6000 })
       } else {
-        toast.success(`测试通过：已在${TYPE_META[t.type].label}里建了一条测试内容`)
+        toast.success(TEST_OK[t.type] || `测试通过：已在${TYPE_META[t.type].label}里建了一条测试内容`)
       }
       await load()
     } catch (error: any) {
@@ -200,7 +250,7 @@ const PushPage: FC = () => {
                 key={type}
                 type="button"
                 className="pb-btn pb-btn-outline pb-btn-sm"
-                onClick={() => setDraft(emptyDraft(type))}
+                onClick={() => openDraft(emptyDraft(type))}
               >
                 ＋ 新增{TYPE_META[type].label}
               </button>
@@ -208,9 +258,22 @@ const PushPage: FC = () => {
           </div>
         </div>
 
-        {/* 飞书接入向导（6 步） */}
+        {/* 两条路：30 秒群消息 / 5 分钟云文档 */}
+        <details className="fold-toggle" style={{ margin: '4px 0 12px' }} open>
+          <summary>飞书怎么接？两条路（推荐先用 30 秒的群消息）</summary>
+          <ol className="wizard">
+            <li>
+              <b>飞书群消息（30 秒 · 最简）</b>：飞书里拉一个只有自己的群（当私人收件箱）→ 群设置 → 群机器人 → 添加机器人 → 自定义机器人 → 复制 Webhook 地址 → 点上方「＋ 新增飞书群消息」粘贴保存。推送的是一条消息（标题 + 要点 + 来源链接），<b>不建云文档</b>。
+            </li>
+            <li>
+              <b>飞书云文档（约 5 分钟 · 产出是一篇文档）</b>：需要到飞书开放平台建一个自建应用（一次配好、长期复用），按下面「自建应用向导」操作；全程只要粘贴一次——把凭证页里的 App ID 和 App Secret 整段复制进表单的「快捷粘贴」区即可，不用自己找。
+            </li>
+          </ol>
+        </details>
+
+        {/* 飞书云文档 · 自建应用向导（6 步） */}
         <details className="fold-toggle" style={{ margin: '4px 0 12px' }}>
-          <summary>飞书接入向导（6 步 · 约 5 分钟）</summary>
+          <summary>飞书云文档 · 自建应用向导（6 步 · 约 5 分钟，只需做一次）</summary>
           <ol className="wizard">
             <li>打开 <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openExternalUrl('https://open.feishu.cn/app').catch(() => window.open('https://open.feishu.cn/app', '_blank'))}>飞书开放平台 · 开发者后台</button>，点「创建企业自建应用」，起个名字（如「书童」）。</li>
             <li>进入应用 → 「权限管理」，开通两个权限：<code>docx:document</code>（查看、管理文档）、<code>drive:drive</code>（查看、管理云空间文件）。没开 <code>drive:drive</code> 的话，文档会落在应用空间、进不了你指定的文件夹。</li>
@@ -300,7 +363,7 @@ const PushPage: FC = () => {
           <div className="pb-modal" onClick={e => e.stopPropagation()}>
             <div className="pb-modal-head">
               <h2>{draft.id ? '编辑推送目标' : `新增${TYPE_META[draft.type].label}`}</h2>
-              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setDraft(null)}>
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openDraft(null)}>
                 取消
               </button>
             </div>
@@ -315,9 +378,16 @@ const PushPage: FC = () => {
                         type="button"
                         className="choice"
                         aria-pressed={draft.type === type}
-                        onClick={() => setDraft({ ...emptyDraft(type) })}
+                        onClick={() => openDraft(emptyDraft(type))}
                       >
-                        <div className="k">{TYPE_META[type].label}</div>
+                        <div className="k">
+                          {TYPE_META[type].label}
+                          {TYPE_META[type].badge && (
+                            <span className="preset-tag" style={{ marginLeft: 6 }}>
+                              {TYPE_META[type].badge}
+                            </span>
+                          )}
+                        </div>
                         <div className="d">{TYPE_META[type].desc}</div>
                       </button>
                     ))}
@@ -331,9 +401,23 @@ const PushPage: FC = () => {
                   value={draft.name}
                   maxLength={30}
                   onChange={e => setDraft({ ...draft, name: e.target.value })}
-                  placeholder="如：我的飞书"
+                  placeholder={draft.type === 'feishu_bot' ? '如：我的飞书群' : '如：我的飞书'}
                 />
               </div>
+              {draft.type === 'feishu' && (
+                <div className="field">
+                  <label htmlFor="push-smart-paste">快捷粘贴（推荐：整段复制，自动识别）</label>
+                  <textarea
+                    id="push-smart-paste"
+                    rows={2}
+                    value={smartText}
+                    autoComplete="off"
+                    placeholder="把开放平台「凭证与基础信息」页上的 App ID 和 App Secret 一起复制，粘贴到这里；有文件夹链接也可以一起粘"
+                    onChange={e => handleSmartPaste(e.target.value)}
+                  />
+                  {smartHint && <p className="pb-caption">{smartHint}</p>}
+                </div>
+              )}
               {FIELDS[draft.type].map(f => (
                 <div className="field" key={f.key}>
                   <label htmlFor={`push-${f.key}`}>{f.label}</label>
@@ -347,8 +431,17 @@ const PushPage: FC = () => {
                     }
                     onChange={e => setDraft({ ...draft, values: { ...draft.values, [f.key]: e.target.value } })}
                   />
+                  {f.key === 'folder_token' && (
+                    <p className="pb-caption">没填也能推，但文档会落在应用空间（在飞书里不好找）；建议粘贴目标文件夹的整条链接。</p>
+                  )}
                 </div>
               ))}
+              {draft.type === 'feishu_bot' && (
+                <p className="pb-caption">
+                  30 秒接入：飞书群 → 右上角 ··· → 群机器人 → 添加机器人 → 自定义机器人 → 复制 Webhook 地址粘贴到上面。
+                  若机器人设了安全规则：把「书童」加进自定义关键词，并关闭签名校验。
+                </p>
+              )}
               {draft.type === 'notion' && (
                 <p className="pb-caption">
                   需要先在 Notion 里建一个 Integration（ntn_ 开头的 token），并把目标数据库/页面「Connect」给这个 Integration，否则会报权限错误。
@@ -361,7 +454,7 @@ const PushPage: FC = () => {
               )}
             </div>
             <div className="pb-modal-foot">
-              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => setDraft(null)}>
+              <button type="button" className="pb-btn pb-btn-quiet pb-btn-sm" onClick={() => openDraft(null)}>
                 取消
               </button>
               <button

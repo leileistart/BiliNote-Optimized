@@ -195,13 +195,18 @@ def normalize_feishu_folder_token(raw: Any) -> str:
     return token if _FOLDER_TOKEN_RE.match(token) else ""
 
 
-def feishu_create_document(target_id: int, config: dict, secret: dict, title: str) -> str:
+def feishu_create_document(
+    target_id: int, config: dict, secret: dict, title: str, *, _retry: bool = True
+) -> str:
     """在 folder_token 下建文档，返回 document_id。
 
     2027-01-01 实机关键结论：飞书 POST /docx/v1/documents 的 folder_token 必须放
     JSON **body**；放 query 参数时飞书返回 code=0 但静默把文档建到应用空间
     （既不报错也不落文件夹）——这正是"推送成功但文件夹里看不到"的根因。
     folder_token 留空 = 建在应用根目录（合法用法）。
+
+    错误分支顺序：token 失效（401/99991663/99991661）要先于权限错误判断并强刷重试 1 次；
+    旧代码把 99991663 写进权限分支，token 过期会被误报成"没有文件夹权限"。
     """
     folder_token = normalize_feishu_folder_token(config.get("folder_token"))
     token = feishu_tenant_token(target_id, config, secret)
@@ -224,18 +229,26 @@ def feishu_create_document(target_id: int, config: dict, secret: dict, title: st
         payload = {}
     code = payload.get("code")
     if code != 0 or resp.status_code != 200:
-        if resp.status_code == 403 or code in (131006, 99991663, 99991661, 99991672):
+        if resp.status_code == 401 or code in (99991663, 99991661):
+            # token 失效 → 强刷一次再试（token 类可重试 1 次）
+            if _retry:
+                feishu_tenant_token(target_id, config, secret, force_refresh=True)
+                return feishu_create_document(target_id, config, secret, title, _retry=False)
             raise PushError(
-                stage="api",
-                human_msg="应用没有该文件夹权限：请按向导第 4 步把应用加为文件夹协作者（可编辑）",
+                stage="auth",
+                human_msg="飞书登录态校验失败（token 无效），请稍后重新点「测试」",
                 http_status=resp.status_code,
                 provider_code=code,
                 provider_msg=str(payload.get("msg")),
             )
-        if code == 99991663 or resp.status_code == 401:
-            # token 失效 → 强刷一次再试（token 类可重试 1 次）
-            token = feishu_tenant_token(target_id, config, secret, force_refresh=True)
-            return feishu_create_document(target_id, config, secret, title)
+        if resp.status_code == 403 or code in (131006, 99991672):
+            raise PushError(
+                stage="api",
+                human_msg="应用没有该文件夹的编辑权限：请在飞书文件夹「分享」里把应用加为可编辑协作者，或检查应用是否开通 drive:drive 权限",
+                http_status=resp.status_code,
+                provider_code=code,
+                provider_msg=str(payload.get("msg")),
+            )
         raise PushError(
             stage="api",
             human_msg=f"创建飞书文档失败：{payload.get('msg') or resp.status_code}",
@@ -327,68 +340,80 @@ def feishu_write_blocks(
             degraded = True
         batch.append(_feishu_block(block))
         if len(batch) >= 50:
-            _feishu_send_batch(host, token, document_id, batch)
+            _feishu_send_batch(host, token, document_id, batch, refresh=lambda: feishu_tenant_token(target_id, config, secret, force_refresh=True))
             batch = []
     if batch:
-        _feishu_send_batch(host, token, document_id, batch)
+        _feishu_send_batch(host, token, document_id, batch, refresh=lambda: feishu_tenant_token(target_id, config, secret, force_refresh=True))
     return {"degraded": degraded, "blocks": len(blocks)}
 
 
-def _feishu_send_batch(host: str, token: str, document_id: str, blocks: List[dict]) -> None:
-    """写一批块；token 失效强刷一次重试；缺权限给明确人话。"""
-    try:
-        resp = requests.post(
-            f"{host}/open-apis/docx/v1/documents/{document_id}/blocks/{document_id}/children",
-            params={"document_revision_id": -1},
-            headers=_feishu_headers(token),
-            json={"children": blocks, "index": -1},
-            timeout=TIMEOUT_S,
-        )
-    except Exception as exc:
-        raise _network_error(exc, "写入飞书正文")
-    try:
-        payload = resp.json()
-    except Exception:
-        payload = {}
+def _feishu_send_batch(host: str, token: str, document_id: str, blocks: List[dict], refresh=None) -> None:
+    """写一批块；token 失效（401/99991663/99991661）时强刷一次重试，缺权限给明确人话。"""
+    tok = token
+    resp = None
+    payload: dict = {}
+    for attempt in range(2):
+        try:
+            resp = requests.post(
+                f"{host}/open-apis/docx/v1/documents/{document_id}/blocks/{document_id}/children",
+                params={"document_revision_id": -1},
+                headers=_feishu_headers(tok),
+                json={"children": blocks, "index": -1},
+                timeout=TIMEOUT_S,
+            )
+        except Exception as exc:
+            raise _network_error(exc, "写入飞书正文")
+        try:
+            payload = resp.json()
+        except Exception:
+            payload = {}
+        code = payload.get("code")
+        if code == 0 and resp.status_code == 200:
+            return
+        token_invalid = resp.status_code == 401 or code in (99991663, 99991661)
+        if attempt == 0 and refresh is not None and token_invalid:
+            tok = refresh()
+            continue
+        break
     code = payload.get("code")
-    if code != 0 or resp.status_code != 200:
-        if resp.status_code == 401 or code == 99991663:
-            raise PushError(
-                stage="auth",
-                human_msg="飞书登录态过期，请重新点「测试」刷新",
-                http_status=resp.status_code,
-                provider_code=code,
-            )
-        if resp.status_code == 403:
-            raise PushError(
-                stage="api",
-                human_msg="应用没有该文档的编辑权限：请确认第 4 步给了「可编辑」协作者",
-                http_status=resp.status_code,
-                provider_code=code,
-                provider_msg=str(payload.get("msg")),
-            )
+    if resp.status_code == 401 or code in (99991663, 99991661):
         raise PushError(
-            stage="api",
-            human_msg=f"写入飞书正文失败：{payload.get('msg') or resp.status_code}",
+            stage="auth",
+            human_msg="飞书登录态过期，请重新点「测试」刷新",
             http_status=resp.status_code,
             provider_code=code,
             provider_msg=str(payload.get("msg")),
         )
+    if resp.status_code == 403:
+        raise PushError(
+            stage="api",
+            human_msg="应用没有该文档的编辑权限：请确认应用已拿到该文件夹/文档的「可编辑」权限",
+            http_status=resp.status_code,
+            provider_code=code,
+            provider_msg=str(payload.get("msg")),
+        )
+    raise PushError(
+        stage="api",
+        human_msg=f"写入飞书正文失败：{payload.get('msg') or resp.status_code}",
+        http_status=resp.status_code,
+        provider_code=code,
+        provider_msg=str(payload.get("msg")),
+    )
 
 
-def feishu_document_in_folder(target_id: int, config: dict, secret: dict, document_id: str) -> Optional[bool]:
+def feishu_folder_check(target_id: int, config: dict, secret: dict, document_id: str) -> dict:
     """推送后回读校验：文档是否真的落在目标文件夹里。
 
-    返回 True=在文件夹里；False=不在；None=无法判断（没填 folder_token /
-    应用缺 drive:drive 权限 / 网络异常）。校验只是保险，失败不影响"文档已建"的事实。
+    返回 {"state": "in"|"out"|"unknown", "reason": ""|"no_token"|"missing_scope"|"error"}。
+    校验只是保险，失败不影响"文档已建"的事实。
     """
     folder_token = normalize_feishu_folder_token(config.get("folder_token"))
     if not folder_token or not document_id:
-        return None
+        return {"state": "unknown", "reason": "no_token"}
     try:
         token = feishu_tenant_token(target_id, config, secret)
     except PushError:
-        return None
+        return {"state": "unknown", "reason": "error"}
     host = _feishu_host(config)
     page_token = ""
     for _ in range(10):
@@ -404,19 +429,30 @@ def feishu_document_in_folder(target_id: int, config: dict, secret: dict, docume
             )
             payload = resp.json()
         except Exception:
-            return None
+            return {"state": "unknown", "reason": "error"}
         if payload.get("code") != 0:
-            # 典型：缺 drive:drive 权限（99991672）→ 不做结论
-            return None
+            if payload.get("code") == 99991672:
+                return {"state": "unknown", "reason": "missing_scope"}
+            return {"state": "unknown", "reason": "error"}
         data = payload.get("data") or {}
         if any((f.get("token") or "") == document_id for f in (data.get("files") or [])):
-            return True
+            return {"state": "in", "reason": ""}
         if not data.get("has_more"):
-            return False
+            return {"state": "out", "reason": ""}
         page_token = data.get("next_page_token") or data.get("page_token") or ""
         if not page_token:
-            return False
-    return False
+            return {"state": "out", "reason": ""}
+    return {"state": "out", "reason": ""}
+
+
+def feishu_document_in_folder(target_id: int, config: dict, secret: dict, document_id: str) -> Optional[bool]:
+    """兼容旧调用（返回三态）：True=在文件夹里 / False=不在 / None=无法判断。"""
+    state = feishu_folder_check(target_id, config, secret, document_id).get("state")
+    if state == "in":
+        return True
+    if state == "out":
+        return False
+    return None
 
 
 def feishu_push(target_id: int, config: dict, secret: dict, title: str, content_md: str) -> dict:
@@ -433,19 +469,95 @@ def feishu_push(target_id: int, config: dict, secret: dict, title: str, content_
         "degraded": result.get("degraded", False),
     }
     if folder_token:
-        in_folder = feishu_document_in_folder(target_id, config, secret, document_id)
+        check = feishu_folder_check(target_id, config, secret, document_id)
         # 新建后列表可能有秒级延迟：不在时再等 1 秒复核一次
-        if in_folder is False:
+        if check.get("state") == "out":
             time.sleep(1.0)
-            in_folder = feishu_document_in_folder(target_id, config, secret, document_id)
-        if in_folder is not None:
-            out["in_folder"] = in_folder
-        if in_folder is False:
+            check = feishu_folder_check(target_id, config, secret, document_id)
+        state = check.get("state")
+        if state in ("in", "out"):
+            out["in_folder"] = state == "in"
+        if state == "out":
             out["warning"] = (
                 "文档已创建，但没有出现在指定文件夹里（落到应用空间了）。"
                 "请确认应用已开通 drive:drive 权限并发布新版本。"
             )
+        elif state == "unknown" and check.get("reason") == "missing_scope":
+            out["warning"] = (
+                "文档已创建，但无法核对是否进了文件夹：应用还没有 drive:drive 权限，"
+                "请到开放平台「权限管理」开通并重新发布版本（否则文档可能落在应用空间）。"
+            )
     return out
+
+
+# ---------------- 飞书群机器人（自定义机器人 Webhook） ----------------
+
+
+def _feishu_bot_text(title: str, content_md: str, source_url: str = "", key_points: Optional[List[str]] = None) -> str:
+    """群消息文本：标题 + 最多 3 条要点（优先 key_points，其次正文前几行）+ 来源。"""
+    lines = [f"【书童】{title}"]
+    points = [str(p).strip() for p in (key_points or []) if str(p).strip()][:3]
+    if not points:
+        for block in parse_markdown_blocks(content_md):
+            text = _strip_md_inline(block.text).strip()
+            if not text or text.startswith("|") or text == title:
+                continue
+            points.append(text)
+            if len(points) >= 3:
+                break
+    for i, p in enumerate(points, 1):
+        lines.append(f"{i}. {p[:90]}")
+    if source_url:
+        lines.append(f"来源：{source_url}")
+    lines.append("—— 由书童 Pageboy 推送")
+    return "\n".join(lines)[:1800]
+
+
+def feishu_bot_push(
+    target_id: int,
+    config: dict,
+    secret: dict,
+    title: str,
+    content_md: str,
+    source_url: str = "",
+    key_points: Optional[List[str]] = None,
+) -> dict:
+    """飞书群自定义机器人：粘贴一个 Webhook 地址即可推送（轻量通道，发的是群消息不是云文档）。"""
+    webhook = str(secret.get("webhook") or config.get("webhook") or "").strip()
+    if not webhook:
+        raise PushError(stage="config", human_msg="缺少飞书群机器人 Webhook 地址（群设置 → 群机器人 → 添加自定义机器人）")
+    if not webhook.startswith("https://"):
+        raise PushError(stage="config", human_msg="Webhook 地址应以 https:// 开头，请从群机器人设置里整条复制")
+    text = _feishu_bot_text(title, content_md, source_url, key_points)
+    try:
+        resp = requests.post(webhook, json={"msg_type": "text", "content": {"text": text}}, timeout=TIMEOUT_S)
+    except Exception as exc:
+        raise _network_error(exc, "发送飞书群消息")
+    try:
+        payload = resp.json()
+    except Exception:
+        payload = {}
+    # 新版返回 {code, msg}，旧版返回 {StatusCode, StatusMessage}
+    ok = resp.status_code == 200 and (payload.get("code") == 0 or payload.get("StatusCode") == 0)
+    if not ok:
+        code = payload.get("code", payload.get("StatusCode"))
+        msg = str(payload.get("msg") or payload.get("StatusMessage") or "")
+        if code == 19024:
+            human = "群机器人设置了「自定义关键词」，请把「书童」加进关键词，或关闭关键词校验后再试"
+        elif code == 19021:
+            human = "群机器人开启了「签名校验」，自定义机器人未配置签名，请关闭签名校验后再试"
+        elif code == 19022:
+            human = "群机器人开启了「IP 白名单」，本机出口 IP 不在名单里，请关闭 IP 白名单后再试"
+        else:
+            human = f"发送飞书群消息失败：{msg or resp.status_code}"
+        raise PushError(
+            stage="api",
+            human_msg=human,
+            http_status=resp.status_code,
+            provider_code=code,
+            provider_msg=msg,
+        )
+    return {"external_id": None, "external_url": None, "degraded": False}
 
 
 # ---------------- Notion ----------------

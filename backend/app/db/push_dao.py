@@ -13,7 +13,7 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-VALID_TYPES = {"feishu", "notion", "flomo"}
+VALID_TYPES = {"feishu", "feishu_bot", "notion", "flomo"}
 
 
 def _now() -> datetime:

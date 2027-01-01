@@ -2,7 +2,7 @@ import request from '@/utils/request'
 
 /** FR-30：三方推送（飞书 / Notion / Flomo）。后端 /api/push。 */
 
-export type PushTargetType = 'feishu' | 'notion' | 'flomo'
+export type PushTargetType = 'feishu' | 'feishu_bot' | 'notion' | 'flomo'
 
 export interface PushTarget {
   id: number

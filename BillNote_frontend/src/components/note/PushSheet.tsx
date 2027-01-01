@@ -12,7 +12,8 @@ import type { PushRecordItem, PushTarget } from '@/services/push'
  */
 
 const TYPE_LABELS: Record<string, string> = {
-  feishu: '飞书文档',
+  feishu: '飞书云文档',
+  feishu_bot: '飞书群消息',
   notion: 'Notion',
   flomo: 'Flomo',
 }
@@ -53,6 +54,8 @@ const PushSheet: FC<Props> = ({ documentId, documentTitle, onClose }) => {
       const result = await pushDocument(documentId, target.id)
       if (result.warning) {
         toast(result.warning, { icon: '⚠️', duration: 6000 })
+      } else if (target.type === 'feishu_bot') {
+        toast.success('已发到飞书群')
       } else {
         toast.success(`已推送到 ${TYPE_LABELS[target.type] || target.name}`)
       }

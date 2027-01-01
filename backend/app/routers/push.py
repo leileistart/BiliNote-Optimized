@@ -41,7 +41,7 @@ class PushDocumentPayload(BaseModel):
 
 
 def _push_markdown_to_target(target: dict, title: str, content_md: str, source_url: str, key_points: list) -> dict:
-    from app.services.push_service import flomo_push, feishu_push, notion_push
+    from app.services.push_service import flomo_push, feishu_bot_push, feishu_push, notion_push
 
     ttype = target["type"]
     config = target.get("config") or {}
@@ -58,6 +58,8 @@ def _push_markdown_to_target(target: dict, title: str, content_md: str, source_u
         secret = secret_raw if isinstance(secret_raw, dict) else {}
     if ttype == "feishu":
         return feishu_push(target["id"], config, secret, title, content_md)
+    if ttype == "feishu_bot":
+        return feishu_bot_push(target["id"], config, secret, title, content_md, source_url, key_points)
     if ttype == "notion":
         return notion_push(target["id"], config, secret, title, content_md, source_url)
     if ttype == "flomo":

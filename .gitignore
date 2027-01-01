@@ -349,3 +349,5 @@ backend/run_backend.err
 
 # 本地发版临时产物（安装包、zip、校验文件，体积约 2GB）
 /.release-tmp/
+# 本地运行数据库（不入库）
+backend/pageboy.db
