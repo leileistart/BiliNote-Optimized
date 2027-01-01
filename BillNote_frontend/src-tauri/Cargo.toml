@@ -27,6 +27,8 @@ log = "0.4"
 tauri = { version = "2", features = ["devtools", "tray-icon"] }
 tauri-plugin-log = "2"
 tauri-plugin-shell = "2"
+# 导出保存对话框（dialog.save）：让用户自己选导出位置，2027-01-01 新增
+tauri-plugin-dialog = "2"
 # 单实例：重复双击只激活已有窗口，避免第二套 sidecar 抢 8483 端口
 tauri-plugin-single-instance = "2"
 # 开机自启：Windows 写 HKCU\...\Run，macOS 用 LaunchAgent，均为当前用户级、不需要管理员

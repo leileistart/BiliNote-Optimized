@@ -1167,33 +1167,38 @@ body {
   padding: 0 0 16px; margin-bottom: 20px; border-bottom: 1px solid var(--pb-line);
 }
 
-/* 抽屉内的表单件：分组标题、选项卡、字段 */
-.pb-gen .sub-head { font: 500 13px/20px var(--pb-sans); color: var(--pb-fg); margin: 22px 0 10px; }
-.pb-gen .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.pb-gen .choice-grid.one { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.pb-gen .opt-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.pb-gen .choice {
+/* 表单原子件：分组标题、选项卡、字段。
+   原先全部挂在 .pb-gen 下，导致 .pb-modal（推送/生成预设弹窗）与 .sheet（批量入队抽屉）
+   里的同名表单控件拿不到样式、退化成浏览器默认样式（2026-12 实机问题）。
+   这里统一成全局原子类，.pb-gen 内原有用法完全兼容。 */
+.sub-head { font: 500 13px/20px var(--pb-sans); color: var(--pb-fg); margin: 22px 0 10px; }
+.choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.choice-grid.one { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choice-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opt-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.choice {
   text-align: left; padding: 10px 12px; cursor: pointer;
   border: 1px solid var(--pb-line); border-radius: var(--pb-r-md); background: var(--pb-surface);
   transition: border-color var(--pb-t-hover) ease-out, background var(--pb-t-press) var(--pb-ease-panel);
 }
-.pb-gen .choice:hover { border-color: var(--pb-line-2); }
-.pb-gen .choice[aria-pressed="true"] { border-color: var(--pb-ink); background: var(--pb-surface-2); }
-.pb-gen .choice .k { font: 400 14px/22px var(--pb-sans); color: var(--pb-fg); }
-.pb-gen .choice .d { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); margin-top: 2px; }
-.pb-gen .field { margin-top: 12px; }
-.pb-gen .field label {
+.choice:hover { border-color: var(--pb-line-2); }
+.choice[aria-pressed="true"] { border-color: var(--pb-ink); background: var(--pb-surface-2); }
+.choice:disabled { opacity: 0.45; cursor: not-allowed; }
+.choice .k { font: 400 14px/22px var(--pb-sans); color: var(--pb-fg); }
+.choice .d { font: 400 12px/18px var(--pb-sans); color: var(--pb-muted); margin-top: 2px; }
+.field { margin-top: 12px; }
+.field label {
   display: block; margin-bottom: 6px;
   font: 400 12px/18px var(--pb-sans); color: var(--pb-muted);
 }
-.pb-gen .field select,
-.pb-gen .field input {
+.field select,
+.field input {
   width: 100%; height: var(--pb-ctrl-h); padding: 0 12px;
   border: 1px solid var(--pb-control-line); border-radius: var(--pb-r-sm); background: var(--pb-surface);
   font: 400 13px/1 var(--pb-sans); color: var(--pb-fg);
 }
-.pb-gen .field select:focus-visible,
-.pb-gen .field input:focus-visible { border-color: var(--pb-ink); }
+.field select:focus-visible,
+.field input:focus-visible { border-color: var(--pb-ink); }
 .pb-gen .sheet-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--pb-line);
@@ -2136,7 +2141,7 @@ body {
 }
 .pb-gen .fmt-row input[type="checkbox"]:checked { background: var(--pb-ink); }
 .pb-gen .fmt-row input[type="checkbox"]:checked::after { transform: translateX(14px); }
-.pb-gen .fold-toggle {
+.fold-toggle {
   padding: 0; border: 0; background: none; cursor: pointer;
   font: 500 13px/20px var(--pb-sans); color: var(--pb-fg);
 }
@@ -2211,6 +2216,16 @@ body {
 .coll-manage-row .pb-btn { flex: 0 0 auto; }
 
 /* FR-21 · 设置页：生成预设管理 */
+.pb-set-presets { max-width: 860px; margin: 0 auto; padding: 34px var(--pb-pad-content) 48px; }
+.pb-set-presets .pb-set-block + .pb-set-block { margin-top: 36px; }
+.pb-set-presets .pb-set-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pb-set-presets .pb-set-head h2 { margin: 0; }
+.pb-set-presets .pb-set-head .pb-caption { margin-top: 6px; max-width: 60ch; }
+/* FR-30 · 设置页推送流水行（阅读页抽屉内复用 .pb-read .push-record） */
+.pb-set-presets .push-record {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 7px 2px; border-bottom: 1px dashed var(--pb-line);
+}
 .pb-set-presets .preset-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px;
 }
@@ -2372,6 +2387,40 @@ body {
   border: 1px solid var(--pb-line); border-radius: 10px; background: var(--pb-bg, transparent);
 }
 .pb-read .poster-preview .poster-card { transform-origin: top left; }
+
+/* 2027-01 海报重构：可编辑价值主张 / 要点行 / 导出完成路径 */
+.pb-read .poster-editor { padding: 4px 4px 12px; }
+.pb-read .poster-editor textarea {
+  width: 100%; min-height: 56px; resize: vertical; padding: 8px 12px;
+  border: 1px solid var(--pb-control-line, var(--pb-line)); border-radius: var(--pb-r-sm);
+  background: var(--pb-surface); color: var(--pb-fg);
+  font: 400 13px/20px var(--pb-sans); box-sizing: border-box;
+}
+.pb-read .poster-editor textarea:focus-visible { border-color: var(--pb-ink); outline: none; }
+.pb-read .poster-edit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pb-read .poster-edit-row { display: flex; align-items: flex-start; gap: 8px; }
+.pb-read .poster-edit-row > input[type="checkbox"] { margin-top: 8px; accent-color: var(--pb-ink); flex: 0 0 auto; }
+.pb-read .poster-edit-fields { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pb-read .poster-edit-fields input {
+  width: 100%; box-sizing: border-box; padding: 4px 8px;
+  border: 1px solid transparent; border-radius: var(--pb-r-xs, 4px); background: transparent;
+  color: var(--pb-fg); font: 400 13px/20px var(--pb-sans);
+}
+.pb-read .poster-edit-fields input:hover { border-color: var(--pb-line); }
+.pb-read .poster-edit-fields input:focus-visible {
+  border-color: var(--pb-ink); background: var(--pb-surface); outline: none;
+}
+.pb-read .poster-edit-heading { font-weight: 600; }
+.pb-read .poster-edit-text { color: var(--pb-fg-2, var(--pb-fg)); font-size: 12px; }
+.pb-read .poster-edit-fields input::placeholder { color: var(--pb-muted); }
+
+/* 导出完成结果框：展示保存路径 */
+.export-path {
+  margin: 10px 0 4px; padding: 10px 12px; user-select: all;
+  border: 1px solid var(--pb-line); border-radius: var(--pb-r-sm); background: var(--pb-surface-2, var(--pb-bg));
+  font: 400 12px/18px var(--pb-mono); color: var(--pb-fg);
+  word-break: break-all; white-space: pre-wrap;
+}
 
 /* FR-34 批次分区（队列页） */
 .batch-section { margin-top: 20px; }

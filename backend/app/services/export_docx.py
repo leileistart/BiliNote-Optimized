@@ -97,14 +97,42 @@ def _safe_filename(title: str) -> str:
     return _ILLEGAL_FILENAME.sub("_", (title or "笔记").strip())[:60] or "笔记"
 
 
+def _strip_leading_noise(lines: List[str], title: str) -> List[str]:
+    """去掉正文开头与「首部元信息」重复的 来源链接 行与同名 H1 标题。
+
+    笔记正文通常以「来源链接：https://…」+「# {标题}」开头，而导出件首部
+    已经写过标题与来源；不去掉会在 Word 里重复一遍。
+    """
+    i = 0
+    n = len(lines)
+    title_norm = (title or "").strip()
+    while i < n:
+        s = lines[i].strip()
+        if not s:
+            i += 1
+            continue
+        if s.startswith("来源链接：") or s.startswith("来源链接:"):
+            i += 1
+            continue
+        m = re.match(r"^#\s+(.+)$", s)
+        if m and title_norm and m.group(1).strip() == title_norm:
+            i += 1
+            continue
+        break
+    return lines[i:]
+
+
 def export_docx(
     document: dict,
     *,
     output_dir: Optional[Path] = None,
+    target_path: Optional[Path] = None,
 ) -> dict:
     """把文档 dict（含 title/content/...) 导出为 .docx。
 
     返回 {file_path, missing_screenshots}。docx 依赖缺失时抛 ImportError。
+    - output_dir：写到该目录，文件名自动生成 {标题}_{时间戳}.docx（默认 exports）
+    - target_path：用户通过保存对话框选定的完整路径，直接写到这里（优先于 output_dir）
     """
     if not DOCX_AVAILABLE:
         raise ImportError("python-docx 未安装或打包遗漏（import docx 失败）")
@@ -141,7 +169,7 @@ def export_docx(
     doc.add_paragraph()
 
     missing_screenshots = 0
-    lines = content.splitlines()
+    lines = _strip_leading_noise(content.splitlines(), title)
     for raw in lines:
         line = raw.rstrip()
         stripped = line.strip()
@@ -199,10 +227,14 @@ def export_docx(
         run.italic = True
         _set_cn_font(run)
 
-    out_dir = Path(output_dir) if output_dir else _EXPORT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{_safe_filename(title)}_{time.strftime('%Y%m%d_%H%M%S')}.docx"
-    file_path = out_dir / filename
+    if target_path is not None:
+        file_path = Path(target_path)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        out_dir = Path(output_dir) if output_dir else _EXPORT_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+        filename = f"{_safe_filename(title)}_{time.strftime('%Y%m%d_%H%M%S')}.docx"
+        file_path = out_dir / filename
     doc.save(str(file_path))
     logger.info(f"Word 导出完成：{file_path}（缺失截图 {missing_screenshots} 张）")
     return {"file_path": str(file_path), "missing_screenshots": missing_screenshots}

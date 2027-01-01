@@ -292,16 +292,49 @@ def activate_document_version(document_id: str, version_no: int):
 
 # ---------------- FR-28：Word 导出 ----------------
 
+# 导出落盘（保存对话框选路径）安全闸：只允许这些后缀 + 单文件上限
+_EXPORT_SAVE_SUFFIXES = {".md", ".png"}
+_EXPORT_MAX_BYTES = 60 * 1024 * 1024  # 60 MB，海报 2x PNG 远小于此
+
+
+def _validate_target_path(raw: object, allowed_suffixes: set) -> tuple:
+    """校验用户通过保存对话框选定的目标路径，返回 (Path, 错误消息)。"""
+    from pathlib import Path
+
+    text = str(raw or "").strip()
+    if not text:
+        return None, "缺少保存路径"
+    try:
+        path = Path(text).expanduser()
+    except Exception:
+        return None, "保存路径不合法"
+    if not path.is_absolute():
+        return None, "保存路径必须是绝对路径"
+    if path.suffix.lower() not in allowed_suffixes:
+        allowed = " / ".join(sorted(allowed_suffixes))
+        return None, f"不支持的文件类型：{path.suffix or '无后缀'}（仅支持 {allowed}）"
+    parent = path.parent
+    if not parent.exists() or not parent.is_dir():
+        return None, f"保存目录不存在：{parent}"
+    return path, None
+
 
 @router.post("/export/docx")
 def export_document_docx(payload: dict):
-    """导出 Word：{document_id} → {file_path, missing_screenshots}。
+    """导出 Word：{document_id, target_path?} → {file_path, missing_screenshots}。
 
-    文件写入 {数据目录}/exports/{标题}_{时间戳}.docx，前端拿路径用系统方式打开。
+    - 带 target_path（桌面端保存对话框选的位置）：直接写到该路径
+    - 不带：写到 {数据目录}/exports/{标题}_{时间戳}.docx（老行为，Web 端兜底）
     """
     document_id = str((payload or {}).get("document_id") or "").strip()
     if not document_id:
         return R.error(msg="缺少 document_id", code=400)
+    target_raw = (payload or {}).get("target_path")
+    target_path = None
+    if target_raw:
+        target_path, err = _validate_target_path(target_raw, {".docx"})
+        if err:
+            return R.error(msg=err, code=400)
     try:
         from app.db.document_dao import get_document
         from app.services.export_docx import export_docx
@@ -309,10 +342,55 @@ def export_document_docx(payload: dict):
         document = get_document(document_id)
         if not document:
             return R.error(msg="笔记不存在", code=404)
-        result = export_docx(document)
+        result = export_docx(document, target_path=target_path)
         return R.success(result, msg="Word 已导出")
     except ImportError as e:
         return R.error(msg=f"导出组件未就绪：{e}", code=500)
     except Exception as e:
         logger.exception(f"Word 导出失败 (document_id={document_id})")
         return R.error(msg=f"导出失败：{e}", code=500)
+
+
+@router.post("/export/save-file")
+def save_export_file(payload: dict):
+    """把前端生成的产物（Markdown / 海报 PNG）写到用户选定的保存路径。
+
+    请求体：
+      {target_path, content}            → 纯文本（UTF-8，如 .md）
+      {target_path, data_url}           → data:image/png;base64,...（海报 PNG）
+    返回 {file_path, bytes}。仅允许写 .md / .png，单文件 ≤ 60MB。
+    """
+    import base64
+    import binascii
+
+    body = payload or {}
+    path, err = _validate_target_path(body.get("target_path"), _EXPORT_SAVE_SUFFIXES)
+    if err:
+        return R.error(msg=err, code=400)
+
+    try:
+        data_url = body.get("data_url")
+        if isinstance(data_url, str) and data_url:
+            if not data_url.startswith("data:") or ";base64," not in data_url:
+                return R.error(msg="data_url 格式不正确（需以 data:image/png;base64, 开头）", code=400)
+            b64 = data_url.split(";base64,", 1)[1]
+            try:
+                data = base64.b64decode(b64, validate=True)
+            except (binascii.Error, ValueError):
+                return R.error(msg="图片数据损坏，无法解码", code=400)
+        elif "content" in body:
+            data = str(body.get("content") or "").encode("utf-8")
+        else:
+            return R.error(msg="缺少导出内容", code=400)
+
+        if len(data) > _EXPORT_MAX_BYTES:
+            return R.error(msg=f"文件过大（{len(data) // 1024 // 1024} MB），超过 60MB 上限", code=413)
+
+        path.write_bytes(data)
+        logger.info(f"导出文件已保存：{path}（{len(data)} 字节）")
+        return R.success({"file_path": str(path), "bytes": len(data)}, msg="已保存")
+    except PermissionError:
+        return R.error(msg="没有写入权限，或被其它程序占用（检查是否已打开该文件）", code=403)
+    except OSError as e:
+        logger.exception(f"导出文件写入失败：{path}")
+        return R.error(msg=f"写入失败：{e}", code=500)

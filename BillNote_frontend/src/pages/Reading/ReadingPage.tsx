@@ -19,10 +19,10 @@ import { prepareNoteMarkdown } from '@/components/note/reading/reading'
 import VersionHistorySheet from '@/components/note/VersionHistorySheet'
 import PushSheet from '@/components/note/PushSheet'
 import PosterSheet from '@/components/note/PosterSheet'
-import { exportDocx } from '@/services/versions'
-import { isDesktop, openExternalUrl } from '@/services/desktop'
-import { findOriginTimestamps, linkOriginTimestamps } from '@/lib/originTimestamp'
+import ExportPanel, { type ExportDoneInfo } from '@/components/note/ExportPanel'
+import ExportDoneModal from '@/components/note/ExportDoneModal'
 import { openExternalUrl } from '@/services/desktop'
+import { findOriginTimestamps, linkOriginTimestamps } from '@/lib/originTimestamp'
 import MarkmapEditor from '@/components/note/MarkmapComponent'
 import ChatPanel from '@/components/note/ChatPanel'
 import type { WorkspaceDocument } from '@/types/workspace'
@@ -50,18 +50,6 @@ const fmtDuration = (sec?: number | null) => {
   const m = Math.floor(sec / 60)
   const s = Math.floor(sec % 60)
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-/** Word 导出里缺失的截图数 */
-const missingShots = (list?: string[]) => (Array.isArray(list) ? list.length : 0)
-
-const download = (filename: string, text: string) => {  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 /** 对照模式的原文段落：把 Content:[mm:ss] 就地换成可点击芯片，纯文本部分原样保留 */
@@ -246,6 +234,8 @@ const ReadingPage: FC = () => {
   const [versionsOpen, setVersionsOpen] = useState(false)
   const [pushOpen, setPushOpen] = useState(false)
   const [posterOpen, setPosterOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportDone, setExportDone] = useState<ExportDoneInfo | null>(null)
   const [activePara, setActivePara] = useState(0)
 
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -380,38 +370,10 @@ const ReadingPage: FC = () => {
     }
   }
 
-  const handleExport = (which: 'note' | 'src') => {
-    if (!doc) return
-    const title = safeFileName(doc.title || '笔记')
-    if (which === 'note') download(`${title}-笔记.md`, noteMarkdown)
-    else if (srcMarkdown) download(`${title}-原文.md`, srcMarkdown)
-    else toast.error('这篇还没有原文')
-  }
-
   const handleFavorite = () => {
     if (!doc) return
     toggleFavorite(doc.id)
     setDoc({ ...doc, favorite: !doc.favorite })
-  }
-
-  /** FR-28：导出 Word（后端生成 .docx，桌面端用系统默认程序打开，Web 端复制路径） */
-  const handleExportWord = async () => {
-    if (!doc) return
-    try {
-      const result = await exportDocx(doc.id)
-      if (missingShots(result.missing_screenshots)) {
-        toast('部分截图缺失，已用文字占位', { icon: '⚠️' })
-      }
-      if (isDesktop) {
-        await openExternalUrl(result.file_path.replace(/\\/g, '/'))
-        toast.success('Word 已导出并打开')
-      } else {
-        await navigator.clipboard.writeText(result.file_path)
-        toast.success(`Word 已导出，路径已复制：${result.file_path}`)
-      }
-    } catch (err: any) {
-      toast.error(err?.msg || 'Word 导出失败')
-    }
   }
 
   /** 版本回滚成功后重新拉取正文 */
@@ -612,16 +574,9 @@ const ReadingPage: FC = () => {
           <button
             type="button"
             className="pb-btn pb-btn-outline pb-btn-sm"
-            onClick={() => handleExport(mode === 'src' ? 'src' : 'note')}
+            onClick={() => setExportOpen(true)}
           >
             导出
-          </button>
-          <button
-            type="button"
-            className="pb-btn pb-btn-outline pb-btn-sm"
-            onClick={handleExportWord}
-          >
-            Word
           </button>
           <button
             type="button"
@@ -853,9 +808,29 @@ const ReadingPage: FC = () => {
           content={doc.content || ''}
           platform={doc.platform}
           videoUrl={doc.videoUrl}
+          createdAt={doc.createdAt}
           onClose={() => setPosterOpen(false)}
+          onExported={saved =>
+            setExportDone({ format: 'poster', formatLabel: '长图海报（PNG）', saved })
+          }
         />
       )}
+
+      {/* 统一导出面板：Markdown / Word / 海报 + 保存位置选择 */}
+      {exportOpen && (
+        <ExportPanel
+          documentId={doc.id}
+          title={doc.title}
+          noteMarkdown={noteMarkdown}
+          sourceMarkdown={srcMarkdown}
+          onClose={() => setExportOpen(false)}
+          onOpenPoster={() => setPosterOpen(true)}
+          onDone={info => setExportDone(info)}
+        />
+      )}
+
+      {/* 导出完成：明确告知保存路径，并可打开文件 / 所在文件夹 */}
+      {exportDone && <ExportDoneModal info={exportDone} onClose={() => setExportDone(null)} />}
     </div>
   )
 }

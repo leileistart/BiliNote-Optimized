@@ -1,6 +1,6 @@
 import request from '@/utils/request'
 
-/** FR-29：文档版本历史。后端 /api/library/documents/{id}/versions。 */
+/** FR-29：文档版本历史。后端 /api/documents/{id}/versions。 */
 
 export interface DocumentVersionItem {
   version_no: number
@@ -23,14 +23,14 @@ const unwrap = (resp: any) => {
 
 export const listVersions = async (documentId: string): Promise<DocumentVersionItem[]> => {
   const data = await unwrap(
-    await request.get(`/library/documents/${documentId}/versions`, { suppressToast: true }),
+    await request.get(`/documents/${documentId}/versions`, { suppressToast: true }),
   )
   return data?.items || []
 }
 
 export const getVersion = async (documentId: string, versionNo: number): Promise<DocumentVersionDetail> => {
   return unwrap(
-    await request.get(`/library/documents/${documentId}/versions/${versionNo}`, { suppressToast: true }),
+    await request.get(`/documents/${documentId}/versions/${versionNo}`, { suppressToast: true }),
   )
 }
 
@@ -41,18 +41,24 @@ export const activateVersion = async (
 ): Promise<{ version_no: number; restored_from: number }> => {
   return unwrap(
     await request.post(
-      `/library/documents/${documentId}/versions/${versionNo}/activate`,
+      `/documents/${documentId}/versions/${versionNo}/activate`,
       {},
       { suppressToast: true },
     ),
   )
 }
 
-/** FR-28：导出 Word。后端生成 .docx 并返回本地文件路径。 */
+/** FR-28：导出 Word。后端生成 .docx 并返回本地文件路径。
+ *  targetPath：桌面端保存对话框选定的完整路径；不传则后端落到默认导出目录（Web 端兜底）。 */
 export const exportDocx = async (
   documentId: string,
+  targetPath?: string,
 ): Promise<{ file_path: string; missing_screenshots: string[] }> => {
   return unwrap(
-    await request.post('/library/export/docx', { document_id: documentId }, { suppressToast: true }),
+    await request.post(
+      '/export/docx',
+      { document_id: documentId, ...(targetPath ? { target_path: targetPath } : {}) },
+      { suppressToast: true, timeout: 60000 },
+    ),
   )
 }

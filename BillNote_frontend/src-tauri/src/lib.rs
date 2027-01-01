@@ -55,6 +55,7 @@ pub fn run() {
             Some(vec![AUTOSTART_ARG]),
         ))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -268,6 +269,8 @@ pub fn run() {
             check_backend_environment,
             open_backend_log,
             open_install_directory,
+            reveal_in_explorer,
+            open_exported_file,
             get_autostart_enabled,
             set_autostart_enabled
         ])
@@ -1031,6 +1034,62 @@ fn open_install_directory() -> Result<String, String> {
         .to_path_buf();
     reveal_path(&dir)?;
     Ok(dir.display().to_string())
+}
+
+// 导出完成后的「打开所在文件夹」：资源管理器定位并选中该文件（目录则直接打开目录）。
+// 走 explorer.exe，不依赖 shell 插件对本地路径的 scope 限制。
+#[tauri::command]
+fn reveal_in_explorer(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("文件不存在：{}", path));
+    }
+    reveal_path_with_select(&p)
+}
+
+#[cfg(target_os = "windows")]
+fn reveal_path_with_select(p: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("explorer.exe");
+    if p.is_file() {
+        // /select,"<path>"：带空格的路径交给 explorer 自己解析
+        cmd.arg(format!("/select,{}", p.display()));
+    } else {
+        cmd.arg(p);
+    }
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    if cmd.spawn().is_ok() {
+        return Ok(());
+    }
+    // /select 偶发在个别系统解析失败，失败时退回直接打开所在目录
+    let parent = p
+        .parent()
+        .map(|d| d.to_path_buf())
+        .unwrap_or_else(|| p.to_path_buf());
+    reveal_path(&parent)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn reveal_path_with_select(p: &Path) -> Result<(), String> {
+    let target = if p.is_file() {
+        p.parent()
+            .map(|d| d.to_path_buf())
+            .unwrap_or_else(|| p.to_path_buf())
+    } else {
+        p.to_path_buf()
+    };
+    reveal_path(&target)
+}
+
+// 导出完成后的「打开文件」：用系统默认关联程序打开（docx → Word / md → 默认编辑器 / png → 看图）。
+#[tauri::command]
+fn open_exported_file(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("文件不存在：{}", path));
+    }
+    reveal_path(&p)
 }
 
 // ---------------- 启动告警（横幅） ----------------
